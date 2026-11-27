@@ -17,15 +17,14 @@ export const getApiBaseUrl = () => {
     }
 
     if (isCapacitor || (currentProto === 'https:' && currentHost === 'localhost')) {
-      let defaultHost = '179.125.40.202:3000';
+      let defaultHost = '26.118.72.235:4000';
       if (currentHost && currentHost.startsWith('192.168.')) {
         defaultHost = `${currentHost}:4000`;
       } else if (currentHost && currentHost === '26.118.72.235') {
         defaultHost = '26.118.72.235:4000';
       }
       const serverHost = localStorage.getItem('api_server_host') || defaultHost;
-      const proto = serverHost.includes(':3000') ? (currentProto === 'https:' ? 'https:' : 'http:') : 'http:';
-      return serverHost.startsWith('http') ? `${serverHost}/api` : `${proto}//${serverHost}/api`;
+      return serverHost.startsWith('http') ? `${serverHost}/api` : `http://${serverHost}/api`;
     }
   }
   return '/api';

@@ -122,58 +122,64 @@ function jsaNetworkBridgePlugin() {
         });
       } catch (e) {}
 
-      // 2. Bridge Porta 3000 (Acesso Externo / 179.125.40.202 com Dual HTTP & HTTPS)
-      try {
-        const http3000 = http.createServer(createProxyHandler(3000, "http"));
-        http3000.on("upgrade", handleUpgrade);
+      // 2. Bridge Porta 3000 (Acesso Externo / 179.125.40.202 com Dual HTTP & HTTPS) - PAUSADO
+      const HABILITAR_ACESSO_EXTERNO_3000 = false;
 
-        let https3000 = null;
-        if (sslOptions) {
-          https3000 = https.createServer(sslOptions, createProxyHandler(3000, "https"));
-          https3000.on("upgrade", handleUpgrade);
-        }
+      if (HABILITAR_ACESSO_EXTERNO_3000) {
+        try {
+          const http3000 = http.createServer(createProxyHandler(3000, "http"));
+          http3000.on("upgrade", handleUpgrade);
 
-        // Dispatcher TCP que identifica handshake TLS (HTTPS) ou texto plano (HTTP)
-        const tcp3000 = net.createServer((socket) => {
-          socket.once("data", (buffer) => {
-            // Se primeiro byte for 0x16 (22), é um ClientHello TLS (HTTPS)
-            if (buffer[0] === 22 && https3000) {
-              socket.unshift(buffer);
-              https3000.emit("connection", socket);
+          let https3000 = null;
+          if (sslOptions) {
+            https3000 = https.createServer(sslOptions, createProxyHandler(3000, "https"));
+            https3000.on("upgrade", handleUpgrade);
+          }
+
+          // Dispatcher TCP que identifica handshake TLS (HTTPS) ou texto plano (HTTP)
+          const tcp3000 = net.createServer((socket) => {
+            socket.once("data", (buffer) => {
+              // Se primeiro byte for 0x16 (22), é um ClientHello TLS (HTTPS)
+              if (buffer[0] === 22 && https3000) {
+                socket.unshift(buffer);
+                https3000.emit("connection", socket);
+              } else {
+                socket.unshift(buffer);
+                http3000.emit("connection", socket);
+              }
+            });
+
+            socket.on("error", () => {
+              socket.destroy();
+            });
+          });
+
+          tcp3000.on("error", (err) => {
+            if (err.code === "EADDRINUSE") {
+              console.warn(`⚠️ [JSA Bridge 3000] Porta 3000 já está em uso.`);
             } else {
-              socket.unshift(buffer);
-              http3000.emit("connection", socket);
+              console.warn(`⚠️ [JSA Bridge 3000] Erro:`, err.message);
             }
           });
 
-          socket.on("error", () => {
-            socket.destroy();
+          tcp3000.listen(3000, "0.0.0.0", () => {
+            console.log(`\n  🌐 [JSA Acesso Externo] Porta 3000 ativa (Dual HTTP & HTTPS):`);
+            console.log(`     - HTTPS Oficial: https://179.125.40.202:3000/`);
+            console.log(`     - HTTP Fallback: http://179.125.40.202:3000/`);
+            console.log(`     - LAN:           http://192.168.40.67:3000/ e https://192.168.40.67:3000/`);
+            console.log(`     - Local:         http://localhost:3000/ e https://localhost:3000/\n`);
           });
-        });
 
-        tcp3000.on("error", (err) => {
-          if (err.code === "EADDRINUSE") {
-            console.warn(`⚠️ [JSA Bridge 3000] Porta 3000 já está em uso.`);
-          } else {
-            console.warn(`⚠️ [JSA Bridge 3000] Erro:`, err.message);
-          }
-        });
-
-        tcp3000.listen(3000, "0.0.0.0", () => {
-          console.log(`\n  🌐 [JSA Acesso Externo] Porta 3000 ativa (Dual HTTP & HTTPS):`);
-          console.log(`     - HTTPS Oficial: https://179.125.40.202:3000/`);
-          console.log(`     - HTTP Fallback: http://179.125.40.202:3000/`);
-          console.log(`     - LAN:           http://192.168.40.67:3000/ e https://192.168.40.67:3000/`);
-          console.log(`     - Local:         http://localhost:3000/ e https://localhost:3000/\n`);
-        });
-
-        server.httpServer?.on("close", () => {
-          try { tcp3000.close(); } catch (e) {}
-          try { http3000.close(); } catch (e) {}
-          try { https3000?.close(); } catch (e) {}
-        });
-      } catch (e) {
-        console.warn("⚠️ [JSA Bridge 3000] Falha ao iniciar:", e.message);
+          server.httpServer?.on("close", () => {
+            try { tcp3000.close(); } catch (e) {}
+            try { http3000.close(); } catch (e) {}
+            try { https3000?.close(); } catch (e) {}
+          });
+        } catch (e) {
+          console.warn("⚠️ [JSA Bridge 3000] Falha ao iniciar:", e.message);
+        }
+      } else {
+        console.log(`\n  ⏸️ [JSA Acesso Externo] Acesso externo na porta 3000 (179.125.40.202) está PAUSADO.\n`);
       }
     },
   };
