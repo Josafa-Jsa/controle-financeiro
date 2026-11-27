@@ -1,22 +1,31 @@
 import axios from 'axios';
 
-// Define a URL base do backend (Porta 4000 no servidor/LAN/VPN ou /api via proxy)
+// Define a URL base do backend (Porta 4000 no servidor/LAN/VPN, porta 3000 externo ou /api via proxy)
 export const getApiBaseUrl = () => {
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL;
   }
   if (typeof window !== 'undefined') {
     const isCapacitor = typeof window.Capacitor !== 'undefined' || window.location.protocol === 'capacitor:';
-    if (isCapacitor || (window.location.protocol === 'https:' && window.location.hostname === 'localhost')) {
-      const currentHost = window.location.hostname;
-      let defaultHost = '26.118.72.235:4000';
+    const currentHost = window.location.hostname;
+    const currentProto = window.location.protocol || 'http:';
+    const currentPort = window.location.port;
+
+    // Se estiver acessando pelo IP externo (179.125.40.202) no navegador, usa a rota relativa do proxy (/api)
+    if (currentHost === '179.125.40.202') {
+      return '/api';
+    }
+
+    if (isCapacitor || (currentProto === 'https:' && currentHost === 'localhost')) {
+      let defaultHost = '179.125.40.202:3000';
       if (currentHost && currentHost.startsWith('192.168.')) {
         defaultHost = `${currentHost}:4000`;
       } else if (currentHost && currentHost === '26.118.72.235') {
         defaultHost = '26.118.72.235:4000';
       }
       const serverHost = localStorage.getItem('api_server_host') || defaultHost;
-      return `http://${serverHost}/api`;
+      const proto = serverHost.includes(':3000') ? (currentProto === 'https:' ? 'https:' : 'http:') : 'http:';
+      return serverHost.startsWith('http') ? `${serverHost}/api` : `${proto}//${serverHost}/api`;
     }
   }
   return '/api';

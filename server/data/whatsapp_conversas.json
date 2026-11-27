@@ -2748,6 +2748,30 @@
       "horario": "08:07",
       "timestamp": "2026-11-27T12:07:23.468Z",
       "origem": "sistema"
+    },
+    {
+      "id": "3EB0F711F1DEC669DFB485",
+      "remetente": "usuario",
+      "texto": "Olá, Denise mourão dos Santos! Seja bem-vindo(a) ao ambiente da JSA Soluções Tecnológicas.\nAcesso confirmado. Sua sessão permanecerá ativa pelas próximas 12 horas. Desejamos um excelente e produtivo trabalho!",
+      "horario": "16:41",
+      "timestamp": "2026-11-27T20:41:29.901Z",
+      "origem": "sistema"
+    },
+    {
+      "id": "3EB094039C57E897E632F0",
+      "remetente": "usuario",
+      "texto": "🎉 *PARABÉNS! OCORRÊNCIA FINALIZADA COM SUCESSO!* 👏✨\n\nOlá, *Denise mourão dos Santos*! 👋\n\nConfirmamos no sistema que a ocorrência abaixo foi *FINALIZADA* com êxito:\n\n✅ *Nº Ocorrência:* `OC-2026-0007`\n🏷️ *Título:* Aline\n🏢 *Filial:* Filial 4\n📅 *Data de Abertura:* 11/11/2026\n🟢 *Status:* *Finalizada*\n\nParabéns pela dedicação, conclusão de todas as etapas e por manter os registros da *Prevenção de Perdas* 100% atualizados! 🚀👏\n\n_JSA Soluções Tecnológicas — Gestão & Prevenção de Perdas_",
+      "horario": "17:03",
+      "timestamp": "2026-11-27T21:03:05.823Z",
+      "origem": "sistema"
+    },
+    {
+      "id": "3EB002BB652E6C5C37DB9B",
+      "remetente": "usuario",
+      "texto": "🎉 *PARABÉNS! OCORRÊNCIA FINALIZADA COM SUCESSO!* 👏✨\n\nOlá, *Denise mourão dos Santos*! 👋\n\nConfirmamos no sistema que a ocorrência abaixo foi *FINALIZADA* com êxito:\n\n✅ *Nº Ocorrência:* `OC-2026-0006`\n🏷️ *Título:* Emerson\n🏢 *Filial:* Filial 4\n📅 *Data de Abertura:* 08/11/2026\n🟢 *Status:* *Finalizada*\n\nParabéns pela dedicação, conclusão de todas as etapas e por manter os registros da *Prevenção de Perdas* 100% atualizados! 🚀👏\n\n_JSA Soluções Tecnológicas — Gestão & Prevenção de Perdas_",
+      "horario": "17:03",
+      "timestamp": "2026-11-27T21:03:26.024Z",
+      "origem": "sistema"
     }
   ],
   "5565996395447": [
@@ -20128,6 +20152,46 @@
       "horario": "14:50",
       "timestamp": "2026-11-27T18:50:15.482Z",
       "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "AC5E80C7888CAD06FF7E85E4805A3317",
+      "remetente": "usuario",
+      "texto": "[Mídia]",
+      "horario": "17:39",
+      "timestamp": "2026-11-27T21:39:18.897Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "ACA55A6BDEFCF29EBB7C16BCE6E0B036",
+      "remetente": "usuario",
+      "texto": "[Mídia]",
+      "horario": "17:39",
+      "timestamp": "2026-11-27T21:39:20.823Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "AC08E1540021B37DEA04DF15AD39E04B",
+      "remetente": "usuario",
+      "texto": "[Mídia]",
+      "horario": "17:39",
+      "timestamp": "2026-11-27T21:39:22.241Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "ACAFC312C0D4F47E1B3F02D54FE127CD",
+      "remetente": "usuario",
+      "texto": "[Mídia]",
+      "horario": "17:39",
+      "timestamp": "2026-11-27T21:39:23.559Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "AC111A049BA73ED504425FAD568E63E2",
+      "remetente": "usuario",
+      "texto": "[Mídia]",
+      "horario": "17:39",
+      "timestamp": "2026-11-27T21:39:25.401Z",
+      "origem": "whatsapp_mobile"
     }
   ],
   "210552399905010": [
@@ -22065,6 +22129,46 @@
       "texto": "Boa tarde",
       "horario": "12:45",
       "timestamp": "2026-11-26T16:45:42.102Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "AC73FE41CDA7C94A6E057D15D496F794",
+      "remetente": "candidato",
+      "texto": "Por que está assim? Cadê as ocorrências?",
+      "horario": "16:44",
+      "timestamp": "2026-11-27T20:44:26.502Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "AC6F6EB7CC1B054DBDA4E4D95E983E9E",
+      "remetente": "usuario",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "16:54",
+      "timestamp": "2026-11-27T20:54:16.101Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "AC44CDC4297F5FB3A72D385675C51258",
+      "remetente": "usuario",
+      "texto": "Deu certo ?",
+      "horario": "17:02",
+      "timestamp": "2026-11-27T21:02:05.513Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "ACF1A600EE59892069A901F9C48E51B5",
+      "remetente": "candidato",
+      "texto": "Sim",
+      "horario": "17:05",
+      "timestamp": "2026-11-27T21:05:04.803Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "ACC122A6D96FFF0A85D14B52A4C304C7",
+      "remetente": "usuario",
+      "texto": "🎭 [Figurinha]",
+      "horario": "17:07",
+      "timestamp": "2026-11-27T21:07:51.957Z",
       "origem": "whatsapp_mobile"
     }
   ],
@@ -28425,6 +28529,14 @@
       "texto": "[Mídia]",
       "horario": "09:10",
       "timestamp": "2026-11-25T13:10:42.762Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "11685B63BC32291ED7",
+      "remetente": "candidato",
+      "texto": "[Mídia]",
+      "horario": "17:11",
+      "timestamp": "2026-11-27T21:11:58.179Z",
       "origem": "whatsapp_candidato"
     }
   ],
@@ -35756,6 +35868,46 @@
       "horario": "16:59",
       "timestamp": "2026-11-23T20:59:01.958Z",
       "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "AC77552940C32F178BBB191F1E7414C7",
+      "remetente": "candidato",
+      "texto": "O cx ta esquentando",
+      "horario": "17:37",
+      "timestamp": "2026-11-27T21:37:57.462Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "AC2862660E7939CB788DAA9A0F589E90",
+      "remetente": "candidato",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "17:42",
+      "timestamp": "2026-11-27T21:42:14.126Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "AC16ECDE86E5ED996633DFDE772B2CA0",
+      "remetente": "candidato",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "17:42",
+      "timestamp": "2026-11-27T21:42:21.569Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "00D65528314CC2B36F992933AB689AAE",
+      "remetente": "candidato",
+      "texto": "[Mídia]",
+      "horario": "18:15",
+      "timestamp": "2026-11-27T22:15:56.787Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "00E35C3CBECDB4612111BD90E723C2E5",
+      "remetente": "candidato",
+      "texto": "[Mídia]",
+      "horario": "18:21",
+      "timestamp": "2026-11-27T22:21:03.980Z",
+      "origem": "whatsapp_candidato"
     }
   ],
   "82219313963133": [
@@ -39492,6 +39644,134 @@
       "horario": "22:36",
       "timestamp": "2026-11-25T02:36:33.492Z",
       "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "ACEE1229CF5FD79323EB44577F319EE1",
+      "remetente": "candidato",
+      "texto": "Oi mano",
+      "horario": "17:07",
+      "timestamp": "2026-11-27T21:07:25.860Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "ACDD0F3DB834DCDCCD6C956A2C0D405F",
+      "remetente": "candidato",
+      "texto": "Ta tudo bem?",
+      "horario": "17:07",
+      "timestamp": "2026-11-27T21:07:34.082Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "ACE3284FCA81015A19DBCD42DDEEA964",
+      "remetente": "usuario",
+      "texto": "Oiih mana",
+      "horario": "17:07",
+      "timestamp": "2026-11-27T21:07:35.331Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "AC9CA676175D01E317DECA9057892EDD",
+      "remetente": "usuario",
+      "texto": "Baum memo",
+      "horario": "17:07",
+      "timestamp": "2026-11-27T21:07:38.056Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "ACBE0743966DF30A555B56631FC714A5",
+      "remetente": "candidato",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "17:07",
+      "timestamp": "2026-11-27T21:07:47.235Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "AC825706867F17571B696145A81E6525",
+      "remetente": "usuario",
+      "texto": "Sim",
+      "horario": "17:08",
+      "timestamp": "2026-11-27T21:08:07.797Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "AC7F67F4EADDD38DAFE5E30A4C6B237C",
+      "remetente": "usuario",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "17:08",
+      "timestamp": "2026-11-27T21:08:20.658Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "AC155A5A7F73D2262D7BF1E55ADEC6DF",
+      "remetente": "usuario",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "17:08",
+      "timestamp": "2026-11-27T21:08:39.201Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "AC8CD45FAB744C7B21341F58C5B8D2E9",
+      "remetente": "candidato",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "17:09",
+      "timestamp": "2026-11-27T21:09:39.055Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "ACF433C1B3D2742CBDA537B403BF4AF0",
+      "remetente": "usuario",
+      "texto": "Sim sim...",
+      "horario": "17:10",
+      "timestamp": "2026-11-27T21:10:38.769Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "AC19D246DA96EE8E0B4D0D9B8997C104",
+      "remetente": "usuario",
+      "texto": "Pois eh",
+      "horario": "17:10",
+      "timestamp": "2026-11-27T21:10:40.594Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "ACA2C0F98A4428C1866A26D62B72BFB5",
+      "remetente": "candidato",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "17:11",
+      "timestamp": "2026-11-27T21:11:31.008Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "ACDD147544EE6792B42489ACEBFAEB84",
+      "remetente": "candidato",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "17:11",
+      "timestamp": "2026-11-27T21:11:37.586Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "AC2333E47B1E630ACE28A6715FF539D8",
+      "remetente": "usuario",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "17:39",
+      "timestamp": "2026-11-27T21:39:58.008Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "AC11B955103BDCE45E5E50473D9A902B",
+      "remetente": "candidato",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "17:55",
+      "timestamp": "2026-11-27T21:55:48.448Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "AC1DE68B4B251DBE506660879FD0FCE1",
+      "remetente": "usuario",
+      "texto": "🎤 [Áudio gravado]",
+      "horario": "18:22",
+      "timestamp": "2026-11-27T22:22:28.916Z",
+      "origem": "whatsapp_mobile"
     }
   ],
   "221831336337427": [
@@ -40623,6 +40903,30 @@
       "texto": "vai chegar uma notificação ai",
       "horario": "11:00",
       "timestamp": "2026-11-27T15:00:18.245Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "3EB0B1DE3646F5A8428365",
+      "remetente": "usuario",
+      "texto": "me manda a foto da logo do seu studio",
+      "horario": "16:36",
+      "timestamp": "2026-11-27T20:36:14.067Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "2AD4D75A455D6CBDDF07",
+      "remetente": "candidato",
+      "texto": "Calma aí deixar eu achar 😁",
+      "horario": "16:37",
+      "timestamp": "2026-11-27T20:37:56.425Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "3EB0F95A922C0A62F0266C",
+      "remetente": "usuario",
+      "texto": "hehe",
+      "horario": "16:37",
+      "timestamp": "2026-11-27T20:37:56.472Z",
       "origem": "whatsapp_mobile"
     }
   ],
@@ -43583,6 +43887,50 @@
       "texto": "[Mídia]",
       "horario": "16:01",
       "timestamp": "2026-11-27T20:01:52.983Z",
+      "origem": "whatsapp_candidato"
+    }
+  ],
+  "130086053368038": [
+    {
+      "id": "3EB0A834497F6237B04537",
+      "remetente": "candidato",
+      "texto": "Josafá,",
+      "horario": "16:43",
+      "timestamp": "2026-11-27T20:43:42.000Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "3EB0EC74C07FA0850016DA",
+      "remetente": "candidato",
+      "texto": "teremos apenas 1 impressora no setor. só teremos as duas se o Paulo entender que será preciso, caso contrário será apenas a do RH, no local onde te passei.",
+      "horario": "16:44",
+      "timestamp": "2026-11-27T20:44:40.732Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "AC8DB2D304D5A43B79B930A4557B08CD",
+      "remetente": "usuario",
+      "texto": "Positivo...",
+      "horario": "16:45",
+      "timestamp": "2026-11-27T20:45:57.643Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "3EB0F3C6C653D95E77406C",
+      "remetente": "candidato",
+      "texto": "[Mídia]",
+      "horario": "16:46",
+      "timestamp": "2026-11-27T20:46:03.791Z",
+      "origem": "whatsapp_candidato"
+    }
+  ],
+  "135962071957533": [
+    {
+      "id": "92495BEC8A610E40E8",
+      "remetente": "candidato",
+      "texto": "[Mídia]",
+      "horario": "18:07",
+      "timestamp": "2026-11-27T22:07:59.078Z",
       "origem": "whatsapp_candidato"
     }
   ]

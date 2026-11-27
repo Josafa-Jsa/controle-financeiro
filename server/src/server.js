@@ -23,7 +23,12 @@ const app = express();
 const DEFAULT_PORT = Number(process.env.API_PORT || process.env.PORT || 4000);
 
 // Middlewares Globais
-app.use(cors());
+app.use(cors({
+  origin: true,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-user-email', 'x-user-uid', 'x-user-role', 'x-user-filial', 'x-custom-origin'],
+}));
 
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
@@ -90,7 +95,8 @@ async function startServer(port = DEFAULT_PORT) {
     console.log(`📡 Local:   http://localhost:${port}/api/health`);
     console.log(`📡 LAN:     http://192.168.40.67:${port}/api/health`);
     console.log(`📡 VPN:     http://26.118.72.235:${port}/api/health`);
-    console.log(`📱 Acessível para Frontend Desktop (5173) e Mobile (2515)`);
+    console.log(`📡 WAN:     https://179.125.40.202:3000/api/health (e http://179.125.40.202:3000/api/health)`);
+    console.log(`📱 Acessível para Frontend Desktop (5173), Mobile (2515) e Externo (3000)`);
     console.log('====================================================');
 
     // Inicializa a sessão oficial do bot WhatsApp do Admin (65984027342) em background se houver credenciais
