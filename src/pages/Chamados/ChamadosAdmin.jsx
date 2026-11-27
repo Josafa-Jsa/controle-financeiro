@@ -6,10 +6,12 @@ import { getUser, isAdmin } from "../../auth/auth";
 import { api } from "../../api/client";
 import { sendTelegramEvent } from "../../utils/telegram";
 import { logEvent } from "../../utils/logger";
-import ModalSecao from "../../components/Modais/ModalSecao";
-import ModalChatAtendimento, { emitChatEvent } from "../../components/Modais/ModalChatAtendimento";
+import ModalSecao from './ModalSecao';
+import ModalConfirmacaoSistema from './ModalConfirmacaoSistema';
+import ModalChatAtendimento, { emitChatEvent } from './ModalChatAtendimento';
 import ChamadosClient from "./ChamadosClient";
-import "../../components/Visual/chamados.css";
+import BannerPlantonistaTI from "../../components/BannerPlantonista/BannerPlantonistaTI";
+import './chamados.css';
 
 const EMAILJS_SERVICE_ID = "jsasolucoestecnologicas";
 const EMAILJS_TEMPLATE_ID = "template_qra8gli";
@@ -32,9 +34,10 @@ export default function ChamadosAdmin() {
 
   // Estados principais
   const [todosChamados, setTodosChamados] = useState([]);
-  const [filtroStatus, setFiltroStatus] = useState("Todos");
+  const [filtroStatus, setFiltroStatus] = useState("Fila Ativa");
   const [filtroCategoria, setFiltroCategoria] = useState("Todas");
-  const [buscaTexto, setBuscaTexto] = useState("");
+  const [buscaTextoInput, setBuscaTextoInput] = useState("");
+  const [appliedBuscaTexto, setAppliedBuscaTexto] = useState("");
   const [loading, setLoading] = useState(false);
 
   // Modal de Detalhes do Chamado Selecionado ("Ver Chamado")
@@ -116,6 +119,10 @@ export default function ChamadosAdmin() {
   const [chamadoParaCancelar, setChamadoParaCancelar] = useState(null);
   const [dadosModalCancelamento, setDadosModalCancelamento] = useState({ motivo: "" });
 
+  // Modal de Confirmação Próprio do Sistema para Exclusão
+  const [chamadoParaExcluir, setChamadoParaExcluir] = useState(null);
+  const [modalExcluirAberto, setModalExcluirAberto] = useState(false);
+
   useEffect(() => {
     carregarChamados();
   }, []);
@@ -125,6 +132,9 @@ export default function ChamadosAdmin() {
       if (e.key === "Escape") {
         if (imagemModalAberta) {
           setImagemModalAberta(null);
+        } else if (modalExcluirAberto) {
+          setModalExcluirAberto(false);
+          setChamadoParaExcluir(null);
         } else if (modalDetalhesAberto) {
           handleFecharDetalhes();
         }
@@ -159,7 +169,13 @@ export default function ChamadosAdmin() {
     localStorage.setItem("chamados_db", JSON.stringify(novos));
 
     if (modificadoId && modificadoObj) {
-      api.put(`/chamados/${modificadoId}`, modificadoObj).catch((e) =>
+      api.put(`/chamados/${modificadoId}`, {
+        status: modificadoObj.status,
+        mensagens: modificadoObj.respostas || modificadoObj.mensagens,
+        anexos: modificadoObj.anexos,
+        prioridade: modificadoObj.prioridade,
+        categoria: modificadoObj.categoria,
+      }).catch((e) =>
         console.warn("Aviso ao persistir atualização do chamado via API:", e.message)
       );
     }
@@ -172,14 +188,20 @@ export default function ChamadosAdmin() {
     const emAtendimento = todosChamados.filter((c) => c.status === "Em Atendimento").length;
     const resolvidos = todosChamados.filter((c) => c.status === "Resolvido").length;
     const cancelados = todosChamados.filter((c) => c.status === "Cancelado").length;
-    return { total, abertos, emAtendimento, resolvidos, cancelados };
+    const ativosFila = abertos + emAtendimento;
+    return { total, abertos, emAtendimento, resolvidos, cancelados, ativosFila };
   }, [todosChamados]);
 
-  // Lista filtrada
+  // Lista filtrada (Exclui cancelados da Fila Ativa e de Todos por padrão)
   const chamadosFiltrados = useMemo(() => {
     let resultado = [...todosChamados];
 
-    if (filtroStatus !== "Todos") {
+    if (filtroStatus === "Fila Ativa") {
+      resultado = resultado.filter((c) => c.status === "Aberto" || c.status === "Em Atendimento");
+    } else if (filtroStatus === "Todos") {
+      // Fila Geral: Exclui chamados cancelados da visualização padrão da fila
+      resultado = resultado.filter((c) => c.status !== "Cancelado");
+    } else if (filtroStatus !== "Todos os Registros") {
       resultado = resultado.filter((c) => c.status === filtroStatus);
     }
 
@@ -187,8 +209,8 @@ export default function ChamadosAdmin() {
       resultado = resultado.filter((c) => c.categoria === filtroCategoria);
     }
 
-    if (buscaTexto.trim()) {
-      const termo = buscaTexto.toLowerCase();
+    if (appliedBuscaTexto.trim()) {
+      const termo = appliedBuscaTexto.toLowerCase();
       resultado = resultado.filter(
         (c) =>
           String(c.id || "").toLowerCase().includes(termo) ||
@@ -203,7 +225,7 @@ export default function ChamadosAdmin() {
     }
 
     return resultado;
-  }, [todosChamados, filtroStatus, filtroCategoria, buscaTexto]);
+  }, [todosChamados, filtroStatus, filtroCategoria, appliedBuscaTexto]);
 
   // Envio de E-mail via EmailJS
   const enviarEmailCliente = async ({ chamado, novoStatus, mensagemCorpo }) => {
@@ -252,11 +274,17 @@ export default function ChamadosAdmin() {
   // Atualizar chamado selecionado ativo
   const atualizarChamadoAtivo = (idAlvo, dadosAtualizados) => {
     const novos = todosChamados.map((item) =>
-      item.id === idAlvo ? { ...item, ...dadosAtualizados } : item
+      String(item.id) === String(idAlvo) || String(item.protocolo) === String(idAlvo)
+        ? { ...item, ...dadosAtualizados }
+        : item
     );
-    salvarChamados(novos);
+    salvarChamados(novos, idAlvo, dadosAtualizados);
 
-    if (chamadoSelecionado && chamadoSelecionado.id === idAlvo) {
+    if (
+      chamadoSelecionado &&
+      (String(chamadoSelecionado.id) === String(idAlvo) ||
+        String(chamadoSelecionado.protocolo) === String(idAlvo))
+    ) {
       setChamadoSelecionado((prev) => ({ ...prev, ...dadosAtualizados }));
     }
   };
@@ -385,22 +413,46 @@ export default function ChamadosAdmin() {
     const chamado = chamadoParaCancelar;
 
     try {
-      const historico = chamado.respostas || [];
+      const historico = chamado.respostas || chamado.mensagens || [];
       const novaResposta = {
         autor: `Administração (${nomeAdmin})`,
         mensagem: `🚫 CHAMADO CANCELADO\nMotivo: ${motivoTrim}`,
         data: dataHora,
+        timestamp: Date.now(),
       };
+      const novasRespostas = [...historico, novaResposta];
 
       const dadosUpdate = {
         status: "Cancelado",
         motivoCancelamento: motivoTrim,
         dataCancelamento: dataHora,
         canceladoPor: nomeAdmin,
-        respostas: [...historico, novaResposta],
+        respostas: novasRespostas,
+        mensagens: novasRespostas,
       };
 
       atualizarChamadoAtivo(chamado.id, dadosUpdate);
+
+      // Persiste no banco de dados via API com await
+      try {
+        await api.put(`/chamados/${chamado.id}`, {
+          status: "Cancelado",
+          mensagens: novasRespostas,
+        });
+      } catch (errApi) {
+        console.warn("Aviso ao persistir cancelamento via API:", errApi.message);
+      }
+
+      // Emite evento para que a tela do usuário e modais de chat sincronizem em tempo real
+      emitChatEvent({
+        tipo: "CHAMADO_CANCELADO",
+        chamadoId: chamado.id,
+        clienteEmail: chamado.clienteEmail,
+        autor: nomeAdmin,
+        mensagem: `🚫 Chamado #${chamado.id} cancelado pela Administração. Motivo: ${motivoTrim}`,
+        data: dataHora,
+        timestamp: Date.now(),
+      });
 
       // Notificação por E-mail ao cliente
       const corpoEmail =
@@ -457,13 +509,55 @@ export default function ChamadosAdmin() {
         console.error(logErr);
       }
 
-      toast.info(`O chamado #${chamado.id} foi cancelado.`);
+      if (modalDetalhesAberto && (String(chamadoSelecionado?.id) === String(chamado.id) || String(chamadoSelecionado?.protocolo) === String(chamado.id))) {
+        handleFecharDetalhes();
+      }
+
+      toast.info(`O chamado #${chamado.id} foi cancelado e excluído da fila de atendimento.`);
       handleFecharModalCancelamento();
     } catch (err) {
       console.error("[ChamadosAdmin] Erro ao cancelar:", err);
       toast.error("Erro ao cancelar o chamado.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  // 3. EXCLUIR DEFINITIVAMENTE DO BANCO DE DADOS (COM MODAL PRÓPRIO DO SISTEMA)
+  const handleSolicitarExclusao = (chamado) => {
+    if (!chamado) return;
+    setChamadoParaExcluir(chamado);
+    setModalExcluirAberto(true);
+  };
+
+  const handleConfirmarExclusao = async () => {
+    if (!chamadoParaExcluir) return;
+    const chamado = chamadoParaExcluir;
+
+    setLoading(true);
+    try {
+      await api.delete(`/chamados/${chamado.id}`);
+      const novos = todosChamados.filter(
+        (c) => String(c.id) !== String(chamado.id) && String(c.protocolo) !== String(chamado.id)
+      );
+      setTodosChamados(novos);
+      localStorage.setItem("chamados_db", JSON.stringify(novos));
+
+      if (
+        modalDetalhesAberto &&
+        (String(chamadoSelecionado?.id) === String(chamado.id) ||
+          String(chamadoSelecionado?.protocolo) === String(chamado.id))
+      ) {
+        handleFecharDetalhes();
+      }
+      toast.success(`Chamado #${chamado.id} excluído com sucesso.`);
+    } catch (err) {
+      console.error("Erro ao excluir chamado:", err);
+      toast.error("Erro ao excluir o chamado do sistema.");
+    } finally {
+      setLoading(false);
+      setChamadoParaExcluir(null);
+      setModalExcluirAberto(false);
     }
   };
 
@@ -666,13 +760,17 @@ export default function ChamadosAdmin() {
   };
 
   const limparFiltros = () => {
-    setFiltroStatus("Todos");
+    setFiltroStatus("Fila Ativa");
     setFiltroCategoria("Todas");
-    setBuscaTexto("");
+    setBuscaTextoInput("");
+    setAppliedBuscaTexto("");
   };
 
   return (
     <div className="chamados-admin-container fade-in-page">
+      {/* Banner de Plantonista T.I Ativo aos fins de semana e feriados */}
+      <BannerPlantonistaTI />
+
       <div className="chamados-admin-header-row">
         <h2 className="chamados-admin-title">
           <span>🎧</span> Central de Atendimento (Gestão de Chamados dos Usuários)
@@ -682,15 +780,15 @@ export default function ChamadosAdmin() {
       {/* KPI / Contadores Resumo */}
       <div className="chamados-admin-kpi-grid">
         <div
-          className={`chamados-admin-kpi-card kpi-total ${filtroStatus === "Todos" ? "active" : ""}`}
-          onClick={() => setFiltroStatus("Todos")}
-          title="Filtrar todos os chamados"
+          className={`chamados-admin-kpi-card kpi-total ${filtroStatus === "Fila Ativa" ? "active" : ""}`}
+          onClick={() => setFiltroStatus("Fila Ativa")}
+          title="Ver fila ativa de atendimento (Abertos e Em Atendimento)"
         >
           <div className="chamados-admin-kpi-info">
-            <span className="chamados-admin-kpi-label">Total de Chamados</span>
-            <span className="chamados-admin-kpi-value">{contadores.total}</span>
+            <span className="chamados-admin-kpi-label">Fila Ativa</span>
+            <span className="chamados-admin-kpi-value">{contadores.ativosFila}</span>
           </div>
-          <div className="chamados-admin-kpi-icon">📊</div>
+          <div className="chamados-admin-kpi-icon">📋</div>
         </div>
 
         <div
@@ -768,23 +866,58 @@ export default function ChamadosAdmin() {
               onChange={(e) => setFiltroStatus(e.target.value)}
               className="chamados-admin-select"
             >
-              <option value="Todos">Todos os Status</option>
+              <option value="Fila Ativa">Fila Ativa (Abertos & Atendimento)</option>
+              <option value="Todos">Fila Geral (Sem Cancelados)</option>
               <option value="Aberto">Aberto</option>
               <option value="Em Atendimento">Em Atendimento</option>
               <option value="Resolvido">Resolvido</option>
-              <option value="Cancelado">Cancelado</option>
+              <option value="Cancelado">Cancelados</option>
+              <option value="Todos os Registros">Todos os Registros (Histórico Geral)</option>
             </select>
           </div>
 
-          <div className="chamados-admin-filter-item search-item">
+          <div className="chamados-admin-filter-item search-item" style={{ flex: '1 1 300px', minWidth: '240px' }}>
             <label className="chamados-admin-label">Pesquisa rápida:</label>
-            <input
-              type="text"
-              placeholder="Buscar por cliente, e-mail, telefone, assunto ou #id..."
-              value={buscaTexto}
-              onChange={(e) => setBuscaTexto(e.target.value)}
-              className="chamados-admin-search-input"
-            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div className="prevencao-search-wrapper" style={{ flex: 1 }}>
+                <span className="prevencao-search-icon">🔍</span>
+                <input
+                  type="text"
+                  placeholder="Buscar por cliente, e-mail, telefone, assunto ou #id..."
+                  value={buscaTextoInput}
+                  onChange={(e) => setBuscaTextoInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      setAppliedBuscaTexto(buscaTextoInput.trim());
+                    }
+                  }}
+                  className="prevencao-search-input"
+                />
+                {buscaTextoInput && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBuscaTextoInput('');
+                      setAppliedBuscaTexto('');
+                    }}
+                    className="prevencao-search-clear"
+                    title="Limpar texto digitado"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setAppliedBuscaTexto(buscaTextoInput.trim())}
+                className="prevencao-btn-pesquisar"
+                title="Executar pesquisa de chamados (ou pressione Enter)"
+              >
+                <span>🔍</span>
+                <span>PESQUISAR</span>
+              </button>
+            </div>
           </div>
 
           <button
@@ -818,6 +951,11 @@ export default function ChamadosAdmin() {
                   <span className="chamados-admin-category-badge">
                     {c.categoria || "Geral"}
                   </span>
+                  {c.prioridade && (
+                    <span className={`chamados-prioridade-badge prioridade-${String(c.prioridade).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")}`}>
+                      ⚡ {c.prioridade}
+                    </span>
+                  )}
                 </div>
                 <div>{getStatusBadge(c.status)}</div>
               </div>
@@ -1028,6 +1166,27 @@ export default function ChamadosAdmin() {
                     title="Cancelar chamado informando motivo"
                   >
                     Cancelar
+                  </button>
+                )}
+
+                {c.status === "Cancelado" && (
+                  <button
+                    type="button"
+                    className="chamados-btn-delete-ticket"
+                    onClick={() => handleSolicitarExclusao(c)}
+                    title="Excluir permanentemente este chamado do sistema"
+                    style={{
+                      background: "rgba(239, 68, 68, 0.15)",
+                      border: "1px solid #ef4444",
+                      color: "#f87171",
+                      padding: "8px 12px",
+                      borderRadius: "6px",
+                      cursor: "pointer",
+                      fontSize: "13px",
+                      fontWeight: "500",
+                    }}
+                  >
+                    🗑️ Excluir
                   </button>
                 )}
               </div>
@@ -1254,6 +1413,25 @@ export default function ChamadosAdmin() {
                           <span>Data: <strong>{chamadoSelecionado.dataCancelamento}</strong></span>
                         )}
                       </div>
+                      <div style={{ marginTop: "12px" }}>
+                        <button
+                          type="button"
+                          className="chamados-btn-delete-ticket"
+                          onClick={() => handleSolicitarExclusao(chamadoSelecionado)}
+                          style={{
+                            background: "rgba(239, 68, 68, 0.2)",
+                            border: "1px solid #ef4444",
+                            color: "#fca5a5",
+                            padding: "6px 12px",
+                            borderRadius: "6px",
+                            cursor: "pointer",
+                            fontSize: "12px",
+                            fontWeight: "600",
+                          }}
+                        >
+                          🗑️ Excluir Chamado Definitivamente
+                        </button>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1461,6 +1639,23 @@ export default function ChamadosAdmin() {
           }}
         />
       )}
+
+      {/* ====================================================================
+          MODAL DE CONFIRMAÇÃO DE EXCLUSÃO DO PRÓPRIO SISTEMA
+          ==================================================================== */}
+      <ModalConfirmacaoSistema
+        isOpen={modalExcluirAberto && !!chamadoParaExcluir}
+        tipo="perigo"
+        titulo={`Excluir Chamado #${chamadoParaExcluir?.id}`}
+        mensagem={`Deseja realmente excluir permanentemente o chamado #${chamadoParaExcluir?.id}? Esta ação apagará todo o registro do banco de dados.`}
+        textoConfirmar="Sim, Excluir Chamado"
+        textoCancelar="Cancelar"
+        onConfirmar={handleConfirmarExclusao}
+        onClose={() => {
+          setModalExcluirAberto(false);
+          setChamadoParaExcluir(null);
+        }}
+      />
     </div>
   );
 }

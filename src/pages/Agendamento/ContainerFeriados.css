@@ -1,0 +1,565 @@
+/* src/pages/Agendamento/ContainerFeriados.css */
+
+/* ==========================================================================
+   CONTAINER PRINCIPAL DE FERIADOS E PONTOS FACULTATIVOS
+   ========================================================================== */
+
+.container-feriados-wrapper {
+  background: linear-gradient(135deg, rgba(17, 24, 39, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.3);
+  position: relative;
+  overflow: hidden;
+  backdrop-filter: blur(8px);
+  transition: all 0.3s ease;
+}
+
+.container-feriados-wrapper::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #38bdf8, #818cf8, #c084fc, #f43f5e, #fbbf24, #10b981);
+}
+
+.container-feriados-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.container-feriados-titulo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.container-feriados-titulo h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 800;
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: -0.01em;
+}
+
+.badge-ano-destaque {
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 800;
+  font-family: monospace;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.4);
+}
+
+/* ==========================================================================
+   BARRA DE CONTROLES E NAVEGAÇÃO DE ANOS
+   ========================================================================== */
+
+.feriados-nav-anos {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.8);
+  padding: 4px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(51, 65, 85, 0.8);
+}
+
+.btn-nav-ano {
+  background: rgba(30, 41, 59, 0.8);
+  color: #cbd5e1;
+  border: 1px solid rgba(71, 85, 105, 0.6);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-nav-ano:hover {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #3b82f6;
+  transform: translateY(-1px);
+}
+
+.select-ano-feriados {
+  background: #0f172a;
+  color: #38bdf8;
+  border: 1px solid #38bdf8;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  outline: none;
+  font-family: monospace;
+}
+
+.btn-ano-atual {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-ano-atual:hover {
+  background: #10b981;
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   BANNER DE FERIADO ATIVO HOJE
+   ========================================================================== */
+
+.banner-feriado-hoje {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(245, 158, 11, 0.2) 50%, rgba(16, 185, 129, 0.2) 100%);
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  border-radius: 10px;
+  padding: 10px 16px;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  animation: pulseHoliday 2.5s infinite alternate;
+}
+
+@keyframes pulseHoliday {
+  0% { box-shadow: 0 0 10px rgba(245, 158, 11, 0.2); }
+  100% { box-shadow: 0 0 20px rgba(245, 158, 11, 0.5); }
+}
+
+.banner-feriado-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.banner-feriado-icone {
+  font-size: 28px;
+  line-height: 1;
+}
+
+.banner-feriado-texto h4 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #fef08a;
+}
+
+.banner-feriado-texto p {
+  margin: 2px 0 0 0;
+  font-size: 12px;
+  color: #e2e8f0;
+}
+
+/* ==========================================================================
+   FILTROS E BUSCA DE FERIADOS
+   ========================================================================== */
+
+.feriados-filtros-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+  background: rgba(15, 23, 42, 0.5);
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(51, 65, 85, 0.5);
+}
+
+.feriados-tags-filtro {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.btn-filtro-categoria {
+  background: #1e293b;
+  color: #94a3b8;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-filtro-categoria.ativo {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #38bdf8;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
+}
+
+.btn-filtro-categoria:hover:not(.ativo) {
+  background: #334155;
+  color: #f1f5f9;
+}
+
+.feriados-input-busca {
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 4px 12px;
+  color: #f8fafc;
+  font-size: 12px;
+  outline: none;
+  min-width: 180px;
+  transition: border-color 0.2s;
+}
+
+.feriados-input-busca:focus {
+  border-color: #38bdf8;
+}
+
+/* ==========================================================================
+   GRID DE CARDS DE FERIADOS
+   ========================================================================== */
+
+.feriados-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  max-height: 380px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.feriados-cards-grid::-webkit-scrollbar {
+  width: 6px;
+}
+
+.feriados-cards-grid::-webkit-scrollbar-thumb {
+  background: #334155;
+  border-radius: 4px;
+}
+
+.card-feriado-item {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  position: relative;
+  transition: all 0.25s ease;
+}
+
+.card-feriado-item:hover {
+  transform: translateY(-2px);
+  border-color: #38bdf8;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+}
+
+.card-feriado-item.is-hoje {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(30, 41, 59, 0.9) 100%);
+  border: 2px solid #ef4444;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.35);
+}
+
+.card-feriado-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.card-feriado-data-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  min-width: 52px;
+  padding: 4px 6px;
+}
+
+.card-feriado-dia {
+  font-size: 18px;
+  font-weight: 800;
+  color: #38bdf8;
+  line-height: 1.1;
+  font-family: monospace;
+}
+
+.card-feriado-mes {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #94a3b8;
+  letter-spacing: 0.05em;
+}
+
+.card-feriado-dia-semana {
+  font-size: 9.5px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.card-feriado-corpo {
+  flex: 1;
+}
+
+.card-feriado-nome {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.3;
+}
+
+.card-feriado-tipo-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 4px;
+  margin-top: 4px;
+  text-transform: uppercase;
+}
+
+.tipo-nacional {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.tipo-facultativo {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.tipo-municipal {
+  background: rgba(168, 85, 247, 0.15);
+  color: #c084fc;
+  border: 1px solid rgba(168, 85, 247, 0.3);
+}
+
+.tipo-comemorativa {
+  background: rgba(56, 189, 248, 0.15);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.card-feriado-descricao {
+  font-size: 11px;
+  color: #94a3b8;
+  margin-top: 4px;
+  line-height: 1.35;
+}
+
+.card-feriado-rodape {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid rgba(51, 65, 85, 0.5);
+  padding-top: 6px;
+  margin-top: 4px;
+  gap: 6px;
+}
+
+.badge-contagem-dias {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.contagem-hoje {
+  background: #ef4444;
+  color: #ffffff;
+  animation: pulseBadge 1.5s infinite;
+}
+
+@keyframes pulseBadge {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+
+.contagem-futura {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+.contagem-passada {
+  background: rgba(100, 116, 139, 0.15);
+  color: #64748b;
+}
+
+.btn-testar-tema {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-testar-tema:hover {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.btn-restaurar-tema-padrao {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-restaurar-tema-padrao:hover {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+/* ==========================================================================
+   TEMAS VISUAIS DE FERIADOS (APLICADOS GLOBALMENTE AO BODY E HTML)
+   ========================================================================== */
+
+/* 1. Tema Natal 🎄 */
+body[data-holiday-theme="feriado_natal"],
+body.theme-feriado_natal {
+  background-color: #0b140f !important;
+  color: #f1f5f9 !important;
+}
+body[data-holiday-theme="feriado_natal"] .dashboard-container,
+body.theme-feriado_natal .dashboard-container {
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 25px rgba(239, 68, 68, 0.2), inset 0 0 15px rgba(16, 185, 129, 0.15) !important;
+}
+
+/* 2. Tema Ano Novo 🎆 */
+body[data-holiday-theme="feriado_anonovo"],
+body.theme-feriado_anonovo {
+  background-color: #0a0d18 !important;
+  color: #f8fafc !important;
+}
+body[data-holiday-theme="feriado_anonovo"] .dashboard-container,
+body.theme-feriado_anonovo .dashboard-container {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 25px rgba(245, 158, 11, 0.25) !important;
+}
+
+/* 3. Tema Carnaval 🎭 */
+body[data-holiday-theme="feriado_carnaval"],
+body.theme-feriado_carnaval {
+  background-color: #160a1f !important;
+  color: #f8fafc !important;
+}
+body[data-holiday-theme="feriado_carnaval"] .dashboard-container,
+body.theme-feriado_carnaval .dashboard-container {
+  border-color: #c084fc !important;
+  box-shadow: 0 0 25px rgba(192, 132, 252, 0.25) !important;
+}
+
+/* 4. Tema Páscoa 🐰 */
+body[data-holiday-theme="feriado_pascoa"],
+body.theme-feriado_pascoa {
+  background-color: #141118 !important;
+  color: #f8fafc !important;
+}
+body[data-holiday-theme="feriado_pascoa"] .dashboard-container,
+body.theme-feriado_pascoa .dashboard-container {
+  border-color: #fbbf24 !important;
+  box-shadow: 0 0 20px rgba(251, 191, 36, 0.2) !important;
+}
+
+/* 5. Tema Brasil Cívico 🇧🇷 (Independência, Proclamação da República, Tiradentes) */
+body[data-holiday-theme="feriado_brasil"],
+body.theme-feriado_brasil {
+  background-color: #08160e !important;
+  color: #f8fafc !important;
+}
+body[data-holiday-theme="feriado_brasil"] .dashboard-container,
+body.theme-feriado_brasil .dashboard-container {
+  border-color: #10b981 !important;
+  box-shadow: 0 0 25px rgba(16, 185, 129, 0.25), inset 0 0 10px rgba(245, 158, 11, 0.15) !important;
+}
+
+/* 6. Tema Dia do Trabalho ⚙️ */
+body[data-holiday-theme="feriado_trabalho"],
+body.theme-feriado_trabalho {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+}
+body[data-holiday-theme="feriado_trabalho"] .dashboard-container,
+body.theme-feriado_trabalho .dashboard-container {
+  border-color: #0ea5e9 !important;
+  box-shadow: 0 0 20px rgba(14, 165, 233, 0.2) !important;
+}
+
+/* 7. Tema Padroeira & Dia das Crianças 👑🧸 */
+body[data-holiday-theme="feriado_aparecida"],
+body.theme-feriado_aparecida {
+  background-color: #0c1527 !important;
+  color: #f8fafc !important;
+}
+body[data-holiday-theme="feriado_aparecida"] .dashboard-container,
+body.theme-feriado_aparecida .dashboard-container {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 0 25px rgba(59, 130, 246, 0.25) !important;
+}
+
+/* 8. Tema Consciência Negra ✊🏿 */
+body[data-holiday-theme="feriado_consciencia_negra"],
+body.theme-feriado_consciencia_negra {
+  background-color: #17110c !important;
+  color: #f8fafc !important;
+}
+body[data-holiday-theme="feriado_consciencia_negra"] .dashboard-container,
+body.theme-feriado_consciencia_negra .dashboard-container {
+  border-color: #d97706 !important;
+  box-shadow: 0 0 25px rgba(217, 119, 6, 0.25) !important;
+}
+
+/* 9. Tema Finados 🕯️ */
+body[data-holiday-theme="feriado_finados"],
+body.theme-feriado_finados {
+  background-color: #0f131a !important;
+  color: #e2e8f0 !important;
+}
+body[data-holiday-theme="feriado_finados"] .dashboard-container,
+body.theme-feriado_finados .dashboard-container {
+  border-color: #64748b !important;
+  box-shadow: 0 0 20px rgba(100, 116, 139, 0.2) !important;
+}

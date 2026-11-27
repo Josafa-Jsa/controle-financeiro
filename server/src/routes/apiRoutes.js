@@ -49,10 +49,14 @@ router.get('/health', (req, res) => {
 
 // Autenticação & Usuários
 router.post('/auth/login', authController.login);
+router.post('/auth/salvar-whatsapp', authController.salvarWhatsApp);
 router.post('/auth/heartbeat', authController.heartbeat);
 router.post('/auth/logout', authController.logout);
 router.post('/auth/disconnect-all', authController.disconnectAllUsers);
+router.post('/auth/forgot-password', authController.forgotPassword);
+router.post('/auth/reset-password', authController.resetPassword);
 router.get('/users', authController.listUsers);
+router.get('/users/:id', authController.getUserById);
 router.post('/users', authController.createUser);
 router.put('/users/:id', authController.updateUser);
 router.delete('/users/:id', authController.deleteUser);
@@ -90,6 +94,10 @@ router.delete('/fornecedores/:id', fornecedoresController.deleteFornecedor);
 router.get('/os', osController.listOS);
 router.post('/os', osController.createOS);
 router.put('/os/:id', osController.updateOS);
+router.delete('/os/todas', osController.deleteAllOS);
+router.delete('/os/limpar-todas', osController.deleteAllOS);
+router.delete('/os/massa', osController.deleteAllOS);
+router.delete('/os', osController.deleteAllOS);
 router.delete('/os/:id', osController.deleteOS);
 
 // Chamados / Atendimento
@@ -119,11 +127,18 @@ router.delete('/simulacoes/:id', simuladorController.deleteSimulacao);
 // Logs do Sistema
 router.get('/logs', logsController.listLogs);
 router.post('/logs', logsController.createLog);
+router.delete('/logs', logsController.clearAllLogs);
 
 // Prevenção de Perdas e Roubos
 router.get('/prevencao', prevencaoController.listPrevencao);
 router.post('/prevencao', prevencaoController.createPrevencao);
+router.get('/prevencao/alertas/status', prevencaoController.getAlertasStatus);
+router.post('/prevencao/alertas/executar', prevencaoController.executarVerificacaoAlertas);
 router.post('/prevencao/upload', uploadEvidenciaMiddleware.single('arquivo'), prevencaoController.uploadEvidencia);
+router.get('/prevencao/stream/:filename', prevencaoController.streamVideoEvidencia);
+router.get('/prevencao/download/:filename', prevencaoController.downloadVideoEvidencia);
+router.post('/prevencao/reotimizar-video', prevencaoController.reotimizarVideo);
+router.get('/uploads/evidencias/:filename', prevencaoController.streamVideoEvidencia);
 router.put('/prevencao/:id', prevencaoController.updatePrevencao);
 router.delete('/prevencao/:id', prevencaoController.deletePrevencao);
 
@@ -138,10 +153,95 @@ router.get('/uniformes/movimentacoes', uniformesController.listMovimentacoes);
 router.post('/uniformes/entrada', uniformesController.cadastrarEntrada);
 router.post('/uniformes/saida', uniformesController.cadastrarSaida);
 router.delete('/uniformes/movimentacoes/:id', uniformesController.deleteMovimentacao);
+router.get('/uniformes/envios', uniformesController.listEnvios);
+router.post('/uniformes/envios', uniformesController.cadastrarEnvio);
+router.post('/uniformes/envios/receber', uniformesController.receberEnvio);
+router.get('/uniformes/fichas', uniformesController.listFichas);
+router.post('/uniformes/fichas/gravar', uniformesController.gravarFichaColaborador);
+router.post('/uniformes/fichas/sincronizar', uniformesController.sincronizarFichas);
+
+// Gestão de Agendamento
+import * as agendamentoController from '../controllers/agendamentoController.js';
+router.get('/agendamentos', agendamentoController.listAgendamentos);
+router.post('/agendamentos', agendamentoController.createAgendamento);
+router.put('/agendamentos/:id', agendamentoController.updateAgendamento);
+router.delete('/agendamentos/:id', agendamentoController.deleteAgendamento);
+
+// Cadastro e Gestão de Técnicos
+import * as tecnicoController from '../controllers/tecnicoController.js';
+router.get('/tecnicos', tecnicoController.listTecnicos);
+router.post('/tecnicos', tecnicoController.createTecnico);
+router.put('/tecnicos/:id', tecnicoController.updateTecnico);
+router.delete('/tecnicos/:id', tecnicoController.deleteTecnico);
+
+// Folha de Ponto & Histórico de Relatórios por Fazenda
+import * as folhaPontoController from '../controllers/folhaPontoController.js';
+router.get('/folha-ponto', folhaPontoController.listFolhasPonto);
+router.get('/folha-ponto/relatorio', folhaPontoController.relatorioFolhasPonto);
+router.get('/folha-ponto/:id', folhaPontoController.getFolhaPontoById);
+router.post('/folha-ponto', folhaPontoController.saveFolhaPonto);
+router.delete('/folha-ponto/:id', folhaPontoController.deleteFolhaPonto);
+
+// Módulo de Admissão Digital (RH & Candidatos via Link Móvel Seguro)
+import * as admissaoController from '../controllers/admissaoController.js';
+// 1. Rotas Públicas do Candidato (Autenticação via Token Único na URL)
+router.get('/admissao/public/candidato/:token', admissaoController.getAdmissaoPorToken);
+router.post('/admissao/public/candidato/:token/dados', admissaoController.salvarDadosPessoaisCandidato);
+router.post('/admissao/public/candidato/:token/documentos', admissaoController.uploadAdmissaoMiddleware.single('arquivo'), admissaoController.uploadDocumentoCandidato);
+router.post('/admissao/public/candidato/:token/finalizar', admissaoController.finalizarEnvioCandidato);
+
+// 2. Rotas de Gestão do RH
+router.post('/admissao/convites', admissaoController.criarConviteAdmissao);
+router.post('/admissao/upload-arquivo', admissaoController.uploadAdmissaoMiddleware.single('arquivo'), admissaoController.uploadArquivoAvulso);
+router.get('/admissao/candidatos', admissaoController.listarCandidatosAdmissao);
+router.get('/admissao/candidatos/:id', admissaoController.getCandidatoAdmissaoDetalhes);
+router.post('/admissao/candidatos/:id/documentos', admissaoController.uploadAdmissaoMiddleware.single('arquivo'), admissaoController.anexarDocumentoCandidatoRH);
+router.patch('/admissao/documentos/:docId/status', admissaoController.atualizarStatusDocumento);
+router.patch('/admissao/candidatos/:id/firmar-contrato', admissaoController.firmarContratoAdmissao);
+router.delete('/admissao/candidatos/:id', admissaoController.excluirCandidatoAdmissao);
 
 // API de Integração Externa (Prevenção de Perdas & Uniformes)
 import integracaoExternaRoutes from './integracaoExternaRoutes.js';
 router.use('/v1/integracao', integracaoExternaRoutes);
 router.use('/integracao', integracaoExternaRoutes);
+
+// WhatsApp Web Multi-Device & Atendimento em Tempo Real
+import * as whatsappController from '../controllers/whatsappController.js';
+router.get('/whatsapp/status', whatsappController.getStatus);
+router.get('/whatsapp/qr', whatsappController.getQRCode);
+router.get('/whatsapp/contatos', whatsappController.getContatos);
+router.post('/whatsapp/reset', whatsappController.reiniciarSessao);
+router.post('/whatsapp/pairing-code', whatsappController.solicitarCodigoPareamento);
+router.post('/whatsapp/send', whatsappController.enviarMensagem);
+router.post('/whatsapp/disconnect', whatsappController.desconectar);
+router.get('/whatsapp/conversas', whatsappController.listarConversas);
+router.get('/whatsapp/notificacoes', whatsappController.obterNotificacoes);
+router.get('/whatsapp/conversas/:telefone', whatsappController.obterHistorico);
+router.get('/whatsapp/bot-config', whatsappController.getBotConfig);
+router.post('/whatsapp/bot-config', whatsappController.updateBotConfig);
+router.post('/whatsapp/batch-send', whatsappController.enviarLote);
+
+// Gestão Admin de Conexões WhatsApp & Desafio de Atividade
+router.get('/whatsapp/admin/conexoes', whatsappController.listarConexoesUsuarios);
+router.post('/whatsapp/admin/verificar-conexao', whatsappController.iniciarVerificacaoConexao);
+router.post('/whatsapp/admin/responder-desafio', whatsappController.responderDesafio);
+router.get('/whatsapp/meu-desafio-ativo', whatsappController.obterMeuDesafioAtivo);
+router.post('/whatsapp/admin/desconectar-usuario-whatsapp', whatsappController.desconectarWhatsAppUsuarioAdmin);
+router.post('/whatsapp/admin/desconectar-usuario-sistema', whatsappController.desconectarSistemaUsuarioAdmin);
+router.post('/whatsapp/salvar-sessao-usuario', whatsappController.salvarSessaoUsuario);
+
+// Disparos Automáticos e Educativos de Feriados e Pontos Facultativos para Todos os Contatos
+router.get('/feriados/status-disparos', whatsappController.getStatusDisparosFeriados);
+router.post('/feriados/disparar-hoje', whatsappController.dispararFeriadoHoje);
+router.post('/feriados/disparar-evento', whatsappController.dispararEventoFeriado);
+router.post('/feriados/testar-admin', whatsappController.testarDisparoFeriadoAdmin);
+
+// Catálogo Global de Salões & Multi-Estabelecimento
+import * as salaoController from '../controllers/salaoController.js';
+router.get('/saloes', salaoController.listSaloes);
+router.post('/saloes', salaoController.saveSaloes);
+router.post('/saloes/atualizar', salaoController.atualizarSalao);
+router.post('/saloes/vincular', salaoController.vincularUsuario);
+router.get('/saloes/meu-salao', salaoController.getSalaoUsuario);
 
 export default router;

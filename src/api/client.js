@@ -65,6 +65,14 @@ api.interceptors.request.use(
     if (uid) {
       config.headers['x-user-id'] = String(uid).trim();
     }
+
+    const role =
+      user?.role ||
+      localStorage.getItem('usuario_role') ||
+      '';
+    if (role) {
+      config.headers['x-user-role'] = String(role).trim().toUpperCase();
+    }
     return config;
   },
   (error) => Promise.reject(error)

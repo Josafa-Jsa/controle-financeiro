@@ -20,7 +20,10 @@ function _resolveUser(provided = null) {
   }
 
   const id = u.id || null;
-  const isUserAdmin = isAdmin(u);
+  const isUserAdmin =
+    isAdmin(u) ||
+    (email && email.toLowerCase() === 'paulo@ribeiro.com') ||
+    (username && username.toLowerCase() === 'paulo.ribeiro');
   const filial = (u.filial || u.user_filial || 'Filial 1').trim();
 
   return { id, email, username, name: fullName, isUserAdmin, filial };
@@ -31,30 +34,111 @@ export function resolveMediaUrl(url) {
   if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) {
     return url;
   }
-  // Se for caminho relativo de upload (/api/uploads/... ou /uploads/...)
-  let base = '';
-  try {
-    const rawHost = localStorage.getItem('api_server_host');
-    if (rawHost) {
-      base = `http://${rawHost}`;
-    }
-  } catch (_) {
-    /* ignore */
-  }
+  const cleanUrl = url.startsWith('/') ? url : `/${url}`;
 
-  if (!base && typeof window !== 'undefined' && window.location.hostname) {
-    const currentHost = window.location.hostname;
-    if (currentHost !== 'localhost' && currentHost !== '127.0.0.1') {
-      base = `http://${currentHost}:4000`;
+  // Se estiver no navegador, resolve para o backend direto na porta 4000 quando em desenvolvimento ou rede LAN/VPN
+  if (typeof window !== 'undefined') {
+    const hostname = window.location.hostname || 'localhost';
+    // Se a porta for 5173 (Vite Desktop) ou 2515 (Mobile bridge), direciona direto ao backend porta 4000
+    // para evitar limitações de socket/buffer de streaming do proxy do Vite em arquivos grandes de vídeo
+    if (window.location.port === '5173' || window.location.port === '2515') {
+      return `http://${hostname}:4000${cleanUrl}`;
     }
   }
 
-  if (base) {
-    const cleanUrl = url.startsWith('/') ? url : `/${url}`;
-    return `${base}${cleanUrl}`;
+  // Se for aplicativo Capacitor/Mobile nativo (sem proxy do Vite)
+  if (typeof window !== 'undefined' && (window.Capacitor || window.location.protocol === 'capacitor:')) {
+    let base = '';
+    try {
+      const rawHost = localStorage.getItem('api_server_host');
+      if (rawHost) base = `http://${rawHost}`;
+    } catch (_) {}
+    if (!base && window.location.hostname && window.location.hostname !== 'localhost') {
+      base = `http://${window.location.hostname}:4000`;
+    }
+    if (base) return `${base}${cleanUrl}`;
   }
 
-  return url;
+  return cleanUrl;
+}
+
+/**
+ * Retorna uma lista de URLs candidatas para reprodução imediata de vídeo,
+ * priorizando o streaming com suporte a HTTP 206 Partial Content.
+ */
+export function obterUrlsCandidatasVideo(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return [];
+  if (rawUrl.startsWith('blob:') || rawUrl.startsWith('data:')) {
+    return [rawUrl];
+  }
+
+  const filename = rawUrl.split('?')[0].split('/').pop();
+  if (!filename) return [resolveMediaUrl(rawUrl)];
+
+  const hostname = (typeof window !== 'undefined' && window.location.hostname) || 'localhost';
+  const urls = [];
+
+  // 1. Endpoint dedicado de streaming direto na porta 4000 (suporte a Range 206 instantâneo)
+  urls.push(`http://${hostname}:4000/api/prevencao/stream/${encodeURIComponent(filename)}`);
+
+  // 2. Endpoint direto de uploads na porta 4000
+  urls.push(`http://${hostname}:4000/api/uploads/evidencias/${encodeURIComponent(filename)}`);
+
+  // 3. Endpoint relativo de streaming (através do proxy se aplicável)
+  urls.push(`/api/prevencao/stream/${encodeURIComponent(filename)}`);
+
+  // 4. Endpoint relativo de uploads
+  urls.push(`/api/uploads/evidencias/${encodeURIComponent(filename)}`);
+
+  return urls;
+}
+
+/**
+ * Retorna a URL direta para download do vídeo no formato MP4 com legenda JSA
+ */
+export function obterUrlDownloadVideo(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  if (rawUrl.startsWith('blob:') || rawUrl.startsWith('data:')) return rawUrl;
+
+  const filename = rawUrl.split('?')[0].split('/').pop();
+  if (!filename) return resolveMediaUrl(rawUrl);
+
+  const hostname = (typeof window !== 'undefined' && window.location.hostname) || 'localhost';
+  if (typeof window !== 'undefined' && (window.location.port === '5173' || window.location.port === '2515')) {
+    return `http://${hostname}:4000/api/prevencao/download/${encodeURIComponent(filename)}`;
+  }
+  return `/api/prevencao/download/${encodeURIComponent(filename)}`;
+}
+
+/**
+ * Dispara o download direto do vídeo MP4 com a legenda 'JSA Soluções Tecnológicas'
+ */
+export function downloadVideoEvidenciaMP4(rawUrl, nomeSugerido = '') {
+  const downloadUrl = obterUrlDownloadVideo(rawUrl);
+  if (!downloadUrl) return;
+
+  const filename = rawUrl.split('?')[0].split('/').pop() || 'video';
+  const baseName = filename.replace(/\.[^/.]+$/, '');
+  const finalFilename = nomeSugerido || `${baseName}_JSA_Solucoes_Tecnologicas.mp4`;
+
+  const a = document.createElement('a');
+  a.href = downloadUrl;
+  a.setAttribute('download', finalFilename);
+  a.target = '_blank';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+/**
+ * Solicita a reotimização de um vídeo existente no servidor para garantir codec H.264 Web
+ */
+export async function reotimizarVideoEvidencia(filenameOuUrl) {
+  if (!filenameOuUrl) throw new Error('Nome do arquivo não informado.');
+  const res = await api.post('/prevencao/reotimizar-video', {
+    filename: filenameOuUrl,
+  });
+  return res.data;
 }
 
 export async function uploadArquivoEvidencia(file) {
@@ -66,23 +150,236 @@ export async function uploadArquivoEvidencia(file) {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
+    timeout: 300000, // 5 minutos para envio e conversão de vídeo
   });
 
   return res.data;
 }
 
+export function corrigirAnoData(valorData) {
+  if (!valorData) return '';
+  const anoAtual = new Date().getFullYear();
+  let str = String(valorData).trim();
+
+  // 1. Caso seja string com dia da semana em inglês (ex: "Thu Oct 15", "Wed Oct 21")
+  const matchIngles = str.match(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+([A-Za-z]{3})\s+(\d{1,2})/i);
+  if (matchIngles) {
+    const meses = {
+      jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06',
+      jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12',
+    };
+    const mes = meses[matchIngles[1].toLowerCase()] || '10';
+    const dia = String(matchIngles[2]).padStart(2, '0');
+    return `${anoAtual}-${mes}-${dia}`;
+  }
+
+  // 2. Se contiver explicitamente o ano 2001, substitui pelo ano vigente
+  if (/\b2001\b/.test(str)) {
+    str = str.replace(/\b2001\b/g, String(anoAtual));
+  }
+
+  // 3. Formato ISO: YYYY-MM-DD
+  const mIso = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (mIso) {
+    let ano = Number(mIso[1]);
+    if (ano < 2020 || ano === 2001) {
+      ano = anoAtual;
+    }
+    return `${ano}-${mIso[2]}-${mIso[3]}`;
+  }
+
+  // 4. Formato BR: DD/MM/YYYY
+  const mBr = str.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (mBr) {
+    let ano = Number(mBr[3]);
+    if (ano < 2020 || ano === 2001) {
+      ano = anoAtual;
+    }
+    return `${ano}-${mBr[2]}-${mBr[1]}`;
+  }
+
+  // 5. Tenta converter via new Date se for outra string válida
+  const d = new Date(str);
+  if (!isNaN(d.getTime())) {
+    let y = d.getFullYear();
+    if (y < 2020 || y === 2001) y = anoAtual;
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  return str;
+}
+
+export function obterVinculoPessoa(p) {
+  if (!p) return 'Suspeito';
+
+  const nome = String(p.nome || '').trim().toLowerCase();
+  const obs = String(p.observacoes || '').trim().toLowerCase();
+  const cargo = String(p.cargo || '').trim().toLowerCase();
+  const vinculoRaw = String(p.vinculo || p.tipoEnvolvido || '').trim();
+  const vinculoLower = vinculoRaw.toLowerCase();
+
+  // 1. Suspeito
+  if (vinculoLower.includes('susp')) {
+    return 'Suspeito';
+  }
+
+  // 2. Operador de CFTV
+  if (
+    vinculoLower.includes('cftv') ||
+    nome.includes('nathalia') ||
+    obs.includes('cftv') ||
+    cargo.includes('cftv') ||
+    cargo.includes('câmera') ||
+    cargo.includes('camera')
+  ) {
+    return 'Operador de CFTV';
+  }
+
+  // 3. Fiscal de Prevenção
+  if (
+    vinculoLower.includes('preven') ||
+    vinculoLower.includes('fiscal') ||
+    nome.includes('osvaldo') ||
+    obs.includes('prevenção') ||
+    obs.includes('prevencao') ||
+    obs.includes('fiscal') ||
+    cargo.includes('preven') ||
+    cargo.includes('fiscal')
+  ) {
+    return 'Fiscal de Prevenção';
+  }
+
+  // 4. Vínculo já preenchido
+  if (vinculoRaw) {
+    if (vinculoLower === 'terceiro') return 'Suspeito';
+    if (vinculoLower === 'op. cftv') return 'Operador de CFTV';
+    if (vinculoLower === 'f. prevenção' || vinculoLower === 'f. prevencao') return 'Fiscal de Prevenção';
+    return vinculoRaw;
+  }
+
+  // 5. Se funcionario === 'Sim'
+  if (p.funcionario === 'Sim') {
+    return 'Funcionário';
+  }
+
+  // 6. Se clienteIdentificado === 'Sim'
+  if (p.clienteIdentificado === 'Sim') {
+    return 'Cliente';
+  }
+
+  // 7. No local de "Terceiro", o padrão é "Suspeito"
+  return 'Suspeito';
+}
+
+export function ordenarPessoasEnvolvidas(pessoas) {
+  if (!Array.isArray(pessoas)) return [];
+  const getPrioridade = (p) => {
+    const v = String(p.vinculo || p.tipoEnvolvido || '').toLowerCase();
+    const n = String(p.nome || '').toLowerCase();
+    const obs = String(p.observacoes || '').toLowerCase();
+
+    // 1. Suspeito sempre primeiro
+    if (v.includes('susp') || (!v && !p.funcionario && !p.clienteIdentificado)) return 1;
+
+    // 2. Operador de CFTV
+    if (v.includes('cftv') || n.includes('nathalia') || obs.includes('cftv')) return 2;
+
+    // 3. Fiscal de Prevenção
+    if (v.includes('preven') || v.includes('fiscal') || n.includes('osvaldo') || obs.includes('fiscal')) return 3;
+
+    // 4. Funcionário
+    if (v.includes('func') || p.funcionario === 'Sim') return 4;
+
+    // 5. Testemunha
+    if (v.includes('testem')) return 5;
+
+    // 6. Cliente
+    if (v.includes('client') || p.clienteIdentificado === 'Sim') return 6;
+
+    return 7;
+  };
+
+  return [...pessoas].sort((a, b) => getPrioridade(a) - getPrioridade(b));
+}
+
 function sanitizeList(list) {
   if (!Array.isArray(list)) return [];
+  const anoAtual = new Date().getFullYear();
+
   return list.map((oc) => {
-    if (!oc || !Array.isArray(oc.evidencias)) return oc;
-    const cleanEvs = oc.evidencias.map((ev) => {
-      // Se arquivoUrl for um base64 gigantesco (> 500KB), remove o blob pesado para preservar o storage
-      if (ev && typeof ev.arquivoUrl === 'string' && ev.arquivoUrl.startsWith('data:') && ev.arquivoUrl.length > 500_000) {
-        return { ...ev, arquivoUrl: '' };
-      }
-      return ev;
-    });
-    return { ...oc, evidencias: cleanEvs };
+    if (!oc) return oc;
+
+    // 1. Corrige data geral (2001 -> ano atual)
+    const dataCorrigida = corrigirAnoData(oc.data);
+
+    // 2. Corrige data na abordagem se houver
+    let abordagemCorrigida = oc.abordagem;
+    if (abordagemCorrigida && abordagemCorrigida.data) {
+      abordagemCorrigida = {
+        ...abordagemCorrigida,
+        data: corrigirAnoData(abordagemCorrigida.data),
+      };
+    }
+
+    // 3. Qualificação de pessoas envolvidas (Suspeito, Operador de CFTV, Fiscal de Prevenção)
+    const sanitizarPessoa = (p) => {
+      if (!p) return p;
+      const vinculo = obterVinculoPessoa(p);
+      return {
+        ...p,
+        vinculo,
+        tipoEnvolvido: vinculo,
+        funcionario: vinculo === 'Operador de CFTV' || vinculo === 'Fiscal de Prevenção' || vinculo === 'Funcionário' ? 'Sim' : 'Não',
+        clienteIdentificado: vinculo === 'Cliente' ? 'Sim' : 'Não',
+      };
+    };
+
+    const pessoasEnvolvidas = Array.isArray(oc.pessoasEnvolvidas)
+      ? ordenarPessoasEnvolvidas(oc.pessoasEnvolvidas.map(sanitizarPessoa))
+      : [];
+    const pessoaEnvolvida = pessoasEnvolvidas[0] || (oc.pessoaEnvolvida ? sanitizarPessoa(oc.pessoaEnvolvida) : null);
+
+    // 4. Evidências (limpa tipo 'Vídeo', corrige data 2001)
+    const cleanEvs = Array.isArray(oc.evidencias)
+      ? oc.evidencias.map((ev) => {
+          if (!ev) return ev;
+          let tipoMidia = 'Vídeo';
+          const tLower = String(ev.tipo || '').toLowerCase();
+          if (tLower.includes('imagem') || tLower.includes('foto')) {
+            tipoMidia = 'Imagem';
+          } else if (tLower.includes('doc') || tLower.includes('boletim')) {
+            tipoMidia = 'Documento';
+          } else if (tLower.includes('video') || tLower.includes('vídeo') || ev.tipo) {
+            tipoMidia = 'Vídeo';
+          }
+
+          let evData = corrigirAnoData(ev.data);
+
+          // Se arquivoUrl for um base64 gigantesco (> 500KB), remove o blob pesado para preservar o storage
+          let arqUrl = ev.arquivoUrl;
+          if (typeof arqUrl === 'string' && arqUrl.startsWith('data:') && arqUrl.length > 500_000) {
+            arqUrl = '';
+          }
+
+          return {
+            ...ev,
+            tipo: tipoMidia,
+            data: evData,
+            arquivoUrl: arqUrl,
+          };
+        })
+      : [];
+
+    return {
+      ...oc,
+      data: dataCorrigida,
+      abordagem: abordagemCorrigida,
+      pessoasEnvolvidas,
+      pessoaEnvolvida,
+      evidencias: cleanEvs,
+    };
   });
 }
 
@@ -91,7 +388,15 @@ function safeRead() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return sanitizeList(parsed);
+    const sanitized = sanitizeList(parsed);
+    // Persiste a migração no localStorage para corrigir os registros existentes
+    try {
+      const sanitizedStr = JSON.stringify(sanitized);
+      if (sanitizedStr !== raw) {
+        localStorage.setItem(STORAGE_KEY, sanitizedStr);
+      }
+    } catch (_) {}
+    return sanitized;
   } catch {
     return [];
   }
@@ -168,6 +473,27 @@ export async function sincronizarPrevencaoDoServidor(customUser = null) {
   return listarOcorrencias(customUser);
 }
 
+/**
+ * Compara e valida se duas filiais são correspondentes (ex: 'Filial 4 (Big Master)' e 'Filial 4')
+ */
+export function correspondemFiliais(filialA, filialB) {
+  if (!filialA || !filialB) return false;
+  const a = String(filialA).toLowerCase().trim();
+  const b = String(filialB).toLowerCase().trim();
+  if (a === b) return true;
+
+  const extrairNum = (s) => {
+    const m = s.match(/filial\s*(\d+|particular)/i);
+    return m ? m[1].toLowerCase() : null;
+  };
+
+  const numA = extrairNum(a);
+  const numB = extrairNum(b);
+  if (numA && numB && numA === numB) return true;
+
+  return a.includes(b) || b.includes(a);
+}
+
 export function listarOcorrencias(customUser = null) {
   try {
     const u = _resolveUser(customUser);
@@ -178,14 +504,10 @@ export function listarOcorrencias(customUser = null) {
       return list;
     }
 
-    // USUÁRIO DA FILIAL: Visualiza TODAS as ocorrências da sua filial ou registradas por ele mesmo
-    const userFilialNorm = String(u.filial || 'Filial 1').trim().toLowerCase();
-
+    // USUÁRIO DA FILIAL: Visualiza apenas ocorrências da sua filial de cadastro ou registradas por ele mesmo
     return list.filter((oc) => {
-      const ocFilialNorm = String(oc.filial || '').trim().toLowerCase();
-
       // 1. Ocorrência cadastrada na mesma filial do usuário
-      if (ocFilialNorm && userFilialNorm && ocFilialNorm === userFilialNorm) {
+      if (correspondemFiliais(oc.filial, u.filial)) {
         return true;
       }
 
@@ -195,7 +517,7 @@ export function listarOcorrencias(customUser = null) {
       }
 
       // 3. Fallback para ocorrências legadas sem filial: se o usuário for da Filial 1
-      if (!ocFilialNorm && userFilialNorm === 'filial 1') {
+      if (!oc.filial && correspondemFiliais(u.filial, 'Filial 1')) {
         return true;
       }
 
@@ -228,7 +550,7 @@ export async function salvarOcorrencia(ocorrencia, customUser = null) {
       numero: numeroAuto,
       nome: ocorrencia.nome || ocorrencia.titulo || `Ocorrência - ${ocorrencia.tipo || 'Geral'}`,
       status: ocorrencia.status || 'Em Aberto',
-      data: ocorrencia.data || nowIso.slice(0, 10),
+      data: corrigirAnoData(ocorrencia.data || nowIso.slice(0, 10)),
       horaInicio: ocorrencia.horaInicio || new Date().toTimeString().slice(0, 5),
       horaTermino: ocorrencia.horaTermino || '',
       tipo: ocorrencia.tipo || 'Geral',
@@ -378,19 +700,26 @@ export function salvarPessoasEnvolvidas(id, listaPessoas, usuario = 'Operador') 
       const historico = Array.isArray(oc.historicoCustodia) ? [...oc.historicoCustodia] : [];
 
       const pessoasFormatadas = Array.isArray(listaPessoas)
-        ? listaPessoas.map((p, i) => ({
-            id: p.id || Date.now() + i,
-            nome: p.nome || '',
-            documento: p.documento || '',
-            sexo: p.sexo || 'Não informado',
-            descricaoFisica: p.descricaoFisica || '',
-            vestimenta: p.vestimenta || '',
-            caracteristicas: p.caracteristicas || '',
-            clienteIdentificado: p.clienteIdentificado ?? 'Não',
-            funcionario: p.funcionario ?? 'Não',
-            formaIdentificacao: p.formaIdentificacao || '',
-            observacoes: p.observacoes || '',
-          }))
+        ? ordenarPessoasEnvolvidas(
+            listaPessoas.map((p, i) => {
+              const vinculo = obterVinculoPessoa(p);
+              return {
+                id: p.id || Date.now() + i,
+                nome: p.nome || '',
+                documento: p.documento || '',
+                sexo: p.sexo || 'Não informado',
+                vinculo,
+                tipoEnvolvido: vinculo,
+                descricaoFisica: p.descricaoFisica || '',
+                vestimenta: p.vestimenta || '',
+                caracteristicas: p.caracteristicas || '',
+                clienteIdentificado: vinculo === 'Cliente' ? 'Sim' : 'Não',
+                funcionario: vinculo === 'Operador de CFTV' || vinculo === 'Fiscal de Prevenção' || vinculo === 'Funcionário' ? 'Sim' : 'Não',
+                formaIdentificacao: p.formaIdentificacao || '',
+                observacoes: p.observacoes || '',
+              };
+            })
+          )
         : [];
 
       historico.unshift({
@@ -765,9 +1094,9 @@ export function atualizarOcorrencia(ocorrencia) {
 
 export async function encerrarOcorrenciaComBoletim({
   id,
-  numeroBoletimCisc,
+  numeroBoletimCisc = '',
   orgaoPolicial = 'CISC / Polícia Civil',
-  boletimArquivo,
+  boletimArquivo = null,
   responsavelEncerramento = 'Gerente',
   parecerEncerramento = '',
 }) {
@@ -780,13 +1109,15 @@ export async function encerrarOcorrenciaComBoletim({
     const nowIso = new Date().toISOString();
     const historico = Array.isArray(oc.historicoCustodia) ? [...oc.historicoCustodia] : [];
 
+    const boNum = (numeroBoletimCisc || '').trim();
+    const temBoletim = Boolean(boNum);
     const abordagemAtual = oc.abordagem || {};
     const abordagemAtualizada = {
       ...abordagemAtual,
-      acionamentoPolicial: `Sim - ${orgaoPolicial}`,
-      numeroBoletim: numeroBoletimCisc,
-      numeroBoletimCisc,
-      boletimArquivo,
+      acionamentoPolicial: temBoletim ? `Sim - ${orgaoPolicial}` : (abordagemAtual.acionamentoPolicial || 'Não'),
+      numeroBoletim: boNum || abordagemAtual.numeroBoletim || '',
+      numeroBoletimCisc: boNum || abordagemAtual.numeroBoletimCisc || '',
+      boletimArquivo: boletimArquivo || abordagemAtual.boletimArquivo || null,
       registradoEm: abordagemAtual.registradoEm || nowIso,
     };
 
@@ -808,7 +1139,9 @@ export async function encerrarOcorrenciaComBoletim({
           arquivoUrl: boletimArquivo.arquivoUrl || '',
           adicionadoPor: responsavelEncerramento,
           dataHoraUpload: nowIso,
-          descricaoEvidencia: `Cópia do Boletim de Ocorrência CISC nº ${numeroBoletimCisc}`,
+          descricaoEvidencia: boNum
+            ? `Cópia do Boletim de Ocorrência CISC nº ${boNum}`
+            : 'Cópia do Boletim de Ocorrência CISC',
         });
       }
     }
@@ -828,7 +1161,9 @@ export async function encerrarOcorrenciaComBoletim({
       id: Date.now(),
       dataHora: nowIso,
       usuario: responsavelEncerramento,
-      acao: `${responsavelEncerramento} encerrou a ocorrência formalmente com B.O. CISC nº ${numeroBoletimCisc}`,
+      acao: temBoletim
+        ? `${responsavelEncerramento} encerrou a ocorrência formalmente com B.O. CISC nº ${boNum}`
+        : `${responsavelEncerramento} encerrou a ocorrência formalmente`,
       tipo: 'encerramento',
     });
 

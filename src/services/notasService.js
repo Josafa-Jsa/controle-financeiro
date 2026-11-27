@@ -377,4 +377,18 @@ export function excluirNotas(ids = []) {
   return { deletedIds, blockedIds };
 }
 
+export function excluirTodasNotas(motivo = "Exclusão em massa solicitada via Chatbot", user = null) {
+  try {
+    const raw = localStorage.getItem(KEY);
+    const list = safeParse(raw);
+    const total = list.length;
+    persist([]);
+    api.delete("/notas/todas").catch(() => {});
+    return total;
+  } catch (error) {
+    console.error("Erro ao excluir todas as notas:", error);
+    return false;
+  }
+}
+
 export { excluirNota as excluirNotaFiscal };

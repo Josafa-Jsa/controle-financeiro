@@ -1,0 +1,29 @@
+{
+  "3": {
+    "userKey": "3",
+    "userId": "3",
+    "username": "",
+    "email": "",
+    "nomeUsuario": "intelbraslemes",
+    "numero": "556599078885",
+    "conectada": false,
+    "dispositivo": "WhatsApp Web Multi-Device (Pareado)",
+    "bateria": 95,
+    "conectadoEm": "2026-11-16T17:04:27.925Z",
+    "ultimoAcesso": "2026-11-16T17:04:27.927Z",
+    "desconectadoEm": "2026-11-21T15:59:32.452Z"
+  },
+  "admin": {
+    "userKey": "admin",
+    "userId": "",
+    "username": "",
+    "email": "",
+    "nomeUsuario": "TI - Josafá Santos 🖥️⏳",
+    "numero": "556584027342",
+    "conectada": true,
+    "dispositivo": "WhatsApp Web Multi-Device (Pareado)",
+    "bateria": 95,
+    "conectadoEm": "2026-11-27T11:07:23.825Z",
+    "ultimoAcesso": "2026-11-27T11:07:23.827Z"
+  }
+}

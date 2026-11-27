@@ -1,0 +1,778 @@
+/* src/pages/RecursosHumanos/recursosHumanos.css */
+
+.rh-container {
+  padding: 24px;
+  max-width: 1440px;
+  margin: 0 auto;
+  color: #f8fafc;
+  animation: fadeInRH 0.3s ease;
+}
+
+@keyframes fadeInRH {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* --- CABEÇALHO --- */
+.rh-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+  background: #0f172a;
+  padding: 20px 24px;
+  border-radius: 14px;
+  border: 1px solid #1e293b;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+}
+
+.rh-header-title {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.rh-header-title h1 {
+  font-size: 22px;
+  font-weight: 800;
+  margin: 0;
+  color: #ffffff;
+  letter-spacing: -0.3px;
+}
+
+.rh-header-title p {
+  margin: 4px 0 0 0;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.rh-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* BOTÕES DE AÇÃO SUPERIORES */
+.rh-action-btn {
+  padding: 10px 18px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.25s ease;
+  color: #ffffff;
+  border: none;
+}
+
+.rh-action-btn:hover {
+  transform: translateY(-2px);
+}
+
+/* 1. Cadastrar Colaborador (Verde Esmeralda) */
+.rh-action-btn.colaborador {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  border: 1px solid #34d399;
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.35);
+}
+.rh-action-btn.colaborador:hover {
+  box-shadow: 0 6px 20px rgba(52, 211, 153, 0.5);
+  background: linear-gradient(135deg, #34d399 0%, #059669 100%);
+}
+
+/* 4. Admissão Digital (Violeta / Indigo Gradiente) */
+.rh-action-btn.admissao {
+  background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+  border: 1px solid #818cf8;
+  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+}
+.rh-action-btn.admissao:hover {
+  box-shadow: 0 6px 20px rgba(129, 140, 248, 0.5);
+  background: linear-gradient(135deg, #818cf8 0%, #6366f1 100%);
+}
+
+/* 5. Conectar WhatsApp QR Code */
+.rh-action-btn.whatsapp-qr {
+  background: linear-gradient(135deg, #25d366 0%, #128c7e 100%);
+  border: 1px solid #4ade80;
+  box-shadow: 0 4px 14px rgba(37, 211, 102, 0.35);
+}
+.rh-action-btn.whatsapp-qr:hover {
+  box-shadow: 0 6px 20px rgba(74, 222, 128, 0.5);
+  background: linear-gradient(135deg, #4ade80 0%, #128c7e 100%);
+}
+.rh-action-btn.whatsapp-qr.conectado {
+  background: rgba(37, 211, 102, 0.22);
+  border: 1.5px solid #25d366;
+  color: #25d366;
+  box-shadow: 0 0 16px rgba(37, 211, 102, 0.3);
+}
+.rh-action-btn.whatsapp-qr.conectado:hover {
+  background: rgba(37, 211, 102, 0.32);
+  box-shadow: 0 0 20px rgba(37, 211, 102, 0.5);
+}
+
+/* 5.1 Portal Oficial WhatsApp Web (web.whatsapp.com/login) */
+.rh-action-btn.portal-wpp {
+  background: linear-gradient(135deg, #075e54 0%, #128c7e 100%);
+  border: 1.5px solid #25d366;
+  box-shadow: 0 4px 14px rgba(7, 94, 84, 0.4);
+  color: #ffffff;
+}
+.rh-action-btn.portal-wpp:hover {
+  box-shadow: 0 6px 20px rgba(37, 211, 102, 0.55);
+  background: linear-gradient(135deg, #128c7e 0%, #25d366 100%);
+}
+
+/* 2. Cadastrar Setor (Azul Sky) */
+.rh-action-btn.setor {
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  border: 1px solid #38bdf8;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.35);
+}
+.rh-action-btn.setor:hover {
+  box-shadow: 0 6px 20px rgba(56, 189, 248, 0.5);
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+}
+
+/* 3. Cadastrar Função (Roxo Violeta) */
+.rh-action-btn.funcao {
+  background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+  border: 1px solid #a78bfa;
+  box-shadow: 0 4px 14px rgba(139, 92, 246, 0.35);
+}
+.rh-action-btn.funcao:hover {
+  box-shadow: 0 6px 20px rgba(167, 139, 250, 0.5);
+  background: linear-gradient(135deg, #a78bfa 0%, #8b5cf6 100%);
+}
+
+/* 4. Cadastrar Cargo (Âmbar Ouro) */
+.rh-action-btn.cargo {
+  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+  border: 1px solid #fbbf24;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.35);
+}
+.rh-action-btn.cargo:hover {
+  box-shadow: 0 6px 20px rgba(251, 191, 36, 0.5);
+  background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+}
+
+/* 5. Controle de Presença (Teal / Verde-Água Elegante) */
+.rh-action-btn.presenca {
+  background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+  border: 1px solid #2dd4bf;
+  box-shadow: 0 4px 14px rgba(13, 148, 136, 0.35);
+}
+.rh-action-btn.presenca:hover {
+  box-shadow: 0 6px 20px rgba(45, 212, 191, 0.5);
+  background: linear-gradient(135deg, #14b8a6 0%, #0f766e 100%);
+}
+
+/* 6. Folha Ponto (Laranja / Âmbar Dourado com Borda Radiante) */
+.rh-action-btn.folha {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  border: 1px solid #f59e0b;
+  box-shadow: 0 4px 14px rgba(217, 119, 6, 0.35);
+}
+.rh-action-btn.folha:hover {
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.5);
+  background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%);
+}
+
+/* 7. Controle de Diária (Verde Esmeralda Financeiro) */
+.rh-action-btn.diaria {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  border: 1px solid #10b981;
+  box-shadow: 0 4px 14px rgba(5, 150, 105, 0.35);
+}
+.rh-action-btn.diaria:hover {
+  box-shadow: 0 6px 20px rgba(16, 185, 129, 0.5);
+  background: linear-gradient(135deg, #10b981 0%, #047857 100%);
+}
+
+/* 8. Lançar Atestado (Roxo / Púrpura Médico Vibrante) */
+.rh-action-btn.atestado {
+  background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%);
+  border: 1px solid #a78bfa;
+  box-shadow: 0 4px 14px rgba(124, 58, 237, 0.35);
+}
+.rh-action-btn.atestado:hover {
+  box-shadow: 0 6px 20px rgba(167, 139, 250, 0.5);
+  background: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
+}
+
+/* 9. Inserir Modalidade (Carmim / Escarlate Disciplinar e Contratual) */
+.rh-action-btn.modalidade {
+  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  border: 1px solid #fb7185;
+  box-shadow: 0 4px 14px rgba(225, 29, 72, 0.35);
+}
+.rh-action-btn.modalidade:hover {
+  box-shadow: 0 6px 20px rgba(251, 113, 133, 0.5);
+  background: linear-gradient(135deg, #f43f5e 0%, #be123c 100%);
+}
+
+/* --- STATS CARDS --- */
+.rh-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.rh-stat-card {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.rh-stat-card:hover {
+  transform: translateY(-2px);
+  border-color: #334155;
+}
+
+.rh-stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  flex-shrink: 0;
+}
+
+.rh-stat-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.rh-stat-title {
+  font-size: 12px;
+  color: #94a3b8;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.rh-stat-value {
+  font-size: 22px;
+  font-weight: 800;
+  color: #ffffff;
+  margin-top: 2px;
+}
+
+.rh-stat-sub {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+/* --- NAVEGAÇÃO DE ABAS & BARRA DE BUSCA --- */
+.rh-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 20px;
+  background: #0f172a;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid #1e293b;
+}
+
+.rh-tabs-nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.rh-tab-btn {
+  background: transparent;
+  border: 1px solid transparent;
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rh-tab-btn:hover {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+.rh-tab-btn.active {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: #10b981;
+  color: #34d399;
+  font-weight: 700;
+}
+
+.rh-search-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.rh-search-input {
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #f8fafc;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  min-width: 240px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.rh-search-input:focus {
+  border-color: #10b981;
+}
+
+.rh-select-filter {
+  background: #1e293b;
+  border: 1px solid #334155;
+  color: #f8fafc;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  outline: none;
+  cursor: pointer;
+}
+
+/* --- GRID DE CARDS DE COLABORADORES --- */
+.rh-colaboradores-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.rh-colaborador-card {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.rh-colaborador-card:hover {
+  transform: translateY(-3px);
+  border-color: #334155;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+.rh-colaborador-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.rh-colaborador-avatar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.rh-colaborador-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.15);
+  border: 1.5px solid #10b981;
+  color: #34d399;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rh-colaborador-nome {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rh-colaborador-matricula {
+  font-size: 11.5px;
+  color: #94a3b8;
+  display: block;
+}
+
+.rh-status-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  flex-shrink: 0;
+}
+
+.rh-status-badge.ativo {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+.rh-status-badge.ferias {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.rh-status-badge.afastado {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.rh-status-badge.desligado {
+  background: rgba(100, 116, 139, 0.15);
+  color: #cbd5e1;
+  border: 1px solid rgba(100, 116, 139, 0.4);
+}
+
+.rh-colaborador-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rh-colab-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rh-colab-tag.setor {
+  background: rgba(2, 132, 199, 0.15);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.rh-colab-tag.cargo {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.rh-colab-tag.funcao {
+  background: rgba(139, 92, 246, 0.15);
+  color: #c4b5fd;
+  border: 1px solid rgba(167, 139, 250, 0.3);
+}
+
+.rh-colaborador-details {
+  border-top: 1px solid #1e293b;
+  padding-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: #94a3b8;
+}
+
+.rh-colaborador-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid #1e293b;
+  padding-top: 10px;
+  margin-top: auto;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rh-actions-row-primary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.rh-actions-row-secondary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: 100%;
+}
+
+.rh-btn-action-card {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 4px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #f8fafc;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+  box-sizing: border-box;
+  width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.rh-btn-action-card:hover {
+  transform: translateY(-1px);
+}
+
+.rh-btn-action-card.ponto {
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.08);
+}
+.rh-btn-action-card.ponto:hover {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #f59e0b;
+  color: #fef08a;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.25);
+}
+
+.rh-btn-action-card.atestado {
+  color: #c084fc;
+  border-color: rgba(192, 132, 252, 0.35);
+  background: rgba(147, 51, 234, 0.08);
+}
+.rh-btn-action-card.atestado:hover {
+  background: rgba(147, 51, 234, 0.2);
+  border-color: #a855f7;
+  color: #e9d5ff;
+  box-shadow: 0 2px 8px rgba(168, 85, 247, 0.25);
+}
+
+.rh-btn-action-card.modalidade {
+  color: #fb7185;
+  border-color: rgba(251, 113, 133, 0.35);
+  background: rgba(225, 29, 72, 0.08);
+}
+.rh-btn-action-card.modalidade:hover {
+  background: rgba(225, 29, 72, 0.2);
+  border-color: #f43f5e;
+  color: #ffe4e6;
+  box-shadow: 0 2px 8px rgba(244, 63, 94, 0.25);
+}
+
+.rh-btn-action-card.editar {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.35);
+  background: rgba(2, 132, 199, 0.08);
+}
+.rh-btn-action-card.editar:hover {
+  background: rgba(2, 132, 199, 0.2);
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.25);
+}
+
+.rh-btn-action-card.delete {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.35);
+  background: rgba(239, 68, 68, 0.08);
+}
+.rh-btn-action-card.delete:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: #ef4444;
+  color: #fca5a5;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.25);
+}
+
+.rh-table .rh-btn-action-card {
+  width: auto;
+  padding: 5px 8px;
+}
+
+/* --- TABELA DE COLABORADORES --- */
+.rh-table-wrap {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  overflow-x: auto;
+}
+
+.rh-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+
+.rh-table th {
+  background: #1e293b;
+  color: #94a3b8;
+  font-weight: 700;
+  padding: 12px 16px;
+  border-bottom: 1px solid #334155;
+  text-transform: uppercase;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+}
+
+.rh-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid #1e293b;
+  color: #f8fafc;
+}
+
+.rh-table tr:hover td {
+  background: #131d35;
+}
+
+/* --- GRID DE SETORES --- */
+.rh-setores-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+.rh-setor-card {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: all 0.2s ease;
+}
+
+.rh-setor-card:hover {
+  transform: translateY(-2px);
+  border-color: #0284c7;
+  box-shadow: 0 6px 20px rgba(2, 132, 199, 0.2);
+}
+
+.rh-setor-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.rh-setor-sigla {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(2, 132, 199, 0.2);
+  color: #38bdf8;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+/* --- GRID DE FUNÇÕES E CARGOS --- */
+.rh-funcoes-cargos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 20px;
+}
+
+.rh-box-section {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.rh-box-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #1e293b;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+
+.rh-box-header h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rh-item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rh-item-row {
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 10px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: all 0.2s;
+}
+
+.rh-item-row:hover {
+  border-color: #475569;
+  background: #243247;
+}
+
+@media (max-width: 768px) {
+  .rh-container {
+    padding: 14px;
+  }
+  .rh-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .rh-actions-group {
+    width: 100%;
+  }
+  .rh-action-btn {
+    flex: 1;
+    justify-content: center;
+  }
+  .rh-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .rh-search-input {
+    width: 100%;
+    min-width: 0;
+  }
+}

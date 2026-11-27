@@ -82,11 +82,14 @@ function persistirClientes(lista) {
 /**
  * Salva ou atualiza um cliente no cadastro permanente.
  */
+/**
+ * Salva ou atualiza um cliente no cadastro permanente.
+ */
 export function salvarClienteNaBase(cliente) {
-  if (!cliente || (!cliente.nome && !cliente.documento)) return null;
+  if (!cliente || (!cliente.nome && !cliente.razaoSocial && !cliente.documento)) return null;
 
-  const docLimpo = limparDocumento(cliente.documento);
-  const nomeTrim = String(cliente.nome || '').trim();
+  const docLimpo = limparDocumento(cliente.documento || cliente.cpf || cliente.cnpj);
+  const nomeTrim = String(cliente.razaoSocial || cliente.nome || '').trim();
   if (!docLimpo && !nomeTrim) return null;
 
   const lista = lerClientesSalvos();
@@ -97,42 +100,176 @@ export function salvarClienteNaBase(cliente) {
     return false;
   });
 
+  const tipoPessoa = cliente.tipoPessoa || (docLimpo.length > 11 ? 'PJ' : 'PF');
+
   const clienteFormatado = {
+    id: cliente.id || `cli-${Date.now()}`,
     nome: nomeTrim,
-    documento: formatarCPFouCNPJ(cliente.documento || ''),
+    razaoSocial: nomeTrim,
+    tipoPessoa,
+    documento: formatarCPFouCNPJ(docLimpo),
+    cpf: docLimpo.length <= 11 ? formatarCPFouCNPJ(docLimpo) : '',
+    cnpj: docLimpo.length > 11 ? formatarCPFouCNPJ(docLimpo) : '',
+    rg: String(cliente.rg || cliente.representanteRG || '').trim(),
+    orgaoRG: String(cliente.orgaoRG || cliente.representanteOrgaoRG || 'SSP/MT').trim(),
     telefone: formatarTelefone(cliente.telefone || ''),
-    endereco: String(cliente.endereco || '').trim(),
     email: String(cliente.email || '').trim().toLowerCase(),
+    cep: String(cliente.cep || '').trim(),
+    endereco: String(cliente.endereco || '').trim(),
+    numero: String(cliente.numero || '').trim(),
+    bairro: String(cliente.bairro || '').trim(),
+    cidade: String(cliente.cidade || 'Tangará da Serra').trim(),
+    uf: String(cliente.uf || 'MT').trim(),
+    complemento: String(cliente.complemento || '').trim(),
+    representanteNome: String(cliente.representanteNome || '').trim(),
+    representanteCPF: formatarCPFouCNPJ(cliente.representanteCPF || ''),
+    representanteRG: String(cliente.representanteRG || cliente.rg || '').trim(),
+    representanteOrgaoRG: String(cliente.representanteOrgaoRG || cliente.orgaoRG || 'SSP/MT').trim(),
+    representanteCargo: String(cliente.representanteCargo || (tipoPessoa === 'PJ' ? 'Representante Legal' : '')).trim(),
+    representanteNacionalidade: String(cliente.representanteNacionalidade || 'brasileiro(a)').trim(),
+    representanteEstadoCivil: String(cliente.representanteEstadoCivil || 'casado(a)').trim(),
+    representanteProfissao: String(cliente.representanteProfissao || 'Empresário(a)').trim(),
+    observacoes: String(cliente.observacoes || '').trim(),
+    origem: 'Cadastro de Clientes',
     atualizadoEm: new Date().toISOString(),
   };
 
   if (index >= 0) {
     lista[index] = { ...lista[index], ...clienteFormatado };
   } else {
-    lista.unshift({ ...clienteFormatado, criadoEm: new Date().toISOString() });
+    clienteFormatado.criadoEm = new Date().toISOString();
+    lista.unshift(clienteFormatado);
   }
 
   persistirClientes(lista);
+
+  try {
+    window.dispatchEvent(new CustomEvent('clientes_atualizados', { detail: clienteFormatado }));
+    localStorage.setItem('jsa_clientes_atualizados_evento', Date.now().toString());
+  } catch {}
+
   return clienteFormatado;
 }
 
 /**
  * Agrega todos os clientes únicos a partir de:
- * 1. Clientes salvos no localStorage (STORAGE_KEY)
- * 2. Lista de Ordens de Serviço passadas ou salvas no localStorage
- * 3. Lista de Contratos
+ * 1. Clientes salvos no cadastro do sistema (localStorage 'jsa_clientes_cadastrados')
+ * 2. Gestão de Contratos (localStorage 'contratos' e 'dadosContratante')
+ * 3. Contratos de Internet (localStorage 'contratosInternet')
+ * 4. Ordens de Serviço (localStorage 'ordens' e 'cliente')
  */
 export function obterBaseClientes(ordens = []) {
   const mapa = new Map();
 
-  // 1. Clientes salvos localmente
+  // 1. Clientes salvos no cadastro oficial do sistema
   const salvos = lerClientesSalvos();
   salvos.forEach((c) => {
-    const chave = limparDocumento(c.documento) || c.nome?.toLowerCase().trim();
-    if (chave) mapa.set(chave, { ...c, origem: 'cadastro' });
+    const docLimpo = limparDocumento(c.documento || c.cpf || c.cnpj);
+    const chave = docLimpo || c.nome?.toLowerCase().trim();
+    if (chave) {
+      mapa.set(chave, {
+        ...c,
+        id: c.id || `cli-${chave}`,
+        nome: c.nome || c.razaoSocial || '',
+        origem: 'Cadastro de Clientes',
+      });
+    }
   });
 
-  // 2. Ordens de Serviço (em memória ou no localStorage)
+  // 2. Clientes de Contratos de Internet
+  try {
+    const rawInternet = localStorage.getItem('contratosInternet');
+    if (rawInternet) {
+      const listaInternet = JSON.parse(rawInternet);
+      if (Array.isArray(listaInternet)) {
+        listaInternet.forEach((ci) => {
+          if (ci && (ci.nome || ci.cpf)) {
+            const docLimpo = limparDocumento(ci.cpf || ci.documento || '');
+            const chave = docLimpo || ci.nome?.toLowerCase().trim();
+            if (chave) {
+              const existente = mapa.get(chave) || {};
+              const endCompleto = [
+                ci.endereco,
+                ci.numero ? `nº ${ci.numero}` : '',
+                ci.bairro,
+                ci.cidade ? `${ci.cidade}/${ci.uf || 'MT'}` : '',
+                ci.cep ? `CEP: ${ci.cep}` : '',
+              ].filter(Boolean).join(', ');
+
+              mapa.set(chave, {
+                ...existente,
+                id: existente.id || ci.id || `net-${chave}`,
+                nome: ci.nome || existente.nome || '',
+                razaoSocial: ci.nome || existente.razaoSocial || '',
+                documento: formatarCPFouCNPJ(docLimpo || existente.documento || ''),
+                tipoPessoa: existente.tipoPessoa || (docLimpo.length > 11 ? 'PJ' : 'PF'),
+                telefone: formatarTelefone(ci.telefone || existente.telefone || ''),
+                email: ci.email || existente.email || '',
+                endereco: endCompleto || ci.endereco || existente.endereco || '',
+                cidade: ci.cidade || existente.cidade || 'Tangará da Serra',
+                uf: ci.uf || existente.uf || 'MT',
+                bairro: ci.bairro || existente.bairro || '',
+                numero: ci.numero || existente.numero || '',
+                cep: ci.cep || existente.cep || '',
+                velocidadeInternet: ci.velocidade || existente.velocidadeInternet || '',
+                origem: existente.origem && existente.origem !== 'Contrato Internet'
+                  ? `${existente.origem}, Internet`
+                  : 'Contrato Internet',
+              });
+            }
+          }
+        });
+      }
+    }
+  } catch {}
+
+  // 3. Clientes da Gestão de Contratos
+  try {
+    const rawContratos = localStorage.getItem('contratos');
+    if (rawContratos) {
+      const contratos = JSON.parse(rawContratos);
+      if (Array.isArray(contratos)) {
+        contratos.forEach((ct) => {
+          const dadosCli = ct.dadosContratante || {};
+          const nomeContratante = dadosCli.razaoSocial || dadosCli.nome || ct.parceiro || '';
+          const docContratante = dadosCli.documento || dadosCli.cnpj || dadosCli.cpf || '';
+          const docLimpo = limparDocumento(docContratante);
+          const chave = docLimpo || nomeContratante.toLowerCase().trim();
+
+          if (chave && nomeContratante) {
+            const existente = mapa.get(chave) || {};
+            mapa.set(chave, {
+              ...existente,
+              id: existente.id || ct.id || `ct-${chave}`,
+              nome: nomeContratante,
+              razaoSocial: nomeContratante,
+              documento: formatarCPFouCNPJ(docLimpo || existente.documento || ''),
+              tipoPessoa: dadosCli.tipoPessoa || existente.tipoPessoa || (docLimpo.length > 11 ? 'PJ' : 'PF'),
+              telefone: formatarTelefone(dadosCli.telefone || existente.telefone || ''),
+              email: dadosCli.email || existente.email || '',
+              endereco: dadosCli.endereco || existente.endereco || '',
+              rg: dadosCli.rg || dadosCli.representanteRG || existente.rg || existente.representanteRG || '',
+              orgaoRG: dadosCli.orgaoRG || dadosCli.representanteOrgaoRG || existente.orgaoRG || 'SSP/MT',
+              representanteNome: dadosCli.representanteNome || existente.representanteNome || '',
+              representanteCPF: formatarCPFouCNPJ(dadosCli.representanteCPF || existente.representanteCPF || ''),
+              representanteRG: dadosCli.representanteRG || dadosCli.rg || existente.representanteRG || '',
+              representanteOrgaoRG: dadosCli.representanteOrgaoRG || dadosCli.orgaoRG || existente.representanteOrgaoRG || 'SSP/MT',
+              representanteCargo: dadosCli.representanteCargo || existente.representanteCargo || '',
+              representanteNacionalidade: dadosCli.representanteNacionalidade || existente.representanteNacionalidade || 'brasileiro(a)',
+              representanteEstadoCivil: dadosCli.representanteEstadoCivil || existente.representanteEstadoCivil || 'casado(a)',
+              representanteProfissao: dadosCli.representanteProfissao || existente.representanteProfissao || 'Empresário(a)',
+              ultimoContrato: ct.objetoServico || ct.descricao,
+              origem: existente.origem && existente.origem !== 'Gestão de Contratos'
+                ? `${existente.origem}, Contratos`
+                : 'Gestão de Contratos',
+            });
+          }
+        });
+      }
+    }
+  } catch {}
+
+  // 4. Clientes de Ordens de Serviço (O.S)
   let listaOrdens = Array.isArray(ordens) && ordens.length > 0 ? ordens : [];
   if (listaOrdens.length === 0) {
     try {
@@ -145,50 +282,35 @@ export function obterBaseClientes(ordens = []) {
     listaOrdens.forEach((os) => {
       const cli = typeof os.cliente === 'string' ? JSON.parse(os.cliente || '{}') : os.cliente;
       if (cli && (cli.nome || cli.documento)) {
-        const chave = limparDocumento(cli.documento) || cli.nome?.toLowerCase().trim();
+        const docLimpo = limparDocumento(cli.documento);
+        const chave = docLimpo || cli.nome?.toLowerCase().trim();
         if (chave) {
           const existente = mapa.get(chave) || {};
           mapa.set(chave, {
             ...existente,
+            id: existente.id || os.id || `os-${chave}`,
             nome: cli.nome || existente.nome || '',
-            documento: formatarCPFouCNPJ(cli.documento || existente.documento || ''),
+            razaoSocial: cli.nome || existente.razaoSocial || '',
+            documento: formatarCPFouCNPJ(docLimpo || existente.documento || ''),
+            tipoPessoa: existente.tipoPessoa || (docLimpo.length > 11 ? 'PJ' : 'PF'),
             telefone: formatarTelefone(cli.telefone || existente.telefone || ''),
             endereco: cli.endereco || existente.endereco || '',
             email: cli.email || existente.email || '',
             ultimaOS: os.numeroOS || os.numero_os,
             ultimoEquipamento: os.equipamento,
+            origem: existente.origem && existente.origem !== 'Ordem de Serviço (O.S)'
+              ? `${existente.origem}, O.S`
+              : 'Ordem de Serviço (O.S)',
           });
         }
       }
     });
   }
 
-  // 3. Contratos
-  try {
-    const rawContratos = localStorage.getItem('contratos');
-    if (rawContratos) {
-      const contratos = JSON.parse(rawContratos);
-      if (Array.isArray(contratos)) {
-        contratos.forEach((ct) => {
-          if (ct.parceiro) {
-            const chave = ct.parceiro.toLowerCase().trim();
-            if (!mapa.has(chave)) {
-              mapa.set(chave, {
-                nome: ct.parceiro,
-                documento: '',
-                telefone: '',
-                endereco: '',
-                email: '',
-                origem: 'contrato',
-              });
-            }
-          }
-        });
-      }
-    }
-  } catch {}
-
-  return Array.from(mapa.values());
+  // Retorna clientes ordenados alfabeticamente por nome
+  return Array.from(mapa.values()).sort((a, b) =>
+    (a.nome || '').localeCompare(b.nome || '', 'pt-BR', { sensitivity: 'base' })
+  );
 }
 
 /**

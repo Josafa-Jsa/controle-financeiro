@@ -1,12 +1,12 @@
 // src/pages/Os/OrdemServicoForm.jsx
 import React, { useState } from 'react';
-import ModalSecao from '../../components/Modais/ModalSecao';
-import ModalClienteOS from '../../components/Modais/ModalClienteOS';
-import ModalProdutoOS from '../../components/Modais/ModalProdutoOS';
-import ModalServicosOS from '../../components/Modais/ModalServicosOS';
-import ModalCustosPagamentoOS from '../../components/Modais/ModalCustosPagamentoOS';
-import ModalFiltroOS from '../../components/Modais/ModalFiltroOS';
-import ModalSelecionarTermo from '../../components/Modais/ModalSelecionarTermo';
+import ModalSecao from './ModalSecao';
+import ModalClienteOS from './ModalClienteOS';
+import ModalProdutoOS from './ModalProdutoOS';
+import ModalServicosOS from './ModalServicosOS';
+import ModalCustosPagamentoOS from './ModalCustosPagamentoOS';
+import ModalFiltroOS from './ModalFiltroOS';
+import ModalSelecionarTermo from './ModalSelecionarTermo';
 import { MODELOS_TERMOS } from '../../data/termosCondicoes';
 import { toast } from 'react-toastify';
 import { logEvent } from '../../utils/logger';
@@ -16,7 +16,8 @@ import { salvarClienteNaBase } from '../../services/clientesService';
 import { salvarEquipamentoNaBase } from '../../services/produtosOSService';
 import { gerarContratoDaOS } from '../../utils/gerarContratoOS';
 import { gerarContratoPDF } from '../../utils/gerarContratoPDF';
-import '../../components/Visual/OrdemServicoForm.css';
+import { gerarProximoNumeroOS } from '../../services/ordemServicoService';
+import './OrdemServicoForm.css';
 
 const OrdemServicoForm = ({ onSalvar = () => { }, ordens = [] }) => {
   const [modal, setModal] = useState(null);
@@ -37,7 +38,7 @@ const OrdemServicoForm = ({ onSalvar = () => { }, ordens = [] }) => {
     tipoTermo: 'conscientizacao',
     tituloTermo: 'Declaração de Conscientização / Testes',
     termoCondicoes: MODELOS_TERMOS[0].texto,
-    numeroOS: 'OS-' + Date.now(),
+    numeroOS: gerarProximoNumeroOS(ordens),
   });
 
   const abrirModal = (secao) => setModal(secao);
@@ -147,12 +148,34 @@ const OrdemServicoForm = ({ onSalvar = () => { }, ordens = [] }) => {
 
       onSalvar(dadosParaSalvar);
 
+      // Registra evento de auditoria: Emissão de Ordem de Serviço
+      logEvent({
+        modulo: 'Ordem de Serviço',
+        tela: 'Emissão de O.S',
+        acao: 'Emissão de O.S',
+        title: `Emissão de Ordem de Serviço #${dadosParaSalvar.numeroOS}`,
+        descricao: `Ordem de Serviço #${dadosParaSalvar.numeroOS} emitida para ${dadosParaSalvar.cliente?.nome || 'Cliente não informado'} no valor de ${dadosParaSalvar.valorPagamento || 'R$ 0,00'} (Técnico: ${dadosParaSalvar.tecnico || 'Não informado'}).`,
+        details: {
+          numeroOS: dadosParaSalvar.numeroOS,
+          cliente: dadosParaSalvar.cliente,
+          equipamento: dadosParaSalvar.equipamento,
+          servicos: dadosParaSalvar.servicos,
+          valorPagamento: dadosParaSalvar.valorPagamento,
+          tecnico: dadosParaSalvar.tecnico,
+          formaPagamento: dadosParaSalvar.formaPagamento,
+        },
+      });
+
       const contrato = gerarContratoDaOS(dadosParaSalvar);
       salvarContrato(contrato);
 
       logEvent({
+        modulo: 'Contratos',
+        tela: 'Contratos da O.S',
+        acao: 'Criação',
         type: 'contratos',
         title: 'Contrato gerado automaticamente pela OS',
+        descricao: `Contrato vinculado à OS #${dadosParaSalvar.numeroOS} gerado para o cliente ${dadosParaSalvar.cliente?.nome || 'Cliente'}.`,
         details: {
           numeroOS: dadosParaSalvar.numeroOS,
           cliente: dadosParaSalvar.cliente?.nome,
@@ -176,7 +199,7 @@ const OrdemServicoForm = ({ onSalvar = () => { }, ordens = [] }) => {
         tipoTermo: 'conscientizacao',
         tituloTermo: 'Declaração de Conscientização / Testes',
         termoCondicoes: MODELOS_TERMOS[0].texto,
-        numeroOS: 'OS-' + Date.now(),
+        numeroOS: gerarProximoNumeroOS(ordens),
       });
     } catch (error) {
       console.error(error);
@@ -486,6 +509,7 @@ const OrdemServicoForm = ({ onSalvar = () => { }, ordens = [] }) => {
           isOpen={true}
           onClose={() => setModalTermoAberto(false)}
           termoSelecionadoId={dados.tipoTermo}
+          termoAtualTexto={dados.termoCondicoes}
           textoBotaoConfirmar={acaoAoConfirmarTermo === 'salvar' ? '💾 Confirmar e Salvar OS' : '✓ Aplicar Termo'}
           onConfirmar={handleConfirmarTermo}
         />

@@ -1,3 +1,4 @@
+// Servidor Principal JSA Financeiro
 import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -36,8 +37,20 @@ const evidenciasDir = path.join(uploadsDir, 'evidencias');
 if (!fs.existsSync(evidenciasDir)) {
   fs.mkdirSync(evidenciasDir, { recursive: true });
 }
-app.use('/uploads', express.static(uploadsDir));
-app.use('/api/uploads', express.static(uploadsDir));
+const admissoesDir = path.join(uploadsDir, 'admissoes');
+if (!fs.existsSync(admissoesDir)) {
+  fs.mkdirSync(admissoesDir, { recursive: true });
+}
+const staticUploadsOptions = {
+  setHeaders: (res, filePath) => {
+    res.setHeader('Accept-Ranges', 'bytes');
+    if (filePath && filePath.endsWith('.mp4')) {
+      res.setHeader('Content-Type', 'video/mp4');
+    }
+  },
+};
+app.use('/uploads', express.static(uploadsDir, staticUploadsOptions));
+app.use('/api/uploads', express.static(uploadsDir, staticUploadsOptions));
 
 // Logging de requisições simples
 app.use((req, res, next) => {
@@ -79,6 +92,64 @@ async function startServer(port = DEFAULT_PORT) {
     console.log(`📡 VPN:     http://26.118.72.235:${port}/api/health`);
     console.log(`📱 Acessível para Frontend Desktop (5173) e Mobile (2515)`);
     console.log('====================================================');
+
+    // Inicializa a sessão oficial do bot WhatsApp do Admin (65984027342) em background se houver credenciais
+    import('./services/whatsappService.js')
+      .then((ws) => {
+        if (ws.obterCredenciaisBaileysSalvas('admin')) {
+          console.log('🤖 [WhatsApp] Inicializando sessão oficial do bot Admin (65984027342)...');
+          ws.inicializarWhatsApp(false, 'admin').catch((e) => {
+            console.warn('⚠️ [WhatsApp] Aviso ao inicializar bot Admin:', e.message);
+          });
+        }
+      })
+      .catch((e) => console.warn('⚠️ [WhatsApp] Falha ao importar whatsappService:', e.message));
+
+    // Inicializa o motor de lembretes automáticos de agendamentos no WhatsApp (1 dia antes, 2h antes, 10min antes e hora exata)
+    import('./services/agendamentoLembreteService.js')
+      .then((als) => {
+        console.log('⏰ [Agendamento] Motor de lembretes automáticos do WhatsApp ativo (1d, 2h, 10m e hora exata)!');
+        setTimeout(() => {
+          als.processarLembretesAgendamentos().catch(() => {});
+        }, 8000);
+        setInterval(() => {
+          als.processarLembretesAgendamentos().catch((e) => {
+            console.warn('⚠️ [Agendamento] Erro no ciclo de lembretes:', e.message);
+          });
+        }, 30 * 1000);
+      })
+      .catch((e) => console.warn('⚠️ [Agendamento] Falha ao iniciar agendamentoLembreteService:', e.message));
+
+    // Inicializa o motor de disparos educativos automáticos de feriados e pontos facultativos para todos os contatos
+    import('./services/feriadosNotificacaoService.js')
+      .then((fns) => {
+        console.log('📢 [Feriados Bot] Motor de mensagens explicativas de feriados para todos os contatos ativo!');
+        setTimeout(() => {
+          fns.verificarEEnviarMensagensFeriadoDoDia().catch(() => {});
+        }, 12000);
+        setInterval(() => {
+          fns.verificarEEnviarMensagensFeriadoDoDia().catch((e) => {
+            console.warn('⚠️ [Feriados Bot] Erro no ciclo de envio de feriados:', e.message);
+          });
+        }, 15 * 60 * 1000);
+      })
+      .catch((e) => console.warn('⚠️ [Feriados Bot] Falha ao iniciar feriadosNotificacaoService:', e.message));
+
+    // Inicializa o motor de alertas automáticos de 5 dias de ocorrências pendentes da Prevenção de Perdas (WhatsApp)
+    import('./services/prevencaoAlertaService.js')
+      .then((pas) => {
+        console.log('🛡️ [Prevenção Bot] Motor de alertas de ocorrências pendentes (5 dias) ativo!');
+        setTimeout(() => {
+          pas.processarAlertasPrevencao().catch(() => {});
+        }, 15000);
+        // Ciclo periódico a cada 10 minutos (envia a partir das 08:00 sem duplicidade diária)
+        setInterval(() => {
+          pas.processarAlertasPrevencao().catch((e) => {
+            console.warn('⚠️ [Prevenção Bot] Erro no ciclo de alertas de prevenção:', e.message);
+          });
+        }, 10 * 60 * 1000);
+      })
+      .catch((e) => console.warn('⚠️ [Prevenção Bot] Falha ao iniciar prevencaoAlertaService:', e.message));
   });
 
   server.on('error', (err) => {
@@ -92,3 +163,4 @@ async function startServer(port = DEFAULT_PORT) {
 }
 
 startServer();
+// reload

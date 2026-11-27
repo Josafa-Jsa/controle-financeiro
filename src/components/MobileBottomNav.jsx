@@ -2,6 +2,8 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getUser, logout } from '../auth/auth';
+import { determinarPerfilMarcaUsuario } from '../utils/filialUtils';
+import { canUserAccessScreen } from '../services/permissionService';
 import { toast } from 'react-toastify';
 import './Visual/mobileMode.css';
 
@@ -47,31 +49,32 @@ export default function MobileBottomNav() {
 
   React.useEffect(() => {
     const handlePerms = (e) => {
-      const targetEmail = e.detail?.email;
-      const newPerms = e.detail?.permissions;
-      if (!targetEmail || targetEmail.toLowerCase() === email) {
-        if (Array.isArray(newPerms)) {
-          setPerms(isAdmin ? newPerms : newPerms.filter((k) => k !== '*'));
-        }
+      const detail = e.detail || {};
+      const targetEmail = detail.email ? String(detail.email).toLowerCase() : '';
+      const targetId = detail.id ? String(detail.id) : '';
+      const targetUsername = detail.username ? String(detail.username).toLowerCase() : '';
+      const newPerms = detail.permissions;
+
+      const isMe =
+        !targetEmail && !targetId && !targetUsername
+          ? true
+          : (targetEmail && targetEmail === email) ||
+            (targetId && user?.id && String(user.id) === targetId) ||
+            (targetUsername && user?.username && String(user.username).toLowerCase() === targetUsername);
+
+      if (isMe && Array.isArray(newPerms)) {
+        setPerms(isAdmin ? newPerms : newPerms.filter((k) => k !== '*'));
       }
     };
     window.addEventListener('permissoes_alteradas_evento', handlePerms);
     return () => window.removeEventListener('permissoes_alteradas_evento', handlePerms);
-  }, [email, isAdmin]);
+  }, [email, isAdmin, user?.id, user?.username]);
 
-  const isPrevencaoUser =
-    perms.includes('prevencao') ||
-    perms.includes('uniformes') ||
-    perms.includes('controle-uniformes') ||
-    perms.includes('controle-notas');
+  const perfilMarca = determinarPerfilMarcaUsuario(user);
+  const isBigMaster = perfilMarca.isBigMaster;
 
   const canAccess = (key) => {
-    if (isAdmin) return true;
-    if (key === 'chamados' || key === 'atendimento') return true;
-    if (key === 'ordem-servico' || key === 'os') {
-      return perms.includes('ordem-servico') || perms.includes('os');
-    }
-    return perms.includes(key);
+    return canUserAccessScreen(perms, key, isAdmin);
   };
 
   const handleNav = (targetPath, label) => {
@@ -84,7 +87,7 @@ export default function MobileBottomNav() {
   const handleLogout = () => {
     setDrawerOpen(false);
     toast.warn('Encerrando sessão...');
-    logout();
+    logout("Saída manual do sistema");
     navigate('/login', { replace: true });
   };
 
@@ -96,11 +99,11 @@ export default function MobileBottomNav() {
           <div className="mobile-drawer-content" onClick={(e) => e.stopPropagation()}>
             <div className="mobile-drawer-header">
               <div className="mobile-drawer-user">
-                <span className="mobile-user-icon">{isPrevencaoUser ? '🛒' : '👤'}</span>
+                <span className="mobile-user-icon">{isBigMaster ? '🛒' : '👤'}</span>
                 <div>
                   <h4>{user?.name || user?.nome || 'Usuário'}</h4>
-                  <small style={{ color: isPrevencaoUser ? '#38bdf8' : '#94a3b8' }}>
-                    {isPrevencaoUser ? 'Big Master Supermercados' : email || 'Acesso Mobile'}
+                  <small style={{ color: isBigMaster ? '#38bdf8' : '#94a3b8' }}>
+                    {isBigMaster ? 'Big Master Supermercados' : perfilMarca.brandName || 'JSA Soluções Tecnológicas'}
                   </small>
                 </div>
               </div>
@@ -194,6 +197,16 @@ export default function MobileBottomNav() {
                 </button>
               )}
 
+              {canAccess('combustivel') && (
+                <button
+                  type="button"
+                  className={`mobile-drawer-item ${path === '/combustivel' ? 'active' : ''}`}
+                  onClick={() => handleNav('/combustivel', 'Combustível & Herbicidas')}
+                >
+                  <span>⛽</span> Combustível & Herbicidas
+                </button>
+              )}
+
               {canAccess('contratos') && (
                 <button
                   type="button"
@@ -234,6 +247,66 @@ export default function MobileBottomNav() {
                 </button>
               )}
 
+              {canAccess('vendas') && (
+                <button
+                  type="button"
+                  className={`mobile-drawer-item ${path === '/vendas' ? 'active' : ''}`}
+                  onClick={() => handleNav('/vendas', 'Venda (PDV)')}
+                >
+                  <span>🛒</span> Venda (PDV)
+                </button>
+              )}
+
+              {canAccess('agendamento') && (
+                <button
+                  type="button"
+                  className={`mobile-drawer-item ${path === '/agendamento' ? 'active' : ''}`}
+                  onClick={() => handleNav('/agendamento', 'Gestão de Agendamento')}
+                >
+                  <span>📅</span> Gestão de Agendamento
+                </button>
+              )}
+
+              {canAccess('salao-beleza') && (
+                <button
+                  type="button"
+                  className={`mobile-drawer-item ${path === '/salao-beleza' ? 'active' : ''}`}
+                  onClick={() => handleNav('/salao-beleza', 'Salão de Beleza')}
+                >
+                  <span>✂️</span> Salão de Beleza
+                </button>
+              )}
+
+              {canAccess('recursos-humanos') && (
+                <button
+                  type="button"
+                  className={`mobile-drawer-item ${path === '/recursos-humanos' ? 'active' : ''}`}
+                  onClick={() => handleNav('/recursos-humanos', 'Recursos Humanos')}
+                >
+                  <span>👥</span> Recursos Humanos
+                </button>
+              )}
+
+              {canAccess('whatsapp') && (
+                <button
+                  type="button"
+                  className={`mobile-drawer-item ${path === '/whatsapp' ? 'active' : ''}`}
+                  onClick={() => handleNav('/whatsapp', 'Central WhatsApp & Bot')}
+                >
+                  <span>💬</span> Central WhatsApp & Bot
+                </button>
+              )}
+
+              {canAccess('consulta-produtos') && (
+                <button
+                  type="button"
+                  className={`mobile-drawer-item ${path === '/consulta-produtos' ? 'active' : ''}`}
+                  onClick={() => handleNav('/consulta-produtos', 'Consulta de Produtos (QR)')}
+                >
+                  <span>📷</span> Consulta de Produtos (QR)
+                </button>
+              )}
+
               <button
                 type="button"
                 className={`mobile-drawer-item ${path === '/chamados' ? 'active' : ''}`}
@@ -266,6 +339,18 @@ export default function MobileBottomNav() {
               )}
 
               <div className="mobile-drawer-divider" />
+
+              <button
+                type="button"
+                className="mobile-drawer-item"
+                style={{ color: "#c084fc", fontWeight: 700 }}
+                onClick={() => {
+                  setDrawerOpen(false);
+                  window.dispatchEvent(new CustomEvent("abrir_tutorial_tela"));
+                }}
+              >
+                <span>🎓</span> Tutorial da Tela Atual
+              </button>
 
               <button
                 type="button"
@@ -333,6 +418,17 @@ export default function MobileBottomNav() {
           >
             <span className="mobile-nav-icon">🛠️</span>
             <span className="mobile-nav-label">O.S</span>
+          </button>
+        )}
+
+        {canAccess('uniformes') && (
+          <button
+            type="button"
+            className={`mobile-nav-btn ${path === '/uniformes' ? 'active' : ''}`}
+            onClick={() => handleNav('/uniformes', 'Uniformes')}
+          >
+            <span className="mobile-nav-icon">👔</span>
+            <span className="mobile-nav-label">Uniformes</span>
           </button>
         )}
 

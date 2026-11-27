@@ -1,6 +1,6 @@
-// src/utils/logger.js
 import { getUser } from "../auth/auth";
 import { api } from "../api/client";
+import { toast } from "react-toastify";
 
 const LOG_KEY = "app_logs";
 const MAX_LOGS = 5000; // limite duro
@@ -132,46 +132,70 @@ function _resolveUserData(providedUser = null) {
   ).trim();
 
   const email = (u?.email || u?.user_email || "").trim();
+  const username = u?.username || u?.login || (email ? email.split("@")[0] : "usuario");
+  const filial = u?.filial || "Filial 1";
 
   return {
     id: u?.id || u?.uid || null,
     name: name || "Usuário do Sistema",
     email: email || "sem_email@sistema.com",
+    username,
+    filial,
   };
 }
 
 /* ================= API DE LOGS ================= */
 
 /**
- * Registra um evento no log.
+ * Registra um evento no log do sistema por Módulo, Tela e Ação.
  * @param {Object} p
- * @param {string} p.type     - Categoria/Módulo (ex: "Atendimento", "Contas", "Simulador", "Notas Fiscais", "O.S", "Usuários", "Sistema")
- * @param {string} p.title    - Ação curta executada (ex: "Criar Chamado", "Excluir Nota")
- * @param {string} p.screen   - Nome da tela onde ocorreu a ação
- * @param {Object|string} p.details - Dados detalhados da ação
- * @param {Object} p.user     - Usuário customizado (opcional)
+ * @param {string} p.modulo    - Módulo principal (ex: "Prevenção", "Ordem de Serviço", "Agendamento", "Uniformes")
+ * @param {string} p.tela      - Tela de origem (ex: "Download de Evidências", "Emissão de O.S", "Ocorrências")
+ * @param {string} p.acao      - Tipo da ação (ex: "Download", "Emissão de O.S", "Criação", "Edição", "Exclusão")
+ * @param {string} p.title     - Título do evento
+ * @param {string} p.descricao - O que foi feito ou alterado de forma clara e descritiva
+ * @param {string} p.filial    - Filial onde ocorreu a ação
+ * @param {Object|string} p.details - Dados detalhados da ação (payload, diffs, etc.)
+ * @param {Object} p.user      - Usuário customizado (opcional)
  */
 export function logEvent({
-  type = "Sistema",
+  modulo = null,
+  tela = null,
+  acao = "Ação",
   title = "Ação realizada",
-  screen = "Sistema",
+  descricao = null,
+  type = null,
+  screen = null,
   details = {},
+  filial = null,
   user = null,
 }) {
   const uData = _resolveUserData(user);
   const now = new Date().toISOString();
 
+  const moduloFinal = modulo || type || screen || "Sistema";
+  const telaFinal = tela || screen || modulo || "Geral";
+  const tituloFinal = title || descricao || `${acao} em ${telaFinal}`;
+  const descFinal = descricao || tituloFinal;
+  const filialFinal = filial || uData.filial || "Filial 1";
+
   const item = {
     id: _id(),
     ts: now,
     formattedDate: new Date().toLocaleString("pt-BR"),
-    type,
-    title,
-    screen,
+    modulo: moduloFinal,
+    tela: telaFinal,
+    acao,
+    title: tituloFinal,
+    descricao: descFinal,
+    type: moduloFinal,
+    screen: telaFinal,
+    filial: filialFinal,
     details: typeof details === "string" ? details : _safeSerialize(details),
     userId: uData.id,
     userName: uData.name,
     userEmail: uData.email,
+    userLogin: uData.username,
   };
 
   const list = _read();
@@ -257,7 +281,7 @@ export function exportLogsToTXT(screenName) {
   const screenLogs = screenName ? getLogsByScreen(screenName) : getLogs();
 
   if (screenLogs.length === 0) {
-    alert(`Não há registros de log para a tela: ${screenName || "Geral"}`);
+    toast.warn(`Não há registros de log para a tela: ${screenName || "Geral"}`);
     return;
   }
 

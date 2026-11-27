@@ -1,407 +1,22 @@
-// import React, { useState, useEffect } from "react";
-// import { toast, ToastContainer } from "react-toastify";
-// import "react-toastify/dist/ReactToastify.css";
-
-// // Telas disponíveis no sistema para liberação de acesso
-// const AVAILABLE_PAGES = [
-//   { id: "dashboard", label: "Dashboard / Início" },
-//   { id: "contas", label: "Contas (Acesso Padrão)" },
-//   { id: "transacoes", label: "Transações / Lançamentos" },
-//   { id: "categorias", label: "Categorias" },
-//   { id: "relatorios", label: "Relatórios" },
-//   { id: "usuarios", label: "Usuários e Acessos" },
-// ];
-
-// export default function UsersAndAccess() {
-//   const [users, setUsers] = useState([]);
-//   const [showModal, setShowModal] = useState(false);
-//   const [activeTab, setActiveTab] = useState("grant"); // "grant" ou "create"
-
-//   // Estado para Edição/Concessão de Acesso
-//   const [selectedEmail, setSelectedEmail] = useState("");
-//   const [allowedPages, setAllowedPages] = useState(["contas"]);
-
-//   // Estado para Criação Manual de Usuário
-//   const [newName, setNewName] = useState("");
-//   const [newEmail, setNewEmail] = useState("");
-//   const [newPassword, setNewPassword] = useState("");
-
-//   useEffect(() => {
-//     loadUsers();
-//   }, []);
-
-//   const loadUsers = () => {
-//     const raw = localStorage.getItem("users");
-//     const list = raw ? JSON.parse(raw) : [];
-//     setUsers(list);
-//   };
-
-//   const handleOpenModal = () => {
-//     setShowModal(true);
-//     if (users.length > 0) {
-//       setSelectedEmail(users[0].email);
-//       setAllowedPages(users[0].permissions || ["contas"]);
-//     }
-//   };
-
-//   const handleUserSelectChange = (email) => {
-//     setSelectedEmail(email);
-//     const u = users.find((item) => item.email === email);
-//     if (u) {
-//       setAllowedPages(u.permissions || ["contas"]);
-//     }
-//   };
-
-//   const togglePagePermission = (pageId) => {
-//     // A tela "contas" sempre deve permanecer ativa por padrão
-//     if (pageId === "contas") return;
-
-//     if (allowedPages.includes(pageId)) {
-//       setAllowedPages(allowedPages.filter((p) => p !== pageId));
-//     } else {
-//       setAllowedPages([...allowedPages, pageId]);
-//     }
-//   };
-
-//   // Salva os acessos concedidos a um usuário existente
-//   const handleSavePermissions = (e) => {
-//     e.preventDefault();
-//     if (!selectedEmail) {
-//       toast.warn("Selecione um usuário.");
-//       return;
-//     }
-
-//     const updatedUsers = users.map((u) => {
-//       if (u.email === selectedEmail) {
-//         return { ...u, permissions: allowedPages };
-//       }
-//       return u;
-//     });
-
-//     localStorage.setItem("users", JSON.stringify(updatedUsers));
-//     setUsers(updatedUsers);
-//     toast.success("Acessos atualizados com sucesso!");
-//     setShowModal(false);
-//   };
-
-//   // Cadastra um novo usuário já concedendo acessos
-//   const handleCreateUserWithAccess = (e) => {
-//     e.preventDefault();
-//     if (!newEmail || !newPassword) {
-//       toast.warn("Preencha e-mail e senha.");
-//       return;
-//     }
-
-//     const emailFormatted = newEmail.trim().toLowerCase();
-//     const exists = users.some((u) => u.email === emailFormatted);
-
-//     if (exists) {
-//       toast.error("Este e-mail já está cadastrado.");
-//       return;
-//     }
-
-//     const newUser = {
-//       name: newName || emailFormatted.split("@")[0],
-//       email: emailFormatted,
-//       password: newPassword,
-//       permissions: allowedPages,
-//     };
-
-//     const updatedList = [...users, newUser];
-//     localStorage.setItem("users", JSON.stringify(updatedList));
-//     setUsers(updatedList);
-
-//     toast.success("Usuário cadastrado e acessos concedidos!");
-//     setNewName("");
-//     setNewEmail("");
-//     setNewPassword("");
-//     setShowModal(false);
-//   };
-
-//   return (
-//     <div style={{ padding: "24px", color: "#fff" }}>
-//       <ToastContainer limit={3} />
-      
-//       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
-//         <h2>Gerenciamento de Usuários e Acessos</h2>
-//         <button
-//           onClick={handleOpenModal}
-//           style={{
-//             background: "#ff4d4d",
-//             color: "#fff",
-//             border: "none",
-//             padding: "10px 18px",
-//             borderRadius: "6px",
-//             fontWeight: "bold",
-//             cursor: "pointer",
-//           }}
-//         >
-//           ⚙️ Gerenciar / Conceder Acessos
-//         </button>
-//       </div>
-
-//       {/* Tabela Resumo de Usuários e Permissões */}
-//       <table style={{ width: "100%", borderCollapse: "collapse", background: "#1a1d24", borderRadius: "8px", overflow: "hidden" }}>
-//         <thead>
-//           <tr style={{ background: "#252932", textTransform: "uppercase", fontSize: "12px", color: "#aaa" }}>
-//             <th style={{ padding: "12px", textAlign: "left" }}>Usuário</th>
-//             <th style={{ padding: "12px", textAlign: "left" }}>E-mail</th>
-//             <th style={{ padding: "12px", textAlign: "left" }}>Telas Permitidas</th>
-//           </tr>
-//         </thead>
-//         <tbody>
-//           {users.map((u, idx) => (
-//             <tr key={idx} style={{ borderBottom: "1px solid #2a2e39" }}>
-//               <td style={{ padding: "12px" }}>{u.name || u.email}</td>
-//               <td style={{ padding: "12px" }}>{u.email}</td>
-//               <td style={{ padding: "12px" }}>
-//                 {(u.permissions || ["contas"]).map((p) => (
-//                   <span
-//                     key={p}
-//                     style={{
-//                       background: "#333a48",
-//                       padding: "4px 8px",
-//                       borderRadius: "4px",
-//                       fontSize: "12px",
-//                       marginRight: "6px",
-//                       display: "inline-block",
-//                       marginTop: "2px",
-//                     }}
-//                   >
-//                     {p}
-//                   </span>
-//                 ))}
-//               </td>
-//             </tr>
-//           ))}
-//           {users.length === 0 && (
-//             <tr>
-//               <td colSpan="3" style={{ padding: "20px", textAlign: "center", color: "#888" }}>
-//                 Nenhum usuário cadastrado até o momento.
-//               </td>
-//             </tr>
-//           )}
-//         </tbody>
-//       </table>
-
-//       {/* Modal de Concessão de Acesso e Cadastro */}
-//       {showModal && (
-//         <div
-//           style={{
-//             position: "fixed",
-//             top: 0,
-//             left: 0,
-//             width: "100vw",
-//             height: "100vh",
-//             backgroundColor: "rgba(0, 0, 0, 0.85)",
-//             display: "flex",
-//             alignItems: "center",
-//             justifyContent: "center",
-//             zIndex: 9999,
-//           }}
-//         >
-//           <div
-//             style={{
-//               background: "#1e2430",
-//               border: "1px solid #384252",
-//               borderRadius: "10px",
-//               padding: "24px",
-//               width: "100%",
-//               maxWidth: "480px",
-//               boxShadow: "0 10px 30px rgba(0,0,0,0.7)",
-//             }}
-//           >
-//             {/* Abas do Modal */}
-//             <div style={{ display: "flex", gap: "10px", marginBottom: "20px", borderBottom: "1px solid #333a48", paddingBottom: "10px" }}>
-//               <button
-//                 type="button"
-//                 onClick={() => setActiveTab("grant")}
-//                 style={{
-//                   background: activeTab === "grant" ? "#ff4d4d" : "transparent",
-//                   color: "#fff",
-//                   border: "none",
-//                   padding: "8px 12px",
-//                   borderRadius: "4px",
-//                   cursor: "pointer",
-//                   fontSize: "13px",
-//                   fontWeight: "bold",
-//                 }}
-//               >
-//                 Conceder Acesso
-//               </button>
-//               <button
-//                 type="button"
-//                 onClick={() => setActiveTab("create")}
-//                 style={{
-//                   background: activeTab === "create" ? "#ff4d4d" : "transparent",
-//                   color: "#fff",
-//                   border: "none",
-//                   padding: "8px 12px",
-//                   borderRadius: "4px",
-//                   cursor: "pointer",
-//                   fontSize: "13px",
-//                   fontWeight: "bold",
-//                 }}
-//               >
-//                 + Cadastrar Usuário
-//               </button>
-//             </div>
-
-//             {/* ABA 1: Conceder Acesso a Usuário Existente */}
-//             {activeTab === "grant" && (
-//               <form onSubmit={handleSavePermissions}>
-//                 <label style={{ fontSize: "13px", color: "#aaa", display: "block", marginBottom: "6px" }}>
-//                   Selecione o Usuário Cadastrado:
-//                 </label>
-//                 <select
-//                   value={selectedEmail}
-//                   onChange={(e) => handleUserSelectChange(e.target.value)}
-//                   style={{
-//                     width: "100%",
-//                     padding: "10px",
-//                     borderRadius: "6px",
-//                     background: "#0f131a",
-//                     color: "#fff",
-//                     border: "1px solid #333a48",
-//                     marginBottom: "16px",
-//                   }}
-//                 >
-//                   {users.map((u) => (
-//                     <option key={u.email} value={u.email}>
-//                       {u.name ? `${u.name} (${u.email})` : u.email}
-//                     </option>
-//                   ))}
-//                 </select>
-
-//                 <p style={{ fontSize: "13px", color: "#aaa", marginBottom: "8px" }}>Telas permitidas para este usuário:</p>
-//                 <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "20px" }}>
-//                   {AVAILABLE_PAGES.map((page) => (
-//                     <label key={page.id} style={{ fontSize: "13px", cursor: "pointer", display: "flex", alignItems: "center", gap: "8px" }}>
-//                       <input
-//                         type="checkbox"
-//                         checked={allowedPages.includes(page.id)}
-//                         disabled={page.id === "contas"}
-//                         onChange={() => togglePagePermission(page.id)}
-//                       />
-//                       {page.label} {page.id === "contas" && "(Obrigatório)"}
-//                     </label>
-//                   ))}
-//                 </div>
-
-//                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-//                   <button
-//                     type="button"
-//                     onClick={() => setShowModal(false)}
-//                     style={{ background: "#333", color: "#fff", border: "none", padding: "10px 16px", borderRadius: "6px", cursor: "pointer" }}
-//                   >
-//                     Cancelar
-//                   </button>
-//                   <button
-//                     type="submit"
-//                     style={{ background: "#22c55e", color: "#fff", border: "none", padding: "10px 16px", borderRadius: "6px", fontWeight: "bold", cursor: "pointer" }}
-//                   >
-//                     Salvar Permissões
-//                   </button>
-//                 </div>
-//               </form>
-//             )}
-
-//             {/* ABA 2: Cadastrar Novo Usuário e Conceder Acesso */}
-//             {activeTab === "create" && (
-//               <form onSubmit={handleCreateUserWithAccess}>
-//                 <div style={{ marginBottom: "10px" }}>
-//                   <label style={{ fontSize: "12px", color: "#aaa" }}>Nome:</label>
-//                   <input
-//                     type="text"
-//                     value={newName}
-//                     onChange={(e) => setNewName(e.target.value)}
-//                     placeholder="Nome completo"
-//                     style={{ width: "100%", padding: "8px", borderRadius: "4px", background: "#0f131a", color: "#fff", border: "1px solid #333a48" }}
-//                   />
-//                 </div>
-
-//                 <div style={{ marginBottom: "10px" }}>
-//                   <label style={{ fontSize: "12px", color: "#aaa" }}>E-mail:</label>
-//                   <input
-//                     type="email"
-//                     value={newEmail}
-//                     onChange={(e) => setNewEmail(e.target.value)}
-//                     placeholder="email@jsa.com"
-//                     required
-//                     style={{ width: "100%", padding: "8px", borderRadius: "4px", background: "#0f131a", color: "#fff", border: "1px solid #333a48" }}
-//                   />
-//                 </div>
-
-//                 <div style={{ marginBottom: "14px" }}>
-//                   <label style={{ fontSize: "12px", color: "#aaa" }}>Senha Provisória/Definitiva:</label>
-//                   <input
-//                     type="password"
-//                     value={newPassword}
-//                     onChange={(e) => setNewPassword(e.target.value)}
-//                     placeholder="Senha do usuário"
-//                     required
-//                     style={{ width: "100%", padding: "8px", borderRadius: "4px", background: "#0f131a", color: "#fff", border: "1px solid #333a48" }}
-//                   />
-//                 </div>
-
-//                 <p style={{ fontSize: "13px", color: "#aaa", marginBottom: "8px" }}>Liberar Acesso às Telas:</p>
-//                 <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginBottom: "20px" }}>
-//                   {AVAILABLE_PAGES.map((page) => (
-//                     <label key={page.id} style={{ fontSize: "13px", cursor: "pointer", display: "flex", alignItems: "center", gap: "8px" }}>
-//                       <input
-//                         type="checkbox"
-//                         checked={allowedPages.includes(page.id)}
-//                         disabled={page.id === "contas"}
-//                         onChange={() => togglePagePermission(page.id)}
-//                       />
-//                       {page.label} {page.id === "contas" && "(Obrigatório)"}
-//                     </label>
-//                   ))}
-//                 </div>
-
-//                 <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-//                   <button
-//                     type="button"
-//                     onClick={() => setShowModal(false)}
-//                     style={{ background: "#333", color: "#fff", border: "none", padding: "10px 16px", borderRadius: "6px", cursor: "pointer" }}
-//                   >
-//                     Cancelar
-//                   </button>
-//                   <button
-//                     type="submit"
-//                     style={{ background: "#ff4d4d", color: "#fff", border: "none", padding: "10px 16px", borderRadius: "6px", fontWeight: "bold", cursor: "pointer" }}
-//                   >
-//                     Cadastrar & Liberar Acesso
-//                   </button>
-//                 </div>
-//               </form>
-//             )}
-//           </div>
-//         </div>
-//       )}
-//     </div>
-//   );
-// }
-
-
-
-
 import React, { useState, useEffect } from "react";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
+import { api } from "../../api/client";
+import {
+  SYSTEM_SCREENS,
+  FIXED_SCREEN_KEYS,
+  normalizePermissionKey,
+} from "../../services/permissionService";
 
-// Telas disponíveis no sistema para liberação de acesso
-const AVAILABLE_PAGES = [
-  { id: "contas", label: "Gestão de Contas" },
-  { id: "simulador", label: "Simulador de Créditos" },
-  { id: "notas", label: "Notas Fiscais" },
-  { id: "ordem-servico", label: "Ordem de Serviços (O.S)" },
-  { id: "chamados", label: "Atendimentos / Chamados" },
-  { id: "usuarios", label: "Usuários e Acessos (Admin)" },
-  { id: "logs", label: "Logs do Sistema (Admin)" },
-];
+// Telas disponíveis no sistema para liberação de acesso (todas as telas cadastradas no sistema)
+const AVAILABLE_PAGES = SYSTEM_SCREENS.map((s) => ({
+  id: s.key,
+  label: `${s.icon} ${s.label}`,
+  desc: s.desc,
+  isFixed: s.isFixed,
+}));
 
-const DEFAULT_PAGES = ["contas", "simulador", "notas", "ordem-servico", "chamados"];
+const DEFAULT_PAGES = [...FIXED_SCREEN_KEYS];
 
 export default function UsersAndAccess() {
   const [users, setUsers] = useState([]);
@@ -428,10 +43,37 @@ export default function UsersAndAccess() {
     loadUsers();
   }, []);
 
-  const loadUsers = () => {
+  const loadUsers = async () => {
+    let list = [];
+    try {
+      const resp = await api.get("/users");
+      if (Array.isArray(resp.data)) {
+        list = resp.data;
+      }
+    } catch (e) {
+      console.warn("Aviso ao carregar usuários da API em UsersAndAccess:", e);
+    }
+
     const raw = localStorage.getItem("users");
-    const list = raw ? JSON.parse(raw) : [];
-    setUsers(list);
+    const localList = raw ? JSON.parse(raw) : [];
+
+    // Mescla usuários da API (MySQL) com lista local garantindo dados atualizados
+    const map = new Map();
+    localList.forEach((u) => {
+      if (u?.email) map.set(u.email.toLowerCase().trim(), u);
+    });
+    list.forEach((u) => {
+      if (u?.email) {
+        const k = u.email.toLowerCase().trim();
+        const existing = map.get(k) || {};
+        map.set(k, { ...existing, ...u });
+      }
+    });
+
+    const merged = Array.from(map.values());
+    const finalUsers = merged.length > 0 ? merged : localList;
+    setUsers(finalUsers);
+    localStorage.setItem("users", JSON.stringify(finalUsers));
   };
 
   const handleOpenModalTab = (tabName) => {
@@ -441,8 +83,8 @@ export default function UsersAndAccess() {
     if (users.length > 0) {
       setSelectedEmail(users[0].email);
       setAllowedPages(
-        users[0].permissions && users[0].permissions.length > 1
-          ? users[0].permissions
+        users[0].permissions && users[0].permissions.length > 0
+          ? users[0].permissions.map(normalizePermissionKey).filter(Boolean)
           : DEFAULT_PAGES
       );
       setBlockEmail(users[0].email);
@@ -454,16 +96,16 @@ export default function UsersAndAccess() {
     const u = users.find((item) => item.email === email);
     if (u) {
       setAllowedPages(
-        u.permissions && u.permissions.length > 1
-          ? u.permissions
+        u.permissions && u.permissions.length > 0
+          ? u.permissions.map(normalizePermissionKey).filter(Boolean)
           : DEFAULT_PAGES
       );
     }
   };
 
   const togglePagePermission = (pageId) => {
-    // A tela "contas" sempre deve permanecer ativa por padrão
-    if (pageId === "contas") return;
+    // Telas fixas (como chamados) não podem ser desmarcadas
+    if (FIXED_SCREEN_KEYS.includes(pageId)) return;
 
     if (allowedPages.includes(pageId)) {
       setAllowedPages(allowedPages.filter((p) => p !== pageId));
@@ -483,7 +125,7 @@ export default function UsersAndAccess() {
     users.forEach((u, idx) => {
       const perms = u.blocked
         ? "🚫 [BLOQUEADO]"
-        : (u.permissions || ["contas"]).join(", ");
+        : (u.permissions || ["chamados"]).join(", ");
       reportMessage += `${idx + 1}. *Nome:* ${u.name || "N/A"}\n   *E-mail:* ${u.email}\n   *Permissões:* ${perms}\n\n`;
     });
 
@@ -494,23 +136,76 @@ export default function UsersAndAccess() {
   };
 
   // 2. SALVAR PERMISSÕES / CONCEDER ACESSO
-  const handleSavePermissions = (e) => {
+  const handleSavePermissions = async (e) => {
     e.preventDefault();
     if (!selectedEmail) {
       toast.warn("Selecione um usuário.");
       return;
     }
 
+    const targetUser = users.find((u) => u.email === selectedEmail);
+    const finalPerms = Array.from(new Set([...allowedPages, ...FIXED_SCREEN_KEYS]));
+
     const updatedUsers = users.map((u) => {
       if (u.email === selectedEmail) {
-        return { ...u, permissions: allowedPages, blocked: false };
+        return { ...u, permissions: finalPerms, blocked: false };
       }
       return u;
     });
 
     localStorage.setItem("users", JSON.stringify(updatedUsers));
     setUsers(updatedUsers);
-    toast.success("Acessos concedidos/atualizados com sucesso!");
+
+    // Persiste no banco de dados MySQL via API
+    try {
+      const queryId = targetUser?.id || selectedEmail;
+      await api.put(`/users/${encodeURIComponent(queryId)}`, {
+        permissions: finalPerms,
+        blocked: false,
+      });
+    } catch (err) {
+      console.warn("Aviso ao persistir permissões no servidor:", err.message);
+    }
+
+    // Desconecta o usuário para que faça login novamente já com a nova atualização aplicada
+    try {
+      localStorage.setItem(
+        "usuario_desconectado_admin",
+        JSON.stringify({
+          email: selectedEmail,
+          acessoAlterado: true,
+          motivo: "Seus acessos foram atualizados pela administração. Por favor, conecte-se novamente.",
+          timestamp: Date.now(),
+        })
+      );
+      localStorage.setItem(
+        "permissoes_alteradas_evento",
+        JSON.stringify({
+          email: selectedEmail,
+          permissions: finalPerms,
+          timestamp: Date.now(),
+        })
+      );
+      window.dispatchEvent(
+        new CustomEvent("permissoes_alteradas_evento", {
+          detail: {
+            email: selectedEmail,
+            permissions: finalPerms,
+            timestamp: Date.now(),
+          },
+        })
+      );
+      window.dispatchEvent(
+        new CustomEvent("force_user_logout", {
+          detail: {
+            email: selectedEmail,
+            motivo: "Seus acessos foram atualizados pela administração. Por favor, conecte-se novamente.",
+          },
+        })
+      );
+    } catch { }
+
+    toast.success("Acessos concedidos/atualizados com sucesso! Alterações salvas no banco e no sistema.");
     setShowModal(false);
   };
 
@@ -566,6 +261,28 @@ export default function UsersAndAccess() {
 
     localStorage.setItem("users", JSON.stringify(updatedUsers));
     setUsers(updatedUsers);
+
+    // Desconecta o usuário bloqueado
+    try {
+      localStorage.setItem(
+        "usuario_desconectado_admin",
+        JSON.stringify({
+          email: blockEmail,
+          bloqueado: true,
+          motivo: "Seu acesso foi bloqueado pela administração.",
+          timestamp: Date.now(),
+        })
+      );
+      window.dispatchEvent(
+        new CustomEvent("force_user_logout", {
+          detail: {
+            email: blockEmail,
+            motivo: "Seu acesso foi bloqueado pela administração.",
+          },
+        })
+      );
+    } catch { }
+
     toast.error(`Acesso do usuário ${blockEmail} foi bloqueado!`);
     setShowModal(false);
   };
@@ -910,10 +627,13 @@ export default function UsersAndAccess() {
                 </p>
                 <div
                   style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "8px",
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                    gap: "10px",
                     marginBottom: "20px",
+                    maxHeight: "320px",
+                    overflowY: "auto",
+                    paddingRight: "6px",
                   }}
                 >
                   {AVAILABLE_PAGES.map((page) => (
@@ -925,15 +645,20 @@ export default function UsersAndAccess() {
                         display: "flex",
                         alignItems: "center",
                         gap: "8px",
+                        padding: "6px 10px",
+                        borderRadius: "6px",
+                        background: allowedPages.includes(page.id) ? "rgba(56, 189, 248, 0.1)" : "rgba(255,255,255,0.03)",
+                        border: allowedPages.includes(page.id) ? "1px solid rgba(56, 189, 248, 0.3)" : "1px solid rgba(255,255,255,0.08)",
+                        color: allowedPages.includes(page.id) ? "#38bdf8" : "#cbd5e1",
                       }}
                     >
                       <input
                         type="checkbox"
                         checked={allowedPages.includes(page.id)}
-                        disabled={page.id === "contas"}
+                        disabled={page.isFixed || page.id === "chamados"}
                         onChange={() => togglePagePermission(page.id)}
                       />
-                      {page.label} {page.id === "contas" && "(Obrigatório)"}
+                      <span>{page.label} {page.isFixed && "(Padrão)"}</span>
                     </label>
                   ))}
                 </div>
@@ -1053,10 +778,13 @@ export default function UsersAndAccess() {
                 </p>
                 <div
                   style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "8px",
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
+                    gap: "10px",
                     marginBottom: "20px",
+                    maxHeight: "320px",
+                    overflowY: "auto",
+                    paddingRight: "6px",
                   }}
                 >
                   {AVAILABLE_PAGES.map((page) => (
@@ -1068,15 +796,20 @@ export default function UsersAndAccess() {
                         display: "flex",
                         alignItems: "center",
                         gap: "8px",
+                        padding: "6px 10px",
+                        borderRadius: "6px",
+                        background: allowedPages.includes(page.id) ? "rgba(56, 189, 248, 0.1)" : "rgba(255,255,255,0.03)",
+                        border: allowedPages.includes(page.id) ? "1px solid rgba(56, 189, 248, 0.3)" : "1px solid rgba(255,255,255,0.08)",
+                        color: allowedPages.includes(page.id) ? "#38bdf8" : "#cbd5e1",
                       }}
                     >
                       <input
                         type="checkbox"
                         checked={allowedPages.includes(page.id)}
-                        disabled={page.id === "contas"}
+                        disabled={page.isFixed || page.id === "chamados"}
                         onChange={() => togglePagePermission(page.id)}
                       />
-                      {page.label} {page.id === "contas" && "(Obrigatório)"}
+                      <span>{page.label} {page.isFixed && "(Padrão)"}</span>
                     </label>
                   ))}
                 </div>

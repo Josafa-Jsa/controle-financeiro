@@ -58,8 +58,20 @@ export async function sincronizarSimulacoesDoServidor(customUser = null) {
     const resp = await api.get("/simulacoes", { params });
     if (Array.isArray(resp.data)) {
       const serverList = resp.data.map(normalize);
-      safeWrite(serverList);
-      return serverList;
+      const localList = safeRead().map(normalize);
+
+      // Mescla com segurança sem perder simulações criadas localmente
+      const idMap = new Map();
+      localList.forEach((s) => {
+        if (s && s.id != null) idMap.set(String(s.id), s);
+      });
+      serverList.forEach((s) => {
+        if (s && s.id != null) idMap.set(String(s.id), s);
+      });
+
+      const merged = Array.from(idMap.values());
+      safeWrite(merged);
+      return merged;
     }
   } catch (e) {
     // Modo offline resiliente
@@ -146,7 +158,7 @@ export function listarSimulacoes(customUser = null) {
     return list.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   }
 
-  // Operador comum: filtra estritamente as suas próprias simulações
+  // Operador comum: filtra as suas próprias simulações com correspondência resiliente
   return list
     .filter((s) => {
       const sEmail = String(s.userEmail || "").trim().toLowerCase();
@@ -154,11 +166,20 @@ export function listarSimulacoes(customUser = null) {
       const sId = s.userId ? String(s.userId) : null;
 
       if (sEmail || sUser || sId) {
-        return (
-          (u.email && sEmail && sEmail === u.email) ||
-          (u.username && sUser && sUser === u.username) ||
-          (u.id && sId && sId === String(u.id))
-        );
+        const emailMatch = u.email && sEmail && (sEmail === u.email || sEmail.includes(u.email) || u.email.includes(sEmail));
+        const userMatch = u.username && sUser && (sUser === u.username || sUser.includes(u.username) || u.username.includes(sUser));
+        const idMatch = u.id && sId && String(sId) === String(u.id);
+
+        if (emailMatch || userMatch || idMatch) {
+          return true;
+        }
+
+        // Se o operador atual não possui email nem id/username específico preenchido, mantém visível
+        if (!u.email && !u.username && !u.id) {
+          return true;
+        }
+
+        return false;
       }
 
       // Legado sem identificação prévia

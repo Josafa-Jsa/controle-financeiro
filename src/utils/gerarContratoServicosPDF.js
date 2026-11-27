@@ -84,7 +84,7 @@ export function gerarContratoServicosPDF(dados = {}) {
       doc.setFontSize(8);
       doc.setTextColor(100, 100, 100);
       doc.text(
-        `JSA Soluções Tecnológicas • Contrato de Prestação de Serviços • Página ${i} de ${totalPages}`,
+        `Copyright © 2026 JSA Soluções Tecnológicas. All rights reserved. • Página ${i} de ${totalPages}`,
         105,
         297 - 8,
         { align: 'center' }

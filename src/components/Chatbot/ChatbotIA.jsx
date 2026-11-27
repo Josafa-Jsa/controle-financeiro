@@ -1,21 +1,101 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { getUser, isAdmin } from "../../auth/auth";
+import { getUser, setUser, isAdmin } from "../../auth/auth";
 import { api } from "../../api/client";
-import { salvarConta, listarContas } from "../../services/contasService";
-import { salvarNota, listarNotas } from "../../services/notasService";
-import { listarControleNotas } from "../../services/controleNotasService";
-import { salvarSimulacao } from "../../services/simulacoesService";
+import { salvarConta, excluirConta, excluirTodasContas, marcarComoPago, listarContas } from "../../services/contasService";
+import { salvarNota, excluirNota, excluirTodasNotas, listarNotas } from "../../services/notasService";
+import { salvarControleNota, excluirControleNota, excluirTodosControleNotas, listarControleNotas, decodificarChaveControle } from "../../services/controleNotasService";
+import { adicionarOrdem, excluirOrdem, excluirTodasOrdens, listarOrdens } from "../../services/ordemServicoService";
+import { salvarProduto, excluirProduto, excluirTodosProdutos, listarProdutos } from "../../services/estoqueService";
+import { salvarContrato, excluirContrato, excluirTodosContratos, listarContratos } from "../../services/contratosService";
+import { salvarOcorrencia, excluirOcorrencia, listarOcorrencias } from "../../services/prevencaoService";
+import { cadastrarSaidaUniforme, excluirMovimentacaoUniforme, listarMovimentacoesUniformes } from "../../services/uniformesService";
+import { salvarSimulacao, listarSimulacoes } from "../../services/simulacoesService";
 import { aplicarTema } from "../../services/themeService";
 import { salvarStatusSistema, obterStatusLocal, TELAS_SISTEMA_CONFIG } from "../../services/systemStatusService";
 import ModalResultadoLocalizacao from "../Modais/ModalResultadoLocalizacao";
-import ModalEditarTema from "../Modais/ModalEditarTema";
+import ModalEditarTema from '../Visual Geral do Sistema/ModalEditarTema';
+import ModalConectarWhatsAppQR from "../Modais/ModalConectarWhatsAppQR";
+import ModalGestaoAtendentes from "../Modais/ModalGestaoAtendentes";
+import ModalChatWhatsAppCandidato from "../Modais/ModalChatWhatsAppCandidato";
+import {
+  obterSessaoWhatsApp,
+  desconectarSessaoWhatsApp,
+  responderDesafioConexao,
+  desconectarSistemaUsuarioAdmin,
+} from "../../services/whatsappWebService";
+import {
+  sanitizarEntradaScannerLeitor,
+  decodificarQRCode,
+  buscarInformacoesCompletasDocumento,
+  formatarDocumentoParaModalLocalizacao,
+} from "../../utils/qrCodeService";
+import {
+  formatarTelefoneWhatsApp,
+  formatarTelefoneExibicao,
+  gerarLinkWhatsApp,
+  dispararEnvioWhatsApp,
+  templateConfirmacaoEntrevista,
+  templateCandidatoApto,
+  templateLembreteEntrevista,
+  templateSolicitacaoDocumentos,
+  templateComprovanteTecnico,
+  buscarDestinatariosWhatsApp,
+} from "../../services/whatsappNotificationService";
+import { canUserAccessScreen, normalizePermissionKey } from "../../services/permissionService";
+import {
+  obterConfiguracaoSalao,
+  listarServicos,
+  listarProfissionais,
+  listarAgendamentos,
+  calcularMetricasSalao,
+} from "../../services/salaoBelezaService";
 import botAvatarImg from "../../assets/assistente-jsa.png";
-import "../Visual/chatbot.css";
+import './chatbot.css';
 
 const LINK_WHATSAPP_DEV =
   "https://wa.me/5565984027342?text=Ol%C3%A1%2C%20referente%20ao%20Sistema%20JSA...%0Aestou%20com%20uma%20duvida%20no...";
+
+export const salvarUltimaPesquisa = (dadosPesquisa) => {
+  try {
+    if (dadosPesquisa) {
+      sessionStorage.setItem("jsa_ultima_pesquisa", JSON.stringify({
+        ...dadosPesquisa,
+        timestamp: new Date().toISOString(),
+      }));
+    }
+  } catch {}
+};
+
+export const obterUltimaPesquisa = () => {
+  try {
+    const raw = sessionStorage.getItem("jsa_ultima_pesquisa");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const gerarLinkWhatsDesenvolvedor = (termoPesquisa, moduloOuTitulo, linkPesquisa) => {
+  const base = "https://wa.me/5565984027342";
+  let texto = "Olá desenvolvedor, referente ao Sistema JSA Soluções Tecnológicas...";
+  if (termoPesquisa || moduloOuTitulo || linkPesquisa) {
+    if (termoPesquisa) {
+      texto += `\n\n🔎 *Pesquisa realizada:* "${String(termoPesquisa).trim()}"`;
+    }
+    if (moduloOuTitulo) {
+      texto += `\n📁 *Módulo / Contexto:* ${moduloOuTitulo}`;
+    }
+    if (linkPesquisa) {
+      texto += `\n🌐 *Link Direto da Pesquisa:* ${linkPesquisa}`;
+    }
+    texto += "\n\n💬 Gostaria de obter apoio técnico ou solicitar algo mais sobre esta pesquisa.";
+  } else {
+    texto += "\n\nGostaria de tirar dúvidas ou falar com o desenvolvedor responsável.";
+  }
+  return `${base}?text=${encodeURIComponent(texto)}`;
+};
 
 // Mapa Completo de Telas, Rotas e Permissões do Sistema JSA
 export const MAPA_ROTAS_PERMISSOES = [
@@ -86,10 +166,52 @@ export const MAPA_ROTAS_PERMISSOES = [
     nomes: ["estoque", "almoxarifado", "inventario", "material", "materiais", "produtos"],
   },
   {
+    key: "consulta-produtos",
+    rota: "/consulta-produtos",
+    titulo: "Consulta de Produtos (QR Code)",
+    nomes: ["consulta de produtos", "consulta produtos", "leitor de qr code", "leitor qr code", "camera qr code", "escanear produto", "consulta-produtos"],
+  },
+  {
+    key: "combustivel",
+    rota: "/combustivel",
+    titulo: "Combustível & Herbicidas",
+    nomes: ["combustivel", "combustível", "abastecimento", "herbicida", "herbicidas", "veneno", "tanque", "diesel", "gasolina"],
+  },
+  {
+    key: "vendas",
+    rota: "/vendas",
+    titulo: "Vendas (PDV)",
+    nomes: ["venda", "vendas", "pdv", "ponto de venda", "balcao", "orcamento", "orcamentos"],
+  },
+  {
+    key: "salao-beleza",
+    rota: "/salao-beleza",
+    titulo: "Salão de Beleza & Estética",
+    nomes: ["salao", "salão", "salao de beleza", "salão de beleza", "beleza", "estetica", "estética", "lash", "studio", "cilios", "cílios", "sobrancelha", "sobrancelhas", "procedimento", "procedimentos", "salao-beleza"],
+  },
+  {
     key: "chamados",
     rota: "/chamados",
     titulo: "Atendimento & Chamados",
     nomes: ["chamado", "chamados", "suporte", "atendimento", "abrir chamado", "falar com tecnico", "central de suporte", "ajuda", "ticket", "tickets"],
+  },
+  {
+    key: "agendamento",
+    rota: "/agendamento",
+    titulo: "Gestão de Agendamentos",
+    nomes: ["agendamento", "agendamentos", "entrevista", "entrevistas", "processo seletivo", "selecao", "agenda", "entrevista de emprego"],
+  },
+  {
+    key: "recursos-humanos",
+    rota: "/recursos-humanos",
+    titulo: "Recursos Humanos & Admissão Digital",
+    nomes: ["rh", "recursos humanos", "admissao", "admissoes", "admissao digital", "candidato", "candidatos", "contratacao", "antecedentes", "antecedentes criminais"],
+  },
+  {
+    key: "whatsapp",
+    rota: "/whatsapp",
+    titulo: "Central WhatsApp & Bot",
+    nomes: ["whatsapp central", "central whatsapp", "bot whatsapp", "atendimento whatsapp", "disparos whatsapp"],
   },
   {
     key: "dashboard",
@@ -113,66 +235,8 @@ export const verificarAcessoUsuario = (rotaOuKey, userObj) => {
     return true;
   }
 
-  const perms = Array.isArray(userObj.permissions || userObj.permissoes)
-    ? (userObj.permissions || userObj.permissoes)
-    : [];
-
-  if (perms.includes("*") || perms.includes("admin")) return true;
-
-  const key = typeof rotaOuKey === "object" ? rotaOuKey.key : rotaOuKey;
-
-  // Atendimento & Chamados é sempre liberado para qualquer usuário autenticado
-  if (key === "chamados" || key === "atendimento" || key === "/chamados") return true;
-
-  if (key === "ordem-servico" || key === "os" || key === "/ordens" || key === "/ordem-servico") {
-    return perms.includes("ordem-servico") || perms.includes("os");
-  }
-
-  if (key === "uniformes" || key === "controle-uniformes" || key === "/uniformes") {
-    return perms.includes("uniformes") || perms.includes("controle-uniformes");
-  }
-
-  if (key === "controle-notas" || key === "/controle-notas" || key === "/controle-de-notas") {
-    return perms.includes("controle-notas");
-  }
-
-  if (key === "contratos" || key === "/contratos") {
-    return perms.includes("contratos");
-  }
-
-  if (key === "contrato-internet" || key === "/contrato-internet") {
-    return perms.includes("contrato-internet");
-  }
-
-  if (key === "estoque" || key === "/estoque") {
-    return perms.includes("estoque");
-  }
-
-  if (key === "notas" || key === "/notas") {
-    return perms.includes("notas");
-  }
-
-  if (key === "contas" || key === "/contas") {
-    return perms.includes("contas");
-  }
-
-  if (key === "fluxo" || key === "/fluxo") {
-    return perms.includes("fluxo");
-  }
-
-  if (key === "simulador" || key === "/simulador") {
-    return perms.includes("simulador");
-  }
-
-  if (key === "prevencao" || key === "/prevencao") {
-    return perms.includes("prevencao");
-  }
-
-  if (key === "dashboard" || key === "/dashboard") {
-    return perms.includes("dashboard");
-  }
-
-  return perms.includes(key);
+  const key = typeof rotaOuKey === "object" ? (rotaOuKey.key || rotaOuKey.rota) : rotaOuKey;
+  return canUserAccessScreen(userObj, key, isAdmin(userObj));
 };
 
 // Gerador de protocolo exclusivo para Chamados
@@ -265,7 +329,10 @@ const formatarDataBR = (dStr) => {
 export const buscarRegistrosSistema = (termoBuscaOriginal, userObj) => {
   if (!termoBuscaOriginal || typeof termoBuscaOriginal !== "string") return [];
 
-  const limpa = termoBuscaOriginal
+  // 1. Sanitiza texto contra desvios de teclado ABNT2 comuns em leitores óticos
+  const termoSanitizado = sanitizarEntradaScannerLeitor(termoBuscaOriginal);
+
+  const limpa = termoSanitizado
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -273,34 +340,74 @@ export const buscarRegistrosSistema = (termoBuscaOriginal, userObj) => {
 
   // Remove stop words comuns de comando
   const termosLimpos = limpa
-    .replace(/^(localize|localizar|procure|procurar|buscar|busca|encontre|encontrar|pesquise|pesquisar|achar|consultar|onde esta|onde estao|ver registro|ver)\s+/i, "")
-    .replace(/\b(essa|esse|esta|este|a|o|as|os|de|do|da|no|na|pra|para|mim|por|favor|sistema)\b/gi, " ")
+    .replace(/^(localize|localizar|procure|procurar|buscar|busca|encontre|encontrar|pesquise|pesquisar|pesquisa|pesquisas|achar|consultar|consulta|onde esta|onde estao|ver registro|ver|qual e|qual|quais|mostrar|exibir|me mostre)\s+/i, "")
+    .replace(/\b(essa|esse|esta|este|a|o|as|os|de|do|da|em|no|na|pra|para|mim|por|favor|sistema|sobre|dos|das|um|uma|uns|umas|que|tem|temos|com|do|da)\b/gi, " ")
     .replace(/\s+/g, " ")
     .trim();
 
-  // Extração de padrões específicos
-  const m44Chave = termoBuscaOriginal.match(/\b(\d{44})\b/);
+  // Extração de padrões específicos sem confundir IPs ou portas com números de documentos
+  const m44Chave = termoSanitizado.match(/\b(\d{44})\b/);
   const chave44 = m44Chave ? m44Chave[1] : null;
 
-  const mNumero = termoBuscaOriginal.match(/\b(\d{1,8})\b/);
+  // Remove URLs, IPs e parâmetros de rota antes de extrair número solto de 1 a 8 dígitos
+  const termoSemUrl = termoSanitizado
+    .replace(/https?:\/\/[^\s/]+/gi, '')
+    .replace(/\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(:\d+)?\b/g, '')
+    .replace(/[;:]consultaDoc=[^&;#\s]+/gi, '')
+    .replace(/[;:]mod=[^&;#\s]+/gi, '')
+    .replace(/[;:]tipo=[^&;#\s]+/gi, '');
+
+  const mNumero = termoSemUrl.match(/\b(\d{1,8})\b/);
   const numeroBusca = mNumero ? mNumero[1] : null;
 
-  const mProtocolo = termoBuscaOriginal.match(/jsa-([a-z0-9]+)/i);
+  // Extração de códigos explícitos de documentos (OS-..., OC-..., UNIFI-..., etc.)
+  const mConsultaDoc = termoSanitizado.match(/consultaDoc=([a-zA-Z0-9_\-]+)/i);
+  const docIdScanned = mConsultaDoc ? mConsultaDoc[1] : null;
+
+  const mOS = termoSanitizado.match(/\b(OS-[0-9a-zA-Z_\-]+)\b/i) || (docIdScanned && /^OS-/i.test(docIdScanned) ? [null, docIdScanned] : null);
+  const osCodeEncontrado = mOS ? mOS[1] : null;
+
+  const mOC = termoSanitizado.match(/\b(OC-[0-9a-zA-Z_\-]+)\b/i) || (docIdScanned && /^OC-/i.test(docIdScanned) ? [null, docIdScanned] : null);
+  const ocCodeEncontrado = mOC ? mOC[1] : null;
+
+  const mUNI = termoSanitizado.match(/\b((?:UNIFI|ENV|ROM|ENT|DES)-[0-9a-zA-Z_\-]+)\b/i) || (docIdScanned && /^(?:UNIFI|ENV|ROM|ENT|DES)-/i.test(docIdScanned) ? [null, docIdScanned] : null);
+  const uniCodeEncontrado = mUNI ? mUNI[1] : null;
+
+  const mProtocolo = termoSanitizado.match(/jsa-([a-z0-9]+)/i);
   const protocoloBusca = mProtocolo ? mProtocolo[0].toUpperCase() : null;
 
-  const valorBusca = parseValor(termoBuscaOriginal);
+  const valorBusca = parseValor(termoSanitizado);
 
-  const tokens = termosLimpos.split(" ").filter((t) => t.length >= 2);
+  const isBuscaOrdens = Boolean(osCodeEncontrado) || limpa.includes("ordem-servico") || limpa.includes("ordem") || limpa.includes("servico") || limpa.includes("laudo") || limpa.includes("manutencao") || (limpa.includes("os") && !limpa.includes("outros"));
+  const isBuscaPrevencao = Boolean(ocCodeEncontrado) || limpa.includes("prevencao") || limpa.includes("ocorrencia") || limpa.includes("perda") || limpa.includes("roubo") || limpa.includes("avaria");
+  const isBuscaUniformes = !osCodeEncontrado && !ocCodeEncontrado && (Boolean(uniCodeEncontrado) || limpa.includes("uniforme") || limpa.includes("epi") || limpa.includes("guia") || limpa.includes("entrega"));
+
+  const isBuscaContas = !osCodeEncontrado && (limpa.includes("conta") || limpa.includes("despesa") || limpa.includes("receita") || limpa.includes("pagar") || limpa.includes("receber") || limpa.includes("financeiro"));
+  const isBuscaNotas = !osCodeEncontrado && (limpa.includes("nota") || limpa.includes("nfe") || limpa.includes("danfe") || limpa.includes("chave"));
+  const isBuscaChamados = !osCodeEncontrado && (limpa.includes("chamado") || limpa.includes("suporte") || limpa.includes("atendimento") || limpa.includes("protocolo"));
+  const isBuscaInternet = !osCodeEncontrado && (limpa.includes("internet") || limpa.includes("provedor") || limpa.includes("fibra") || limpa.includes("assinante") || limpa.includes("plano") || limpa.includes("mbps") || limpa.includes("mega"));
+  const isBuscaContratos = !osCodeEncontrado && (limpa.includes("contrato") || limpa.includes("parceiro"));
+  const isBuscaEstoque = !osCodeEncontrado && (limpa.includes("estoque") || limpa.includes("produto") || limpa.includes("item") || limpa.includes("mercadoria") || limpa.includes("sku"));
+  const isBuscaUsuarios = !osCodeEncontrado && (limpa.includes("usuario") || limpa.includes("acesso") || limpa.includes("permissao") || limpa.includes("colaborador"));
+  const isBuscaGeral = !osCodeEncontrado && !ocCodeEncontrado && !uniCodeEncontrado && (termosLimpos.length === 0 || limpa === "pesquisa" || limpa === "pesquisar" || limpa === "buscar" || limpa === "busca" || limpa.includes("todas") || limpa.includes("todos") || limpa.includes("sistema"));
+
+  let tokens = termosLimpos.split(" ").filter((t) => t.length >= 2);
+  if (tokens.length === 0 && limpa.length >= 2) {
+    tokens = limpa.split(" ").filter((t) => t.length >= 2);
+  }
   const resultados = [];
 
   const pontuarTexto = (alvo) => {
     if (!alvo) return 0;
     const alvoLimpo = String(alvo).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     if (alvoLimpo === limpa || alvoLimpo === termosLimpos) return 100;
-    if (alvoLimpo.includes(termosLimpos) && termosLimpos.length >= 3) return 60;
+    if (termosLimpos.length >= 2 && alvoLimpo.includes(termosLimpos)) return 80;
+    if (termosLimpos.length >= 3 && termosLimpos.includes(alvoLimpo)) return 50;
     let pts = 0;
     for (const tk of tokens) {
-      if (alvoLimpo.includes(tk)) pts += 15;
+      if (alvoLimpo === tk) pts += 40;
+      else if (alvoLimpo.includes(tk)) pts += 25;
+      else if (tk.length >= 4 && alvoLimpo.startsWith(tk)) pts += 15;
     }
     return pts;
   };
@@ -311,6 +418,8 @@ export const buscarRegistrosSistema = (termoBuscaOriginal, userObj) => {
     for (const c of contas) {
       if (!c) continue;
       let score = 0;
+      if (isBuscaContas) score += 40;
+      if (isBuscaGeral) score += 25;
       if (c.codigo && protocoloBusca && String(c.codigo).toUpperCase().includes(protocoloBusca)) score += 100;
       if (c.id && numeroBusca && String(c.id) === numeroBusca) score += 80;
       if (valorBusca && Math.abs(Number(c.valor || 0) - valorBusca) < 0.05) score += 50;
@@ -318,7 +427,7 @@ export const buscarRegistrosSistema = (termoBuscaOriginal, userObj) => {
       score += pontuarTexto(c.fornecedor || c.cliente);
       score += pontuarTexto(c.categoria);
 
-      if (score >= 20) {
+      if (score >= 15) {
         resultados.push({
           score,
           tipoEntidade: "Gestão de Contas",
@@ -359,6 +468,8 @@ export const buscarRegistrosSistema = (termoBuscaOriginal, userObj) => {
     for (const n of todasNotas) {
       if (!n) continue;
       let score = 0;
+      if (isBuscaNotas) score += 40;
+      if (isBuscaGeral) score += 25;
       const chaveItem = (n.chavedeacesso || n.chave || "").replace(/\D/g, "");
       if (chave44 && chaveItem.includes(chave44)) score += 120;
       if (numeroBusca && (String(n.numero) === numeroBusca || String(n.numero).includes(numeroBusca))) score += 85;
@@ -366,7 +477,7 @@ export const buscarRegistrosSistema = (termoBuscaOriginal, userObj) => {
       score += pontuarTexto(n.fornecedor || n.razaoSocial || n.clienteOuServico);
       score += pontuarTexto(n.cnpj);
 
-      if (score >= 20) {
+      if (score >= 15) {
         resultados.push({
           score,
           tipoEntidade: "Controle de Notas Fiscais",
@@ -402,37 +513,73 @@ export const buscarRegistrosSistema = (termoBuscaOriginal, userObj) => {
   // 3. BUSCA EM ORDENS DE SERVIÇO (O.S)
   try {
     const ordens = JSON.parse(localStorage.getItem("ordens") || "[]");
-    for (const os of ordens) {
+    const rawDocs = localStorage.getItem("jsa_documentos_gerados");
+    const docsRegistrados = rawDocs ? JSON.parse(rawDocs) : [];
+    const ordensCatalogo = docsRegistrados
+      .filter((d) => d.modulo === "ordem-servico" || d.tipo === "os")
+      .map((d) => ({
+        id: d.id,
+        numeroOS: d.numero || d.id,
+        cliente: d.extra?.cliente || "Cliente da O.S",
+        equipamento: d.extra?.equipamento || "Equipamento em Manutenção",
+        valorTotal: d.extra?.valor,
+        status: d.extra?.status || "Emitida",
+        data: d.criadoEm,
+        ...d.extra,
+      }));
+
+    const todasOrdens = [...ordens, ...ordensCatalogo];
+
+    for (const os of todasOrdens) {
       if (!os) continue;
       let score = 0;
-      if (numeroBusca && (String(os.numeroOS) === numeroBusca || String(os.id) === numeroBusca)) score += 95;
-      score += pontuarTexto(os.cliente);
+      if (isBuscaOrdens) score += 50;
+      if (isBuscaGeral && !osCodeEncontrado) score += 25;
+
+      const numOSStr = String(os.numeroOS || os.numero_os || os.numero || os.id || "").toLowerCase();
+      const numOSLimpo = numOSStr.replace(/^os[-_]/i, "");
+
+      if (osCodeEncontrado) {
+        const codeLimpo = osCodeEncontrado.toLowerCase().replace(/^os[-_]/i, "");
+        if (numOSStr === osCodeEncontrado.toLowerCase() || numOSLimpo === codeLimpo) {
+          score += 2000; // Prioridade absoluta para o código exato lido
+        }
+      }
+
+      if (numeroBusca && (numOSStr === numeroBusca || numOSLimpo === numeroBusca)) score += 95;
+      score += pontuarTexto(os.cliente?.nome || os.cliente);
       score += pontuarTexto(os.equipamento);
-      score += pontuarTexto(os.defeito);
+      score += pontuarTexto(os.defeito || os.servicos || os.problema);
       score += pontuarTexto(os.tecnico);
 
-      if (score >= 20) {
+      if (score >= 15) {
+        const idFinal = os.numeroOS || os.numero_os || os.numero || os.id;
+        const clienteNome = os.cliente?.nome || os.cliente || "Não informado";
+        const equipNome = `${os.equipamento?.marca || os.equipamento || ""} ${os.equipamento?.modelo || ""}`.trim() || "-";
+
         resultados.push({
           score,
           tipoEntidade: "Ordem de Serviço (O.S)",
-          tipoFormatado: `Ordem de Serviço nº ${os.numeroOS || os.id}`,
+          tipoFormatado: `Ordem de Serviço nº ${idFinal}`,
           icone: "🛠️",
-          id: os.numeroOS || os.id,
-          tituloDestaque: `O.S. nº ${os.numeroOS || os.id}`,
-          subtituloDestaque: `Cliente: ${os.cliente || "Não informado"}`,
-          valorPrincipal: os.valorTotal || os.valor,
+          id: idFinal,
+          tituloDestaque: `O.S. nº ${idFinal}`,
+          subtituloDestaque: `Cliente: ${clienteNome} • Equipamento: ${equipNome}`,
+          valorPrincipal: os.valorTotal || os.valor || os.custos,
           labelValor: "Valor Total da O.S",
           status: os.status || "Pendente",
-          dataRef: formatarDataBR(os.data || os.dataEntrada),
+          dataRef: formatarDataBR(os.data || os.dataEntrada || os.criadoEm),
           nomeModulo: "Ordens de Serviço",
-          rota: "/ordens",
-          descricao: `Cliente: ${os.cliente || "N/A"}\nEquipamento: ${os.equipamento || "N/A"}\nDefeito: ${os.defeito || "N/A"}\n${os.laudo ? `Laudo Técnico: ${os.laudo}` : ""}`,
+          rota: "/ordem-servico",
+          descricao: `Cliente: ${clienteNome}\nEquipamento: ${equipNome}\nServiços/Defeito: ${os.servicos || os.defeito || os.problema || "Manutenção / Reparo"}\nTécnico: ${os.tecnico || "Josafá Santos"}`,
           detalhes: [
-            { label: "Número da O.S", value: `#${os.numeroOS || os.id}` },
-            { label: "Cliente", value: os.cliente || "Não informado" },
-            { label: "Equipamento", value: os.equipamento || "Não informado" },
-            { label: "Técnico Responsável", value: os.tecnico || "Não informado" },
-            { label: "Data de Entrada", value: formatarDataBR(os.data || os.dataEntrada) },
+            { label: "Código de Registro (OS)", value: String(idFinal) },
+            { label: "Cliente", value: clienteNome },
+            { label: "Telefone do Cliente", value: os.cliente?.telefone || os.telefone || "-" },
+            { label: "CPF / CNPJ", value: os.cliente?.documento || os.documento || "-" },
+            { label: "Equipamento / Aparelho", value: equipNome },
+            { label: "Serviços Executados", value: os.servicos || os.defeito || os.problema || "Manutenção / Reparo" },
+            { label: "Técnico Responsável", value: os.tecnico || "Josafá Santos" },
             { label: "Status da O.S", value: os.status || "Pendente" },
           ],
         });
@@ -448,6 +595,8 @@ export const buscarRegistrosSistema = (termoBuscaOriginal, userObj) => {
     for (const ch of chamados) {
       if (!ch) continue;
       let score = 0;
+      if (isBuscaChamados) score += 40;
+      if (isBuscaGeral) score += 25;
       const prot = String(ch.protocolo || ch.id || "").toUpperCase();
       if (protocoloBusca && prot.includes(protocoloBusca)) score += 110;
       if (numeroBusca && prot.includes(numeroBusca)) score += 80;
@@ -456,7 +605,7 @@ export const buscarRegistrosSistema = (termoBuscaOriginal, userObj) => {
       score += pontuarTexto(ch.categoria);
       score += pontuarTexto(ch.descricao);
 
-      if (score >= 20) {
+      if (score >= 15) {
         resultados.push({
           score,
           tipoEntidade: "Atendimento & Chamados",
@@ -491,13 +640,15 @@ export const buscarRegistrosSistema = (termoBuscaOriginal, userObj) => {
     for (const oc of ocorrencias) {
       if (!oc) continue;
       let score = 0;
+      if (isBuscaPrevencao) score += 40;
+      if (isBuscaGeral) score += 25;
       const numOc = String(oc.numero || oc.id || "").toUpperCase();
       if (numeroBusca && numOc.includes(numeroBusca)) score += 95;
       score += pontuarTexto(oc.tipoOcorrencia);
       score += pontuarTexto(oc.setor);
       score += pontuarTexto(oc.resumoFatos);
 
-      if (score >= 20) {
+      if (score >= 15) {
         resultados.push({
           score,
           tipoEntidade: "Prevenção de Perdas",
@@ -528,50 +679,881 @@ export const buscarRegistrosSistema = (termoBuscaOriginal, userObj) => {
     console.warn("Aviso ao buscar em prevencao:", e);
   }
 
-  // 6. BUSCA EM CONTROLE DE UNIFORMES
-  try {
-    const movs = JSON.parse(localStorage.getItem("jsa_uniformes_movimentacoes") || "[]");
-    for (const un of movs) {
-      if (!un) continue;
-      let score = 0;
-      if (numeroBusca && (String(un.numeroGuia) === numeroBusca || String(un.id) === numeroBusca)) score += 90;
-      score += pontuarTexto(un.funcionario || un.colaborador);
-      score += pontuarTexto(un.cpf);
-      score += pontuarTexto(un.departamento);
-      score += pontuarTexto(un.peca || un.tipoUniforme);
+  // 6. BUSCA EM CONTROLE DE UNIFORMES (APENAS SE NÃO FOR BUSCA DE OS)
+  if (!osCodeEncontrado && !isBuscaOrdens) {
+    try {
+      const movs = JSON.parse(localStorage.getItem("jsa_uniformes_movimentacoes") || "[]");
+      for (const un of movs) {
+        if (!un) continue;
+        let score = 0;
+        if (isBuscaUniformes) score += 40;
+        if (isBuscaGeral) score += 20;
 
-      if (score >= 20) {
+        if (uniCodeEncontrado) {
+          const numUn = String(un.numeroGuia || un.numero || un.id || "").toLowerCase();
+          if (numUn === uniCodeEncontrado.toLowerCase()) score += 2000;
+        }
+
+        // Não pontua por ID casual (ex: 192 de IP) a menos que seja busca explícita de uniformes
+        if (numeroBusca && isBuscaUniformes && (String(un.numeroGuia) === numeroBusca || String(un.id) === numeroBusca)) {
+          score += 90;
+        }
+
+        score += pontuarTexto(un.funcionario || un.colaborador);
+        score += pontuarTexto(un.cpf);
+        score += pontuarTexto(un.departamento);
+        score += pontuarTexto(un.peca || un.tipoUniforme);
+
+        if (score >= 15) {
+          resultados.push({
+            score,
+            tipoEntidade: "Controle de Uniformes",
+            tipoFormatado: `Guia de Uniforme #${un.numeroGuia || un.id || "GUIA"}`,
+            icone: "👔",
+            id: un.numeroGuia || un.id,
+            tituloDestaque: `${un.tipoMovimento || "Entrega"} - ${un.funcionario || un.colaborador || "Colaborador"}`,
+            subtituloDestaque: `${un.peca || un.tipoUniforme || "Uniforme"} (Qtd: ${un.quantidade || 1})`,
+            status: "Registrado",
+            dataRef: formatarDataBR(un.data),
+            nomeModulo: "Controle de Uniformes",
+            rota: "/uniformes",
+            descricao: `Colaborador: ${un.funcionario || un.colaborador || "N/A"}\nCPF: ${un.cpf || "N/A"}\nDepartamento: ${un.departamento || "N/A"}\nItem: ${un.peca || un.tipoUniforme || "N/A"}`,
+            detalhes: [
+              { label: "Funcionário / Colaborador", value: un.funcionario || un.colaborador || "Não informado" },
+              { label: "CPF", value: un.cpf || "Não informado" },
+              { label: "Departamento / Setor", value: un.departamento || "Não informado" },
+              { label: "Peça / Tipo de Uniforme", value: un.peca || un.tipoUniforme || "Não informado" },
+              { label: "Quantidade", value: String(un.quantidade || 1) },
+              { label: "Data de Registro", value: formatarDataBR(un.data) },
+            ],
+          });
+        }
+      }
+    } catch (e) {
+      console.warn("Aviso ao buscar em uniformes:", e);
+    }
+  }
+
+  // 7. BUSCA EM CONTRATOS DE INTERNET / PROVEDOR
+  try {
+    const contratosInt = JSON.parse(localStorage.getItem("contratosInternet") || "[]");
+    for (const c of contratosInt) {
+      if (!c) continue;
+      let score = 0;
+      if (isBuscaInternet) score += 40;
+      if (isBuscaGeral) score += 25;
+      const idStr = String(c.id || "");
+      if (numeroBusca && idStr.includes(numeroBusca)) score += 90;
+      if (valorBusca && Math.abs(Number(c.valorPlano || c.valor || 0) - valorBusca) < 0.05) score += 40;
+      score += pontuarTexto(c.nome || c.cliente);
+      score += pontuarTexto(c.cpf);
+      score += pontuarTexto(c.telefone);
+      score += pontuarTexto(c.endereco);
+      score += pontuarTexto(c.plano);
+      if (c.velocidade && (limpa.includes(`${c.velocidade} mega`) || limpa.includes(`${c.velocidade}mb`) || limpa.includes(`${c.velocidade} mbps`))) {
+        score += 45;
+      }
+      if (limpa.includes("bloqueado") && (c.bloqueado || c.statusNavegacao === "Bloqueada")) score += 35;
+      if (limpa.includes("ativo") && !c.bloqueado && c.statusNavegacao !== "Bloqueada") score += 20;
+
+      if (score >= 15) {
+        const isBloq = Boolean(c.bloqueado || c.statusNavegacao === "Bloqueada");
         resultados.push({
           score,
-          tipoEntidade: "Controle de Uniformes",
-          tipoFormatado: `Guia de Uniforme #${un.numeroGuia || un.id || "GUIA"}`,
-          icone: "👔",
-          id: un.numeroGuia || un.id,
-          tituloDestaque: `${un.tipoMovimento || "Entrega"} - ${un.funcionario || un.colaborador || "Colaborador"}`,
-          subtituloDestaque: `${un.peca || un.tipoUniforme || "Uniforme"} (Qtd: ${un.quantidade || 1})`,
-          status: "Registrado",
-          dataRef: formatarDataBR(un.data),
-          nomeModulo: "Controle de Uniformes",
-          rota: "/uniformes",
-          descricao: `Colaborador: ${un.funcionario || un.colaborador || "N/A"}\nCPF: ${un.cpf || "N/A"}\nDepartamento: ${un.departamento || "N/A"}\nItem: ${un.peca || un.tipoUniforme || "N/A"}`,
+          tipoEntidade: "Contrato Internet / Provedor",
+          tipoFormatado: `Assinante Internet (${c.velocidade || 0} Mbps)`,
+          icone: "🌐",
+          id: c.id || "NET",
+          tituloDestaque: c.nome || c.cliente || `Assinante #${c.id}`,
+          subtituloDestaque: `${c.plano || "Plano Fibra Óptica"} • ${c.velocidade || 0} Mbps • ${c.endereco || "Endereço não informado"}`,
+          valorPrincipal: c.valorPlano || c.valor,
+          labelValor: "Mensalidade do Plano",
+          status: isBloq ? "Bloqueado" : "Ativo",
+          dataRef: formatarDataBR(c.createdAt || c.dataCadastro),
+          nomeModulo: "Contrato Internet",
+          rota: "/contrato-internet",
+          termoBusca: c.nome || c.cpf || String(c.id),
+          descricao: `Assinante: ${c.nome || c.cliente || "N/A"}\nVelocidade: ${c.velocidade || 0} Mbps\nEndereço: ${c.endereco || "N/A"}\nStatus da Conexão: ${isBloq ? "🔴 Bloqueada" : "🟢 Ativa / Liberada"}`,
           detalhes: [
-            { label: "Funcionário / Colaborador", value: un.funcionario || un.colaborador || "Não informado" },
-            { label: "CPF", value: un.cpf || "Não informado" },
-            { label: "Departamento / Setor", value: un.departamento || "Não informado" },
-            { label: "Peça / Tipo de Uniforme", value: un.peca || un.tipoUniforme || "Não informado" },
-            { label: "Quantidade", value: String(un.quantidade || 1) },
-            { label: "Data de Registro", value: formatarDataBR(un.data) },
+            { label: "Assinante / Cliente", value: c.nome || c.cliente || "Não informado" },
+            { label: "Plano & Velocidade", value: `${c.velocidade || 0} Mbps (${c.plano || "Fibra Óptica"})` },
+            { label: "Mensalidade", value: formatarMoedaBR(c.valorPlano || c.valor) },
+            { label: "CPF / Documento", value: c.cpf || "Não informado" },
+            { label: "Telefone / WhatsApp", value: c.telefone || "Não informado" },
+            { label: "Endereço de Instalação", value: c.endereco || "Não informado" },
+            { label: "Fidelidade 12 Meses", value: c.fidelidade || "Sim" },
+            { label: "Status da Navegação", value: isBloq ? "🔴 Bloqueada" : "🟢 Ativa / Liberada" },
           ],
         });
       }
     }
   } catch (e) {
-    console.warn("Aviso ao buscar em uniformes:", e);
+    console.warn("Aviso ao buscar em contratos de internet:", e);
+  }
+
+  // 8. BUSCA EM GESTÃO DE CONTRATOS (EMPRESARIAIS)
+  try {
+    const contratosGerais = listarContratos() || JSON.parse(localStorage.getItem("contratos") || "[]");
+    for (const c of contratosGerais) {
+      if (!c) continue;
+      let score = 0;
+      if (isBuscaContratos) score += 40;
+      if (isBuscaGeral) score += 25;
+      if (numeroBusca && String(c.id) === numeroBusca) score += 90;
+      if (valorBusca && Math.abs(Number(c.valor || 0) - valorBusca) < 0.05) score += 40;
+      score += pontuarTexto(c.parceiro);
+      score += pontuarTexto(c.descricao);
+
+      if (score >= 15) {
+        resultados.push({
+          score,
+          tipoEntidade: "Gestão de Contratos",
+          tipoFormatado: `Contrato: ${c.parceiro || "Empresa"}`,
+          icone: "📝",
+          id: c.id || "CTR",
+          tituloDestaque: c.parceiro || `Contrato #${c.id}`,
+          subtituloDestaque: c.descricao || "Contrato de Prestação de Serviços",
+          valorPrincipal: c.valor,
+          labelValor: "Valor do Contrato",
+          status: "Vigente",
+          dataRef: formatarDataBR(c.vencimento),
+          nomeModulo: "Gestão de Contratos",
+          rota: "/contratos",
+          termoBusca: c.parceiro || c.descricao,
+          descricao: `Contratante: ${c.parceiro || "N/A"}\nObjeto: ${c.descricao || "N/A"}\nValor: ${formatarMoedaBR(c.valor)}`,
+          detalhes: [
+            { label: "Contratante / Parceiro", value: c.parceiro || "Não informado" },
+            { label: "Objeto do Contrato", value: c.descricao || "Prestação de Serviços" },
+            { label: "Valor Total", value: formatarMoedaBR(c.valor) },
+            { label: "Vencimento", value: formatarDataBR(c.vencimento) },
+            { label: "Status", value: "Vigente / Ativo" },
+          ],
+        });
+      }
+    }
+  } catch (e) {
+    console.warn("Aviso ao buscar em contratos gerais:", e);
+  }
+
+  // 9. BUSCA EM CONTROLE DE ESTOQUE / PRODUTOS
+  try {
+    const produtos = listarProdutos() || JSON.parse(localStorage.getItem("produtos") || "[]");
+    for (const p of produtos) {
+      if (!p) continue;
+      let score = 0;
+      if (isBuscaEstoque) score += 40;
+      if (isBuscaGeral) score += 25;
+      if (numeroBusca && (String(p.codigo) === numeroBusca || String(p.id) === numeroBusca)) score += 95;
+      score += pontuarTexto(p.nome);
+      score += pontuarTexto(p.codigo);
+      score += pontuarTexto(p.categoria);
+      score += pontuarTexto(p.descricao);
+      const qtd = Number(p.quantidade ?? p.estoque ?? 0);
+      if (limpa.includes("falta") || limpa.includes("esgotado") || limpa.includes("baixo")) {
+        if (qtd <= 5) score += 35;
+      }
+
+      if (score >= 15) {
+        const isEsgotado = qtd <= 0;
+        const isBaixo = qtd > 0 && qtd <= 5;
+        const statusProd = isEsgotado ? "Esgotado" : (isBaixo ? "Estoque Baixo" : "Disponível");
+
+        resultados.push({
+          score,
+          tipoEntidade: "Controle de Estoque",
+          tipoFormatado: `Produto: ${p.nome}`,
+          icone: "📦",
+          id: p.codigo || p.id || "PROD",
+          tituloDestaque: p.nome || `Item #${p.id}`,
+          subtituloDestaque: `Qtd em Estoque: ${qtd} un • Categoria: ${p.categoria || "Geral"}`,
+          valorPrincipal: p.precoVenda || p.preco || p.valor,
+          labelValor: "Preço Unitário",
+          status: statusProd,
+          dataRef: p.codigo ? `Cód: ${p.codigo}` : "",
+          nomeModulo: "Controle de Estoque",
+          rota: "/estoque",
+          termoBusca: p.nome || p.codigo,
+          descricao: `Item: ${p.nome || "N/A"}\nCódigo: ${p.codigo || "N/A"}\nEstoque Atual: ${qtd} un\nPreço: ${formatarMoedaBR(p.precoVenda || p.preco)}`,
+          detalhes: [
+            { label: "Produto / Item", value: p.nome || "Não informado" },
+            { label: "Código de Barras / SKU", value: p.codigo || "S/C" },
+            { label: "Quantidade Disponível", value: `${qtd} unidade(s)` },
+            { label: "Categoria", value: p.categoria || "Geral" },
+            { label: "Preço de Venda", value: formatarMoedaBR(p.precoVenda || p.preco) },
+            { label: "Status do Estoque", value: isEsgotado ? "🔴 Esgotado" : (isBaixo ? "🟡 Estoque Baixo" : "🟢 Disponível") },
+          ],
+        });
+      }
+    }
+  } catch (e) {
+    console.warn("Aviso ao buscar em estoque:", e);
+  }
+
+  // 10. BUSCA EM USUÁRIOS DO SISTEMA (SE ADMIN OU BUSCA DE CONTAS)
+  try {
+    const rawUsers = localStorage.getItem("users") || localStorage.getItem("auth_users") || "[]";
+    const usersList = JSON.parse(rawUsers);
+    if (Array.isArray(usersList)) {
+      for (const u of usersList) {
+        if (!u) continue;
+        let score = 0;
+        if (isBuscaUsuarios) score += 40;
+        score += pontuarTexto(u.name || u.nome || u.username);
+        score += pontuarTexto(u.email);
+        score += pontuarTexto(u.filial);
+
+        if (score >= 20) {
+          resultados.push({
+            score,
+            tipoEntidade: "Usuários & Acessos",
+            tipoFormatado: `Usuário (${u.role || "USER"})`,
+            icone: "👤",
+            id: u.id || u.email,
+            tituloDestaque: u.name || u.nome || u.username || u.email,
+            subtituloDestaque: `${u.email} • Filial: ${u.filial || "Filial 1"}`,
+            status: u.blocked ? "Bloqueado" : (u.status || "Ativo"),
+            nomeModulo: "Painel de Usuários",
+            rota: "/admin/users",
+            termoBusca: u.name || u.email,
+            descricao: `Nome: ${u.name || u.nome || "N/A"}\nE-mail: ${u.email}\nNível: ${u.role || "USER"}\nFilial: ${u.filial || "Filial 1"}`,
+            detalhes: [
+              { label: "Nome", value: u.name || u.nome || u.username || "Não informado" },
+              { label: "E-mail", value: u.email || "Não informado" },
+              { label: "Nível / Papel", value: u.role || "USER" },
+              { label: "Filial Cadastrada", value: u.filial || "Filial 1" },
+              { label: "Situação", value: u.blocked ? "🔴 Bloqueado" : "🟢 Ativo / Liberado" },
+            ],
+          });
+        }
+      }
+    }
+  } catch (e) {
+    console.warn("Aviso ao buscar em usuários:", e);
+  }
+
+  // 11. BUSCA EM SALÃO DE BELEZA (AGENDAMENTOS E PROCEDIMENTOS)
+  if (verificarAcessoUsuario("salao-beleza", userObj)) {
+    try {
+      const agendamentos = listarAgendamentos() || [];
+      const servicos = listarServicos() || [];
+
+      for (const ag of agendamentos) {
+        if (!ag) continue;
+        let score = 0;
+        if (limpa.includes("salao") || limpa.includes("studio") || limpa.includes("lash") || limpa.includes("agendamento")) score += 40;
+        score += pontuarTexto(ag.clienteNome);
+        score += pontuarTexto(ag.servicoNome);
+        score += pontuarTexto(ag.profissionalNome);
+        score += pontuarTexto(ag.clienteTelefone);
+
+        if (score >= 15) {
+          resultados.push({
+            score,
+            tipoEntidade: "Salão de Beleza",
+            tipoFormatado: `Agendamento: ${ag.clienteNome || "Cliente"}`,
+            icone: "💇‍♀️",
+            id: ag.id || "AG",
+            tituloDestaque: `${ag.clienteNome || "Cliente"} (${ag.horario || "Horário"})`,
+            subtituloDestaque: `${ag.servicoNome || "Procedimento"} • ${ag.profissionalNome || "Profissional"} • ${formatarDataBR(ag.data)}`,
+            valorPrincipal: ag.valor || 0,
+            labelValor: "Valor do Procedimento",
+            status: ag.status || "Confirmado",
+            dataRef: formatarDataBR(ag.data),
+            nomeModulo: "Salão de Beleza",
+            rota: "/salao-beleza",
+            termoBusca: ag.clienteNome || ag.servicoNome || "salao",
+            descricao: `Cliente: ${ag.clienteNome}\nProcedimento: ${ag.servicoNome}\nData: ${ag.data} às ${ag.horario}\nProfissional: ${ag.profissionalNome}`,
+            detalhes: [
+              { label: "Cliente", value: ag.clienteNome || "N/A" },
+              { label: "Telefone / WhatsApp", value: ag.clienteTelefone || "Não informado" },
+              { label: "Procedimento", value: ag.servicoNome || "N/A" },
+              { label: "Data e Horário", value: `${formatarDataBR(ag.data)} às ${ag.horario || "--:--"}` },
+              { label: "Profissional", value: ag.profissionalNome || "N/A" },
+              { label: "Valor", value: formatarMoedaBR(ag.valor || 0) },
+              { label: "Status", value: ag.status || "Confirmado" },
+            ],
+          });
+        }
+      }
+
+      for (const s of servicos) {
+        if (!s) continue;
+        let score = 0;
+        if (limpa.includes("salao") || limpa.includes("procedimento") || limpa.includes("lash") || limpa.includes("cilios")) score += 35;
+        score += pontuarTexto(s.nome);
+        score += pontuarTexto(s.especialidade);
+        score += pontuarTexto(s.descricao);
+
+        if (score >= 15) {
+          resultados.push({
+            score,
+            tipoEntidade: "Salão de Beleza",
+            tipoFormatado: `Procedimento: ${s.nome}`,
+            icone: "💅",
+            id: s.id || "SERV",
+            tituloDestaque: s.nome || "Procedimento",
+            subtituloDestaque: `${s.especialidade || "Especialidade"} • Duração: ${s.duracaoMin || 60} min • ${formatarMoedaBR(s.preco || 0)}`,
+            valorPrincipal: s.preco || 0,
+            labelValor: "Valor",
+            status: s.ativo !== false ? "Ativo" : "Inativo",
+            dataRef: "Catálogo",
+            nomeModulo: "Salão de Beleza",
+            rota: "/salao-beleza",
+            termoBusca: s.nome || "salao",
+            descricao: `Procedimento: ${s.nome}\nEspecialidade: ${s.especialidade}\nDuração: ${s.duracaoMin || 60} min\nValor: ${formatarMoedaBR(s.preco || 0)}`,
+            detalhes: [
+              { label: "Procedimento", value: s.nome },
+              { label: "Especialidade", value: s.especialidade || "Geral" },
+              { label: "Duração Estimada", value: `${s.duracaoMin || 60} minutos` },
+              { label: "Valor", value: formatarMoedaBR(s.preco || 0) },
+              { label: "Descrição", value: s.descricao || "Sem observações" },
+            ],
+          });
+        }
+      }
+    } catch (e) {
+      console.warn("Aviso ao buscar em salão:", e);
+    }
   }
 
   // Ordena por pontuação de relevância decrescente
   resultados.sort((a, b) => b.score - a.score);
   return resultados;
+};
+
+// =========================================================================
+// HELPER PARA NAVEGAÇÃO CONTEXTUAL PROFUNDA (DEEP LINKING COM AUTO-FILTRO)
+// =========================================================================
+export const handleNavegarComContexto = (rota, termoContexto, navigate) => {
+  if (termoContexto) {
+    try {
+      sessionStorage.setItem("jsa_busca_contexto", String(termoContexto));
+    } catch {}
+  }
+  if (rota) {
+    if (typeof navigate === "function") {
+      navigate(rota);
+    }
+    setTimeout(() => {
+      window.dispatchEvent(
+        new CustomEvent("jsa_navegacao_contexto", {
+          detail: { rota, termo: termoContexto },
+        })
+      );
+    }, 120);
+  }
+};
+
+// =========================================================================
+// CONSULTAS ANALÍTICAS & INTELIGÊNCIA EM TEMPO REAL
+// Responde a dúvidas financeiras, operacionais, clientes de internet e estoque
+// =========================================================================
+export const analisarConsultasAnaliticas = (perguntaOriginal, userObj) => {
+  if (!perguntaOriginal || typeof perguntaOriginal !== "string") return null;
+
+  const limpa = perguntaOriginal
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+
+  const hojeISO = new Date().toISOString().slice(0, 10);
+
+  // 1. CONTAS A PAGAR / DESPESAS / VENCIDAS
+  const isConsultaPagar =
+    (limpa.includes("a pagar") ||
+      limpa.includes("contas a pagar") ||
+      limpa.includes("despesas") ||
+      limpa.includes("quanto temos a pagar") ||
+      limpa.includes("quanto temos que pagar") ||
+      limpa.includes("total a pagar") ||
+      limpa.includes("vencidas") ||
+      limpa.includes("contas vencidas") ||
+      limpa.includes("o que tem pra pagar") ||
+      limpa.includes("pagamentos pendentes")) &&
+    !limpa.includes("receber");
+
+  if (isConsultaPagar) {
+    try {
+      const contas = listarContas() || JSON.parse(localStorage.getItem("contas_db") || localStorage.getItem("contas") || "[]");
+      const contasPagar = contas.filter((c) => c && c.tipo === "Pagar");
+      const pendentes = contasPagar.filter((c) => c.status !== "Pago");
+      const pagas = contasPagar.filter((c) => c.status === "Pago");
+
+      const totalPendentes = pendentes.reduce((acc, c) => acc + Number(c.valor || 0), 0);
+      const totalPagas = pagas.reduce((acc, c) => acc + Number(c.valor || 0), 0);
+
+      const vencidas = pendentes.filter((c) => c.vencimento && c.vencimento.slice(0, 10) < hojeISO);
+      const totalVencidas = vencidas.reduce((acc, c) => acc + Number(c.valor || 0), 0);
+
+      // Top contas pendentes para os cards
+      const topCards = pendentes.slice(0, 4).map((c) => ({
+        icone: "💸",
+        tipoEntidade: "Gestão de Contas",
+        tipoFormatado: "Conta a Pagar",
+        status: c.vencimento && c.vencimento.slice(0, 10) < hojeISO ? "Vencida" : (c.status || "Pendente"),
+        tituloDestaque: c.descricao || `Conta #${c.codigo || c.id}`,
+        subtituloDestaque: `Vencimento: ${formatarDataBR(c.vencimento)} • ${c.fornecedor || c.categoria || "Geral"}`,
+        valorPrincipal: c.valor,
+        labelValor: "Valor a Pagar",
+        rota: "/contas",
+        termoBusca: c.descricao || c.codigo || "Pagar",
+        itemOriginal: {
+          tipoEntidade: "Gestão de Contas",
+          tipoFormatado: "Conta a Pagar",
+          tituloDestaque: c.descricao || `Conta #${c.codigo || c.id}`,
+          valorPrincipal: c.valor,
+          status: c.status || "Pendente",
+          dataRef: formatarDataBR(c.vencimento),
+          nomeModulo: "Gestão de Contas",
+          rota: "/contas",
+          detalhes: [
+            { label: "Descrição", value: c.descricao || "Sem descrição" },
+            { label: "Valor", value: formatarMoedaBR(c.valor) },
+            { label: "Vencimento", value: formatarDataBR(c.vencimento) },
+            { label: "Fornecedor", value: c.fornecedor || "Não informado" },
+            { label: "Status", value: c.status || "Pendente" },
+          ],
+        },
+      }));
+
+      const metricas = [
+        { rotulo: "Pendente a Pagar", valor: formatarMoedaBR(totalPendentes), cor: "danger", icone: "💸" },
+        { rotulo: "Contas Vencidas", valor: `${vencidas.length} (${formatarMoedaBR(totalVencidas)})`, cor: vencidas.length > 0 ? "danger" : "success", icone: "⚠️" },
+        { rotulo: "Quitadas / Pagas", valor: `${pagas.length} (${formatarMoedaBR(totalPagas)})`, cor: "success", icone: "✅" },
+      ];
+
+      return {
+        sucesso: true,
+        texto: `💳 **Análise Financeira em Tempo Real: Contas a Pagar**\n\n• **Total Pendente a Pagar**: **${formatarMoedaBR(totalPendentes)}** distribuídos em **${pendentes.length} conta(s)**.\n• **Contas em Atraso / Vencidas**: **${vencidas.length} conta(s)** somando **${formatarMoedaBR(totalVencidas)}**.\n• **Total Quitado**: **${formatarMoedaBR(totalPagas)}** (${pagas.length} contas).\n\n👇 *Abaixo gerei os atalhos analíticos dos lançamentos mais prioritários para você inspecionar ou pagar:*`,
+        metricasSintese: metricas,
+        cardsResultados: topCards,
+        temAcaoNavegacao: true,
+        acaoTexto: "👉 Abrir Gestão de Contas (A Pagar)",
+        acaoRota: "/contas",
+        termoContexto: "Pagar",
+        temBotaoWhats: false,
+      };
+    } catch (err) {
+      console.warn("Erro ao analisar contas a pagar:", err);
+    }
+  }
+
+  // 2. CONTAS A RECEBER / FATURAMENTO / ENTRADAS
+  const isConsultaReceber =
+    (limpa.includes("a receber") ||
+      limpa.includes("contas a receber") ||
+      limpa.includes("receitas") ||
+      limpa.includes("quanto temos a receber") ||
+      limpa.includes("total a receber") ||
+      limpa.includes("previsao de entrada") ||
+      limpa.includes("previsao de receita") ||
+      limpa.includes("o que tem pra receber") ||
+      limpa.includes("entradas previstas")) &&
+    !limpa.includes("pagar");
+
+  if (isConsultaReceber) {
+    try {
+      const contas = listarContas() || JSON.parse(localStorage.getItem("contas_db") || localStorage.getItem("contas") || "[]");
+      const contasReceber = contas.filter((c) => c && (c.tipo === "Receber" || c.tipoConta === "Receber"));
+      const pendentes = contasReceber.filter((c) => c.status !== "Pago");
+      const recebidas = contasReceber.filter((c) => c.status === "Pago");
+
+      const totalPendentes = pendentes.reduce((acc, c) => acc + Number(c.valor || 0), 0);
+      const totalRecebidas = recebidas.reduce((acc, c) => acc + Number(c.valor || 0), 0);
+
+      const topCards = pendentes.slice(0, 4).map((c) => ({
+        icone: "💰",
+        tipoEntidade: "Gestão de Contas",
+        tipoFormatado: "Conta a Receber",
+        status: c.status || "Pendente",
+        tituloDestaque: c.descricao || `Recebimento #${c.codigo || c.id}`,
+        subtituloDestaque: `Vencimento: ${formatarDataBR(c.vencimento)} • ${c.cliente || c.categoria || "Geral"}`,
+        valorPrincipal: c.valor,
+        labelValor: "Valor a Receber",
+        rota: "/contas",
+        termoBusca: c.descricao || c.codigo || "Receber",
+        itemOriginal: {
+          tipoEntidade: "Gestão de Contas",
+          tipoFormatado: "Conta a Receber",
+          tituloDestaque: c.descricao || `Conta #${c.codigo || c.id}`,
+          valorPrincipal: c.valor,
+          status: c.status || "Pendente",
+          dataRef: formatarDataBR(c.vencimento),
+          nomeModulo: "Gestão de Contas",
+          rota: "/contas",
+          detalhes: [
+            { label: "Descrição", value: c.descricao || "Sem descrição" },
+            { label: "Valor", value: formatarMoedaBR(c.valor) },
+            { label: "Vencimento", value: formatarDataBR(c.vencimento) },
+            { label: "Cliente", value: c.cliente || "Não informado" },
+            { label: "Status", value: c.status || "Pendente" },
+          ],
+        },
+      }));
+
+      const metricas = [
+        { rotulo: "Pendente a Receber", valor: formatarMoedaBR(totalPendentes), cor: "success", icone: "💰" },
+        { rotulo: "Recebimentos Concluídos", valor: `${recebidas.length} (${formatarMoedaBR(totalRecebidas)})`, cor: "info", icone: "📥" },
+        { rotulo: "Total de Previsões", valor: `${contasReceber.length} lançamentos`, cor: "warning", icone: "📊" },
+      ];
+
+      return {
+        sucesso: true,
+        texto: `💰 **Análise Financeira em Tempo Real: Contas a Receber**\n\n• **Total Pendente a Receber**: **${formatarMoedaBR(totalPendentes)}** distribuídos em **${pendentes.length} previsão(ões)**.\n• **Já Recebido e Liquidado**: **${formatarMoedaBR(totalRecebidas)}** (${recebidas.length} títulos).\n\n👇 *Abaixo você confere os recebimentos pendentes mais próximos:*`,
+        metricasSintese: metricas,
+        cardsResultados: topCards,
+        temAcaoNavegacao: true,
+        acaoTexto: "👉 Abrir Gestão de Contas (A Receber)",
+        acaoRota: "/contas",
+        termoContexto: "Receber",
+        temBotaoWhats: false,
+      };
+    } catch (err) {
+      console.warn("Erro ao analisar contas a receber:", err);
+    }
+  }
+
+  // 3. FLUXO DE CAIXA / SALDO PROJETADO / BALANÇO GERAL
+  const isConsultaFluxo =
+    limpa.includes("fluxo de caixa") ||
+    limpa.includes("saldo do caixa") ||
+    limpa.includes("saldo financeiro") ||
+    limpa.includes("balanco") ||
+    limpa.includes("situacao financeira") ||
+    limpa.includes("como esta o financeiro") ||
+    limpa.includes("como estao as contas");
+
+  if (isConsultaFluxo) {
+    try {
+      const contas = listarContas() || JSON.parse(localStorage.getItem("contas_db") || localStorage.getItem("contas") || "[]");
+      let totalPagar = 0;
+      let totalReceber = 0;
+
+      contas.forEach((c) => {
+        if (!c) return;
+        const val = Number(c.valor || 0);
+        if (c.tipo === "Pagar") totalPagar += val;
+        else if (c.tipo === "Receber" || c.tipoConta === "Receber") totalReceber += val;
+      });
+
+      const saldoProjetado = totalReceber - totalPagar;
+
+      const metricas = [
+        { rotulo: "Receitas Previstas", valor: formatarMoedaBR(totalReceber), cor: "success", icone: "📈" },
+        { rotulo: "Despesas Previstas", valor: formatarMoedaBR(totalPagar), cor: "danger", icone: "📉" },
+        { rotulo: "Saldo Projetado", valor: formatarMoedaBR(saldoProjetado), cor: saldoProjetado >= 0 ? "success" : "danger", icone: "📊" },
+      ];
+
+      return {
+        sucesso: true,
+        texto: `📈 **Balanço & Projeção do Fluxo de Caixa JSA**\n\n• **Entradas / Receitas Previstas**: **${formatarMoedaBR(totalReceber)}**\n• **Saídas / Despesas Previstas**: **${formatarMoedaBR(totalPagar)}**\n• **Saldo Líquido Projetado**: **${formatarMoedaBR(saldoProjetado)}** (${saldoProjetado >= 0 ? "🟢 Superávit Positivo" : "🔴 Atenção: Déficit Previsto"})\n\nVocê pode analisar as movimentações diárias na tela de **Fluxo de Caixa** ou inspecionar cada conta:`,
+        metricasSintese: metricas,
+        temAcaoNavegacao: true,
+        acaoTexto: "👉 Abrir Tela de Fluxo de Caixa",
+        acaoRota: "/fluxo",
+        temBotaoWhats: false,
+      };
+    } catch (err) {}
+  }
+
+  // 4. CONTRATOS DE INTERNET / PROVEDOR / ASSINANTES
+  const isConsultaInternet =
+    limpa.includes("assinantes") ||
+    limpa.includes("clientes de internet") ||
+    limpa.includes("provedor") ||
+    limpa.includes("bloqueados internet") ||
+    limpa.includes("conexao bloqueada") ||
+    limpa.includes("quantos clientes de internet") ||
+    limpa.includes("planos de internet") ||
+    limpa.includes("velocidade de internet");
+
+  if (isConsultaInternet) {
+    try {
+      const contratosInt = JSON.parse(localStorage.getItem("contratosInternet") || "[]");
+      const totalAssinantes = contratosInt.length;
+      const bloqueados = contratosInt.filter((c) => c && (c.bloqueado || c.statusNavegacao === "Bloqueada"));
+      const ativos = contratosInt.filter((c) => c && !c.bloqueado && c.statusNavegacao !== "Bloqueada");
+      const totalMbps = contratosInt.reduce((acc, c) => acc + Number(c.velocidade || 0), 0);
+      const mrrEstimado = ativos.reduce((acc, c) => acc + Number(c.valorPlano || c.valor || 0), 0);
+
+      const metricas = [
+        { rotulo: "Total de Assinantes", valor: `${totalAssinantes} clientes`, cor: "info", icone: "🌐" },
+        { rotulo: "Conexões Ativas", valor: `${ativos.length} online`, cor: "success", icone: "🟢" },
+        { rotulo: "Conexões Bloqueadas", valor: `${bloqueados.length} clientes`, cor: bloqueados.length > 0 ? "danger" : "success", icone: "🔒" },
+        { rotulo: "MRR Ativo Estimado", valor: formatarMoedaBR(mrrEstimado), cor: "success", icone: "💵" },
+      ];
+
+      const topCards = (bloqueados.length > 0 ? bloqueados : contratosInt).slice(0, 4).map((c) => ({
+        icone: "🌐",
+        tipoEntidade: "Contrato Internet / Provedor",
+        tipoFormatado: `Assinante (${c.velocidade || 0} Mbps)`,
+        status: (c.bloqueado || c.statusNavegacao === "Bloqueada") ? "Bloqueado" : "Ativo",
+        tituloDestaque: c.nome || c.cliente || `Assinante #${c.id}`,
+        subtituloDestaque: `${c.plano || "Plano Fibra"} • ${c.velocidade || 0} Mbps • ${c.endereco || "Endereço não informado"}`,
+        valorPrincipal: c.valorPlano || c.valor,
+        labelValor: "Mensalidade",
+        rota: "/contrato-internet",
+        termoBusca: c.nome || c.cpf || String(c.id),
+        itemOriginal: {
+          tipoEntidade: "Contrato Internet / Provedor",
+          tipoFormatado: `Assinante Internet (${c.velocidade || 0} Mbps)`,
+          tituloDestaque: c.nome || c.cliente || `Assinante #${c.id}`,
+          valorPrincipal: c.valorPlano || c.valor,
+          status: (c.bloqueado || c.statusNavegacao === "Bloqueada") ? "Bloqueado" : "Ativo",
+          dataRef: formatarDataBR(c.createdAt),
+          nomeModulo: "Contrato Internet",
+          rota: "/contrato-internet",
+          detalhes: [
+            { label: "Assinante", value: c.nome || c.cliente || "Não informado" },
+            { label: "Velocidade", value: `${c.velocidade || 0} Mbps` },
+            { label: "Mensalidade", value: formatarMoedaBR(c.valorPlano || c.valor) },
+            { label: "CPF", value: c.cpf || "Não informado" },
+            { label: "Status da Navegação", value: (c.bloqueado || c.statusNavegacao === "Bloqueada") ? "🔴 Bloqueada" : "🟢 Ativa" },
+          ],
+        },
+      }));
+
+      return {
+        sucesso: true,
+        texto: `🌐 **Panorama dos Contratos de Internet / Provedor JSA**\n\n• **Base Total de Assinantes**: **${totalAssinantes} clientes cadastrados**.\n• **Conexões Ativas e Liberadas**: **${ativos.length} assinantes** gerando **${formatarMoedaBR(mrrEstimado)}/mês** de receita recorrente.\n• **Conexões Bloqueadas**: **${bloqueados.length} assinante(s)**.\n• **Banda Contratada Total**: **${totalMbps} Mbps** de capacidade em rede.\n\n👇 *Abaixo você confere os clientes para gestão rápida:*`,
+        metricasSintese: metricas,
+        cardsResultados: topCards,
+        temAcaoNavegacao: true,
+        acaoTexto: "👉 Abrir Contrato Internet / Provedor",
+        acaoRota: "/contrato-internet",
+        termoContexto: bloqueados.length > 0 ? "bloqueado" : "",
+        temBotaoWhats: false,
+      };
+    } catch (err) {}
+  }
+
+  // 5. ATENDIMENTO & CHAMADOS / TICKETS
+  const isConsultaChamados =
+    limpa.includes("quantos chamados") ||
+    limpa.includes("chamados abertos") ||
+    limpa.includes("chamados pendentes") ||
+    limpa.includes("tickets abertos") ||
+    limpa.includes("tickets pendentes") ||
+    limpa.includes("central de suporte") ||
+    limpa.includes("chamados tecnicos");
+
+  if (isConsultaChamados) {
+    try {
+      const rawChamados = localStorage.getItem("chamados_db") || localStorage.getItem("jsa_chamados_suporte") || "[]";
+      const lista = JSON.parse(rawChamados);
+      const abertos = lista.filter((c) => c && (c.status === "Aberto" || !c.status));
+      const emAndamento = lista.filter((c) => c && c.status === "Em Andamento");
+      const finalizados = lista.filter((c) => c && (c.status === "Finalizado" || c.status === "Concluído"));
+
+      const metricas = [
+        { rotulo: "Chamados Abertos", valor: `${abertos.length} pendentes`, cor: abertos.length > 0 ? "warning" : "success", icone: "🎧" },
+        { rotulo: "Em Andamento", valor: `${emAndamento.length} tickets`, cor: "info", icone: "⏳" },
+        { rotulo: "Concluídos", valor: `${finalizados.length} tickets`, cor: "success", icone: "✅" },
+      ];
+
+      const topCards = abertos.slice(0, 4).map((c) => ({
+        icone: "🎧",
+        tipoEntidade: "Atendimento & Chamados",
+        tipoFormatado: `Chamado #${c.id || c.protocolo}`,
+        status: c.status || "Aberto",
+        tituloDestaque: `Chamado #${c.id || c.protocolo}`,
+        subtituloDestaque: `${c.assunto || "Suporte Técnico"} • ${c.clienteNome || "Solicitante"}`,
+        rota: "/chamados",
+        termoBusca: c.protocolo || c.clienteNome || "Chamado",
+        itemOriginal: {
+          tipoEntidade: "Atendimento & Chamados",
+          tipoFormatado: `Chamado #${c.id || c.protocolo}`,
+          tituloDestaque: `Chamado #${c.id || c.protocolo}`,
+          status: c.status || "Aberto",
+          dataRef: c.dataCriacao || "Recente",
+          nomeModulo: "Atendimentos",
+          rota: "/chamados",
+          detalhes: [
+            { label: "Protocolo", value: `#${c.id || c.protocolo}` },
+            { label: "Solicitante", value: c.clienteNome || "Não informado" },
+            { label: "Assunto", value: c.assunto || "Suporte" },
+            { label: "Status", value: c.status || "Aberto" },
+          ],
+        },
+      }));
+
+      return {
+        sucesso: true,
+        texto: `🎧 **Status da Central de Atendimento & Chamados**\n\n• **Chamados em Aberto (Aguardando Atendimento)**: **${abertos.length} ticket(s)**.\n• **Em Andamento com Técnicos**: **${emAndamento.length} ticket(s)**.\n• **Finalizados / Resolvidos**: **${finalizados.length} chamado(s)**.\n\n👇 *Confira os chamados prioritários em aberto:*`,
+        metricasSintese: metricas,
+        cardsResultados: topCards,
+        temAcaoNavegacao: true,
+        acaoTexto: "👉 Abrir Central de Atendimentos",
+        acaoRota: "/chamados",
+        temBotaoWhats: false,
+      };
+    } catch (err) {}
+  }
+
+  // 6. ESTOQUE / PRODUTOS EM FALTA OU CRÍTICOS
+  const isConsultaEstoque =
+    limpa.includes("produtos em falta") ||
+    limpa.includes("estoque baixo") ||
+    limpa.includes("produtos esgotados") ||
+    limpa.includes("situacao do estoque") ||
+    limpa.includes("itens em falta") ||
+    limpa.includes("itens esgotados") ||
+    limpa.includes("inventario de produtos") ||
+    limpa.includes("almoxarifado");
+
+  if (isConsultaEstoque) {
+    try {
+      const produtos = listarProdutos() || JSON.parse(localStorage.getItem("produtos") || "[]");
+      const esgotados = produtos.filter((p) => Number(p.quantidade ?? p.estoque ?? 0) <= 0);
+      const criticos = produtos.filter((p) => {
+        const q = Number(p.quantidade ?? p.estoque ?? 0);
+        return q > 0 && q <= 5;
+      });
+      const disponiveis = produtos.filter((p) => Number(p.quantidade ?? p.estoque ?? 0) > 5);
+
+      const metricas = [
+        { rotulo: "Total de Produtos", valor: `${produtos.length} itens`, cor: "info", icone: "📦" },
+        { rotulo: "Itens Esgotados", valor: `${esgotados.length} itens`, cor: esgotados.length > 0 ? "danger" : "success", icone: "🚫" },
+        { rotulo: "Estoque Baixo (<=5)", valor: `${criticos.length} itens`, cor: criticos.length > 0 ? "warning" : "success", icone: "⚠️" },
+      ];
+
+      const listaAlvo = [...esgotados, ...criticos].slice(0, 4);
+      const topCards = listaAlvo.map((p) => {
+        const q = Number(p.quantidade ?? p.estoque ?? 0);
+        return {
+          icone: "📦",
+          tipoEntidade: "Controle de Estoque",
+          tipoFormatado: `Produto: ${p.nome}`,
+          status: q <= 0 ? "Esgotado" : "Estoque Baixo",
+          tituloDestaque: p.nome || `Item #${p.id}`,
+          subtituloDestaque: `Qtd: ${q} un • Preço: ${formatarMoedaBR(p.precoVenda || p.preco)}`,
+          valorPrincipal: p.precoVenda || p.preco,
+          labelValor: "Preço Unitário",
+          rota: "/estoque",
+          termoBusca: p.nome || p.codigo,
+          itemOriginal: {
+            tipoEntidade: "Controle de Estoque",
+            tipoFormatado: `Produto: ${p.nome}`,
+            tituloDestaque: p.nome,
+            valorPrincipal: p.precoVenda || p.preco,
+            status: q <= 0 ? "Esgotado" : "Estoque Baixo",
+            nomeModulo: "Controle de Estoque",
+            rota: "/estoque",
+            detalhes: [
+              { label: "Produto", value: p.nome },
+              { label: "Estoque Atual", value: `${q} unidade(s)` },
+              { label: "Preço", value: formatarMoedaBR(p.precoVenda || p.preco) },
+              { label: "Categoria", value: p.categoria || "Geral" },
+            ],
+          },
+        };
+      });
+
+      return {
+        sucesso: true,
+        texto: `📦 **Diagnóstico em Tempo Real do Controle de Estoque**\n\n• **Catálogo Total**: **${produtos.length} produto(s) cadastrado(s)**.\n• **Produtos Esgotados (Qtd 0)**: **${esgotados.length} item(ns)**.\n• **Produtos em Nível Crítico (<= 5 un)**: **${criticos.length} item(ns)**.\n• **Itens com Estoque Saudável**: **${disponiveis.length} produto(s)**.\n\n👇 *Veja os itens mais críticos que demandam reposição imediata:*`,
+        metricasSintese: metricas,
+        cardsResultados: topCards,
+        temAcaoNavegacao: true,
+        acaoTexto: "👉 Abrir Controle de Estoque",
+        acaoRota: "/estoque",
+        temBotaoWhats: false,
+      };
+    } catch (err) {}
+  }
+
+  // 7. SALÃO DE BELEZA & ESTÉTICA (Agendamentos, Grade, Procedimentos, Faturamento, Equipe)
+  const isConsultaSalao =
+    limpa.includes("salao") ||
+    limpa.includes("salão") ||
+    limpa.includes("studio") ||
+    limpa.includes("lash") ||
+    limpa.includes("agendamento do salao") ||
+    limpa.includes("agendamentos do salao") ||
+    limpa.includes("agendamentos hoje") ||
+    limpa.includes("grade do salao") ||
+    limpa.includes("grade de agendamento") ||
+    limpa.includes("procedimentos cadastrados") ||
+    limpa.includes("faturamento do salao") ||
+    limpa.includes("robo do salao") ||
+    limpa.includes("atendente ia do salao") ||
+    limpa.includes("whatsapp do salao");
+
+  if (isConsultaSalao) {
+    if (!verificarAcessoUsuario("salao-beleza", userObj)) {
+      return {
+        sucesso: false,
+        texto: `⚠️ **Acesso Restrito ao Salão de Beleza**\n\nNO MOMENTO VOCÊ NÃO POSSUI ACESSO A ESSA TELA, SOLICITE O ACESSO NA TELA ATENDIMENTOS, E AGUARDE A EQUIPE TÉCNICA TE CONCEDER ACESSO A TELA E SUAS FUNCIONALIDADES.\n\n💡 *Dica:* Peça para abrir um chamado solicitando liberação de acesso ao Salão de Beleza.`,
+        temAcaoNavegacao: true,
+        acaoTexto: "Ir para tela de ATENDIMENTOS",
+        acaoRota: "/chamados",
+        temBotaoWhats: false,
+      };
+    }
+
+    try {
+      const configSalao = obterConfiguracaoSalao();
+      const agendamentos = listarAgendamentos();
+      const servicos = listarServicos();
+      const profissionais = listarProfissionais();
+      const metricas = calcularMetricasSalao();
+
+      const agHoje = agendamentos.filter((a) => a.data === hojeISO);
+
+      const cards = (agHoje.length > 0 ? agHoje : agendamentos.slice(0, 4)).map((ag) => ({
+        icone: "💇‍♀️",
+        tipoEntidade: "Salão de Beleza",
+        tipoFormatado: `Agendamento: ${ag.horario || "Horário a definir"}`,
+        status: ag.status || "Confirmado",
+        tituloDestaque: ag.clienteNome || "Cliente do Salão",
+        subtituloDestaque: `${ag.servicoNome || "Procedimento"} • ${ag.profissionalNome || configSalao.responsavelTecnico || "Profissional"}`,
+        valorPrincipal: ag.valor || 0,
+        labelValor: "Valor do Procedimento",
+        rota: "/salao-beleza",
+        termoBusca: ag.clienteNome || ag.servicoNome || "salao",
+        itemOriginal: {
+          tipoEntidade: "Salão de Beleza",
+          tipoFormatado: `Agendamento: ${ag.clienteNome}`,
+          tituloDestaque: `${ag.clienteNome} (${ag.horario || "Horário"})`,
+          valorPrincipal: ag.valor || 0,
+          status: ag.status || "Confirmado",
+          nomeModulo: "Salão de Beleza",
+          rota: "/salao-beleza",
+          detalhes: [
+            { label: "Cliente", value: ag.clienteNome || "N/A" },
+            { label: "Telefone / WhatsApp", value: ag.clienteTelefone || "Não informado" },
+            { label: "Procedimento", value: ag.servicoNome || "N/A" },
+            { label: "Horário", value: `${formatarDataBR(ag.data || hojeISO)} às ${ag.horario || "--:--"}` },
+            { label: "Profissional", value: ag.profissionalNome || configSalao.responsavelTecnico || "Responsável" },
+            { label: "Valor", value: formatarMoedaBR(ag.valor || 0) },
+          ],
+        },
+      }));
+
+      const metricasCards = [
+        { rotulo: "Atendimentos Hoje", valor: `${agHoje.length} agendado(s)`, cor: "info", icone: "📅" },
+        { rotulo: "Faturamento Hoje", valor: formatarMoedaBR(metricas.faturamentoHoje || 0), cor: "success", icone: "💰" },
+        { rotulo: "Faturamento Mensal", valor: formatarMoedaBR(metricas.faturamentoMes || 0), cor: "warning", icone: "📈" },
+        { rotulo: "Procedimentos Ativos", valor: `${servicos.length} cadastrados`, cor: "primary", icone: "💅" },
+      ];
+
+      return {
+        sucesso: true,
+        texto: `💇‍♀️ **Diagnóstico em Tempo Real do ${configSalao.nome || "Salão de Beleza & Estética"}**\n\n• **Estabelecimento**: **${configSalao.nome}** (${configSalao.segmento || "Estética & Beleza"})\n• **Responsável**: ${configSalao.responsavelTecnico || "Titular Cadastrado"}\n• **Atendimentos Hoje (${formatarDataBR(hojeISO)})**: **${agHoje.length} atendimento(s)**.\n• **Faturamento Estimado Hoje**: **${formatarMoedaBR(metricas.faturamentoHoje || 0)}**.\n• **Faturamento Mensal**: **${formatarMoedaBR(metricas.faturamentoMes || 0)}**.\n• **Catálogo de Procedimentos**: **${servicos.length} procedimento(s)** ativo(s).\n• **Equipe de Profissionais**: **${profissionais.length} profissional(is)** disponível(is).\n• 🤖 **Atendente Autônoma WhatsApp**: ${configSalao.whatsappConectado ? "🟢 Online e atendendo clientes" : "🟡 Desconectado (leia o QR Code no painel do salão)"}.\n\n👇 *Abaixo você confere os registros e pode abrir o painel completo do salão:*`,
+        metricasSintese: metricasCards,
+        cardsResultados: cards,
+        temAcaoNavegacao: true,
+        acaoTexto: "👉 Abrir Painel do Salão de Beleza",
+        acaoRota: "/salao-beleza",
+        temBotaoWhats: false,
+      };
+    } catch (err) {
+      console.warn("Erro ao analisar dados do salão:", err);
+    }
+  }
+
+  return null;
 };
 
 // Helper para formatar resposta respeitando permissão de acesso
@@ -599,6 +1581,83 @@ const formatarRespostaComPermissao = (user, rota, titulo, textoConteudo) => {
 // Base de Conhecimento Inteligente do Sistema JSA (100% de cobertura de módulos e rotinas)
 const BASE_CONHECIMENTO = [
   {
+    topico: "servicos_master",
+    keywords: [
+      "servicos master",
+      "servico master",
+      "servicos masters",
+      "servico masters",
+      "funcoes master",
+      "funcao master",
+      "comandos master",
+      "comando master",
+      "painel master",
+      "exclusao em massa",
+      "exclusao de todas as ordens",
+      "excluir todas as ordens",
+      "apagar todas as os",
+      "zerar todas as os",
+      "limpar todas as os",
+    ],
+    resposta: (user) => {
+      if (!isAdmin(user)) {
+        return {
+          texto: `⛔ **Acesso Restrito aos Serviços Master JSA**\n\nOs **Serviços Master** são rotinas administrativas de alto privilégio (como purga de dados em massa, controle global de sessões e bloqueio de manutenção), exclusivas para administradores credenciados do sistema.`,
+          temAcaoNavegacao: true,
+          acaoTexto: "Ir para tela de ATENDIMENTOS",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+      return {
+        texto: `👑 **Central de Serviços Master JSA (Acesso Administrativo Autorizado)**\n\nIdentifiquei suas credenciais de Administrador. Aqui estão as operações e rotinas Master que posso executar imediatamente para você:\n\n🛠️ **1. Purga e Gestão em Massa de Dados:**\n• *"Excluir todas as ordens de serviço"* (Executa a exclusão em massa e zera todas as O.S)\n• *"Limpar todas as simulações"* (Zera o histórico de simulações de crédito)\n\n🚪 **2. Controle Master de Sessões:**\n• *"Desconectar todos os usuários"* (Derruba todas as sessões ativas imediatamente)\n• *"Desconectar usuário [Nome/Email]"* (Encerra a sessão de um usuário específico)\n• *"Bloquear usuário [Nome/Email]"* (Suspende o acesso do usuário)\n• *"Desbloquear usuário [Nome/Email]"* (Reativa o acesso do usuário)\n\n🚧 **3. Controle Master de Manutenções:**\n• *"Colocar tela [Nome] em manutenção"*\n• *"Tirar manutenção de todas as telas"*\n• *"Status das manutenções do sistema"*\n\n💡 *Para executar, basta enviar o comando desejado no chat ou clicar nos atalhos rápidos!*`,
+        temBotaoWhats: false,
+      };
+    },
+  },
+  {
+    topico: "salao_beleza",
+    keywords: [
+      "salao",
+      "salão",
+      "salao de beleza",
+      "salão de beleza",
+      "studio",
+      "lash",
+      "cilios",
+      "cílios",
+      "sobrancelha",
+      "sobrancelhas",
+      "procedimento",
+      "procedimentos",
+      "estetica",
+      "estética",
+      "grade do salao",
+      "robo do salao",
+      "whatsapp do salao",
+      "faturamento do salao",
+      "agendamentos do salao",
+    ],
+    resposta: (user) =>
+      formatarRespostaComPermissao(
+        user,
+        "/salao-beleza",
+        "Salão de Beleza & Estética",
+        `💇‍♀️ **Módulo Salão de Beleza & Estética**:
+
+1. **Dashboard & Indicadores em Tempo Real**:
+   • Acompanhe atendimentos de hoje, faturamento diário/mensal e ocupação da grade.
+2. **Grade de Agendamentos & Calendário**:
+   • Visualize agendamentos por profissional, horários livres e controle de status (Confirmado, Concluído, etc.).
+3. **Catálogo de Procedimentos & Combos**:
+   • Cadastre e edite procedimentos com duração, valor, fotos e promoções personalizadas.
+4. **Equipe & Profissionais**:
+   • Cadastre atendentes, especialistas e acompanhe a disponibilidade da equipe.
+5. **WhatsApp & Atendente Autônoma de IA**:
+   • Conecte o WhatsApp do salão para que o robô responda clientes, apresente o cardápio de serviços e realize agendamentos automáticos na grade.`
+      ),
+  },
+  {
     topico: "modificacao_dev",
     keywords: [
       "modificacao",
@@ -612,23 +1671,21 @@ const BASE_CONHECIMENTO = [
       "novo recurso",
       "personalizar",
       "personalizacao",
-      "whatsapp",
       "contato desenvolvedor",
       "orcamento",
-      "mudanca",
       "ajuste no codigo",
       "integracao",
       "nova tela",
       "criar modulo",
       "falar com dev",
-      "responsavel",
       "ajuste tecnico",
     ],
-    resposta: () => ({
+    resposta: (user, pergunta) => ({
       texto: `Precisa de **modificações, personalizações ou novas funcionalidades** no Sistema JSA?
       
 Nossa equipe de desenvolvimento está pronta para te atender! Você pode falar diretamente com o desenvolvedor responsável através do WhatsApp para alinhar detalhes técnicos ou solicitar novos recursos sob medida.`,
       temBotaoWhats: true,
+      whatsUrl: gerarLinkWhatsDesenvolvedor(pergunta, "Modificação ou Customização do Sistema"),
       whatsTexto: "Falar com o Desenvolvedor no WhatsApp",
     }),
   },
@@ -1045,6 +2102,35 @@ Nossa equipe de desenvolvimento está pronta para te atender! Você pode falar d
     }),
   },
   {
+    topico: "foto_perfil_avatar",
+    keywords: [
+      "foto",
+      "foto de perfil",
+      "foto perfil",
+      "avatar",
+      "minha foto",
+      "mudar foto",
+      "alterar foto",
+      "trocar foto",
+      "atualizar foto",
+      "colocar foto",
+      "foto de usuario",
+      "upload foto",
+      "trocar avatar",
+      "mudar avatar",
+    ],
+    resposta: () => ({
+      texto: `📸 **Alteração e Atualização da Foto de Perfil**:
+
+Você pode alterar sua foto de perfil facilmente de duas formas:
+1. **Pelo Computador**: Peça *"Mudar minha foto de perfil"* que eu abro a seleção de arquivos do seu computador imediatamente!
+2. **Copiar e Colar (Ctrl + V)**: Copie uma foto e cole diretamente aqui neste chat que eu atualizo seu avatar em tempo real!`,
+      temAcaoUploadFoto: true,
+      acaoUploadTexto: "📸 Selecionar Foto no Computador",
+      temBotaoWhats: false,
+    }),
+  },
+  {
     topico: "agradecimento",
     keywords: [
       "obrigado",
@@ -1062,7 +2148,7 @@ Nossa equipe de desenvolvimento está pronta para te atender! Você pode falar d
     resposta: (user) => ({
       texto: `Fico muito feliz em ter ajudado${user?.name ? `, **${user.name}**` : ""}! 😊
       
-Sempre que tiver qualquer dúvida, precisar localizar notas/contas/OS ou abrir chamados no Sistema JSA, é só me chamar aqui! 🚀`,
+Sempre que tiver qualquer dúvida, precisar localizar notas/contas/OS, trocar foto de perfil ou abrir chamados no Sistema JSA, é só me chamar aqui! 🚀`,
       temBotaoWhats: false,
     }),
   },
@@ -1084,9 +2170,10 @@ Sempre que tiver qualquer dúvida, precisar localizar notas/contas/OS ou abrir c
     resposta: (user) => ({
       texto: `Olá${user?.name ? `, **${user.name}**` : ""}! 👋 Eu sou a **Assistente JSA**.
 
-Estou aqui para tirar dúvidas sobre o sistema, te direcionar para as telas, **localizar notas/contas/OS em tempo real** e **executar operações ou abrir chamados para você**!
+Estou aqui para tirar dúvidas sobre o sistema, te direcionar para as telas, **localizar notas/contas/OS em tempo real**, **alterar sua foto de perfil** e **executar operações ou abrir chamados para você**!
 
 💡 **Exemplos de comandos práticos que você pode me pedir**:
+• *"Mudar minha foto de perfil"* (ou apenas cole a imagem com Ctrl + V)
 • *"Localize essa nota fiscal nº 1234"*
 • *"Localizar conta de luz ou aluguel"*
 • *"Buscar a ordem de serviço do cliente Carlos"*
@@ -1100,37 +2187,177 @@ Estou aqui para tirar dúvidas sobre o sistema, te direcionar para as telas, **l
   },
 ];
 
-// Sugestões Rápidas (Chips Clicáveis com os principais fluxos do sistema)
-const SUGESTOES_RAPIDAS = [
-  { label: "🔍 Localizar Nota Fiscal (Exemplo)", query: "localize a nota fiscal nº 1234" },
-  { label: "🔍 Localizar Conta a Pagar/Receber", query: "localize essa conta de luz" },
-  { label: "🔍 Localizar Ordem de Serviço (O.S)", query: "localize a ordem de servico 101" },
-  { label: "🎧 Abrir Chamado de Solicitação de Acesso", query: "abrir chamado solicitando acesso a telas do sistema" },
-  { label: "💰 Adicionar Conta a Receber (Exemplo R$ 30)", query: "adicionar uma conta a receber na data do vencimento dia 15/12/2026, no valor de R$ 30,00" },
-  { label: "💳 Simular Venda de R$ 500 em 10x", query: "fazer simulacao de credito de 500 reais em 10x" },
-  { label: "🧾 Cadastrar Nota Fiscal (44 Dígitos)", query: "como cadastrar nota fiscal e ir para a tela de notas" },
-  { label: "🛡️ Prevenção de Perdas & Ocorrências", query: "me direcione para a tela de prevencao de perdas" },
-  { label: "👔 Entrega de Uniformes & Guia", query: "me direcione para o controle de uniformes" },
-  { label: "📊 Ver Fluxo de Caixa", query: "me direcione para a tela de fluxo de caixa" },
-  { label: "🛠️ Ordens de Serviço (O.S.)", query: "me direcione para a tela de ordem de servico" },
+// Banco Global de Sugestões Rápidas (Chips Clicáveis com filtragem inteligente por permissão de tela)
+export const BANCO_SUGESTOES_GERAL = [
+  // SALÃO DE BELEZA & ESTÉTICA
+  { label: "💇‍♀️ Agendamentos de Hoje", query: "quantos agendamentos temos no salao hoje?", permissao: "salao-beleza" },
+  { label: "📅 Grade do Salão", query: "como esta a grade de agendamentos do salao?", permissao: "salao-beleza" },
+  { label: "💅 Procedimentos & Combos", query: "quais procedimentos temos cadastrados no salao?", permissao: "salao-beleza" },
+  { label: "📱 WhatsApp & Atendente IA", query: "status do whatsapp e robo do salao", permissao: "salao-beleza" },
+  { label: "💰 Faturamento do Salão", query: "como esta o faturamento do salao de beleza?", permissao: "salao-beleza" },
+  { label: "👩‍💼 Equipe de Profissionais", query: "quais profissionais temos na equipe do salao?", permissao: "salao-beleza" },
+  { label: "🌐 Ir para Salão de Beleza", query: "ir para o salao de beleza", permissao: "salao-beleza" },
+
+  // CONTROLE DE UNIFORMES
+  { label: "👔 Fichas de Uniformes", query: "ver fichas de uniformes dos colaboradores", permissao: "uniformes" },
+  { label: "👕 Estoque de Uniformes", query: "quais pecas de uniforme temos em estoque?", permissao: "uniformes" },
+  { label: "📦 Entregar Uniforme", query: "entregar 2 uniformes para Marcos tamanho G do setor Hortifruti", permissao: "uniformes" },
+  { label: "👔 Ir para Uniformes", query: "me direcione para a tela de uniformes", permissao: "uniformes" },
+
+  // GESTÃO FINANCEIRA (CONTAS & FLUXO)
+  { label: "📊 Quanto temos a Pagar?", query: "quanto temos a pagar?", permissao: "contas" },
+  { label: "💰 Previsão a Receber", query: "quanto temos a receber?", permissao: "contas" },
+  { label: "💰 Criar Conta a Pagar (R$ 150)", query: "adicionar uma conta a pagar de energia eletrica no valor de R$ 150,00 para 25/12/2026", permissao: "contas" },
+  { label: "✅ Pagar / Liquidar Conta", query: "pagar conta de luz", permissao: "contas" },
+  { label: "🗑️ Excluir Conta a Pagar/Receber", query: "excluir conta de luz", permissao: "contas" },
+  { label: "📈 Saldo do Fluxo de Caixa", query: "como esta o fluxo de caixa?", permissao: "fluxo" },
+
+  // RECURSOS HUMANOS & AGENDAMENTOS
+  { label: "💬 WhatsApp: Notificar Candidato", query: "enviar whatsapp para candidato", permissao: "recursos-humanos" },
+  { label: "🌟 WhatsApp: Candidatos Aptos", query: "notificar candidatos aptos whatsapp", permissao: "recursos-humanos" },
+  { label: "📅 WhatsApp: Lembrete Entrevista", query: "lembrete de entrevista whatsapp", permissao: "recursos-humanos" },
+  { label: "👥 Consultar Colaboradores", query: "listar colaboradores cadastrados no rh", permissao: "recursos-humanos" },
+  { label: "📅 Consultar Entrevistas", query: "consultar proximas entrevistas agendadas", permissao: "agendamento" },
+
+  // NOTAS FISCAIS & CONTROLE DE NOTAS
+  { label: "🧾 Cadastrar Nota Fiscal (44 Dígitos)", query: "como cadastrar nota fiscal e ir para a tela de notas", permissao: "notas" },
+  { label: "🧾 Cadastrar Nota Fiscal (R$ 450)", query: "cadastrar nota fiscal 1234 no valor de R$ 450,00", permissao: "notas" },
+  { label: "🔍 Localizar Nota Fiscal", query: "localize a nota fiscal nº 1234", permissao: "notas" },
+  { label: "📋 Conferir Chave 44 Dígitos", query: "como conferir nota fiscal no controle de notas", permissao: "controle-notas" },
+
+  // ORDENS DE SERVIÇO (O.S)
+  { label: "🛠️ Criar Ordem de Serviço (O.S)", query: "criar ordem de servico para Carlos equipamento notebook com defeito no teclado no valor de R$ 180", permissao: "ordem-servico" },
+  { label: "🔍 Localizar O.S de Cliente", query: "buscar a ordem de servico do cliente Carlos", permissao: "ordem-servico" },
+
+  // ESTOQUE & CONSULTA DE PRODUTOS
+  { label: "📦 Produtos em Falta", query: "quais produtos estao em falta no estoque?", permissao: "estoque" },
+  { label: "📦 Cadastrar Produto no Estoque", query: "cadastrar produto Teclado USB com 15 unidades no valor de R$ 45,00 no estoque", permissao: "estoque" },
+  { label: "📷 Consultar Produto via QR Code", query: "como escanear produto com camera qr code", permissao: "consulta-produtos" },
+
+  // PROVEDOR & CONTRATOS
+  { label: "🌐 Clientes de Internet", query: "quantos clientes de internet temos?", permissao: "contrato-internet" },
+  { label: "🔍 Localizar Assinante Internet", query: "buscar contrato de internet", permissao: "contrato-internet" },
+  { label: "📄 Cadastrar Contrato", query: "cadastrar contrato com a Empresa Alpha no valor de R$ 2500,00", permissao: "contratos" },
+
+  // PREVENÇÃO DE PERDAS
+  { label: "🛡️ Registrar Ocorrência (Prevenção)", query: "registrar ocorrencia de avaria de mercadoria no valor de R$ 80,00", permissao: "prevencao" },
+
+  // SIMULADOR
+  { label: "💳 Simular Venda de R$ 500 em 10x", query: "fazer simulacao de credito de 500 reais em 10x", permissao: "simulador" },
+
+  // COMBUSTÍVEL
+  { label: "⛽ Nível dos Tanques de Combustível", query: "como esta o estoque de combustivel e diesel?", permissao: "combustivel" },
+
+  // VENDAS (PDV)
+  { label: "🛒 Acessar PDV / Vendas", query: "como emitir venda no pdv?", permissao: "vendas" },
+
+  // RECURSOS UNIVERSAIS
+  { label: "🎧 Chamados em Aberto", query: "quantos chamados abertos temos?", permissao: "chamados" },
+  { label: "🎧 Abrir Chamado de Suporte", query: "abrir chamado solicitando suporte tecnico", permissao: "chamados" },
+  { label: "🛑 Cancelar Chamado", query: "cancelar chamado de suporte", permissao: "chamados" },
+  { label: "📸 Alterar Foto de Perfil", query: "alterar minha foto de perfil" },
   { label: "🎨 Alterar Tema do Sistema", query: "alterar tema do sistema" },
   { label: "💬 Falar com o Desenvolvedor", query: "preciso de uma modificacao no sistema desenvolvedor", isDev: true },
 ];
 
-const getMensagemInicial = (user) => {
+export const getSugestoesRapidasPorUsuario = (user) => {
+  const admin = isAdmin(user);
+  let baseSugestoes = [];
+
+  if (admin) {
+    baseSugestoes.push(
+      { label: "📸 Alterar Foto de Perfil", query: "alterar minha foto de perfil" },
+      { label: "👑 Central de Serviços Master", query: "servicos master" },
+      { label: "👑 Excluir Todas as O.S (Serviço Master)", query: "excluir todas as ordens de servico" },
+      { label: "🛠️ Colocar Contas em Manutenção", query: "adicionar tela contas em manutencao" },
+      { label: "✅ Liberar Telas de Manutenção", query: "tirar manutencao de todas as telas" },
+      { label: "🚫 Bloquear Usuário (Ex: user teste)", query: "bloquear acesso do usuario user teste" },
+      { label: "🟢 Desbloquear Usuário", query: "desbloquear usuario user teste" },
+      { label: "🚪 Desconectar Usuário", query: "desconectar usuario user teste" },
+      { label: "📋 Status do Sistema & Manutenções", query: "status das manutencoes do sistema" }
+    );
+  }
+
+  const filtradas = BANCO_SUGESTOES_GERAL.filter((s) => {
+    if (!s.permissao) return true; // Universal
+    return verificarAcessoUsuario(s.permissao, user);
+  });
+
+  return [...baseSugestoes, ...filtradas];
+};
+
+export const getMensagemInicial = (user) => {
   const nome = user?.name || user?.nome || (user?.email ? user.email.split("@")[0] : "");
-  const saudacao = nome ? `Olá **${nome}**, sou **ASSISTENTE JSA**! 🤖\n\n` : `Olá, sou **ASSISTENTE JSA**! 🤖\n\n`;
-  return `${saudacao}Estou aqui para tirar suas dúvidas, **localizar notas, contas, O.S e chamados no sistema** e executar operações para você (lançar contas a pagar/receber, simulações de crédito, notas fiscais e abertura de chamados)! Se precisar de alguma modificação personalizada ou suporte, posso te direcionar a um atendimento personalizado direto com o suporte técnico.`;
+  const saudacao = nome ? `Olá **${nome}**, sou a **Assistente Inteligente JSA**! 🤖⚡\n\n` : `Olá, sou a **Assistente Inteligente JSA**! 🤖⚡\n\n`;
+
+  const admin = isAdmin(user);
+  const itens = [];
+
+  if (admin) {
+    itens.push(
+      "• 👑 **Serviços Master (ADMIN)**: controle manutenções globais, bloqueios de usuários e exclusões autorizadas em massa.",
+      "• 💬 **WhatsApp Integrado & Central**: notificações de RH, entrevistas, candidatos aptos e disparos automáticos.",
+      "• 🔍 **Pesquisar e Navegar**: localizo Notas, Contas, Assinantes, O.S, Produtos, Uniformes, Salão e Chamados.",
+      "• 📊 **Diagnósticos Analíticos**: consulte saldo do fluxo de caixa, total a pagar/receber, estoque crítico e previsões.",
+      "• 💇‍♀️ **Salão de Beleza & Estética**: consulte agendamentos de hoje, grade, procedimentos e atendente autônoma IA.",
+      "• 👔 **Controle de Uniformes**: consulte estoque de uniformes, entregas para colaboradores, trocas e fichas de protocolo.",
+      "• ➕ **Cadastrar e Baixar**: crie lançamentos, dê baixas em contas, abra chamados ou emita O.S diretamente pelo chat.",
+      "• 📸 **Foto de Perfil & Tema**: altere seu avatar colando imagens com Ctrl+V ou personalize o tema visual."
+    );
+  } else {
+    // Usuário não-admin: filtra rigorosamente de acordo com os acessos liberados
+    if (verificarAcessoUsuario("salao-beleza", user)) {
+      itens.push("• 💇‍♀️ **Salão de Beleza & Estética**: consulte seus agendamentos de hoje, grade de horários, catálogo de procedimentos & combos, faturamento e atendente autônoma de WhatsApp.");
+    }
+    if (verificarAcessoUsuario("uniformes", user)) {
+      itens.push("• 👔 **Controle de Uniformes**: consulte estoque de uniformes, entregas para colaboradores, trocas e fichas de protocolo.");
+    }
+    if (verificarAcessoUsuario("contas", user) || verificarAcessoUsuario("fluxo", user)) {
+      itens.push("• 💰 **Gestão Financeira**: consulte contas a pagar/receber, vencimentos do dia e saldo do fluxo de caixa.");
+    }
+    if (verificarAcessoUsuario("recursos-humanos", user) || verificarAcessoUsuario("agendamento", user) || verificarAcessoUsuario("whatsapp", user)) {
+      itens.push("• 💬 **Recursos Humanos & WhatsApp**: envie convites de entrevista, avisos de candidato apto e acompanhe contratações.");
+    }
+    if (verificarAcessoUsuario("notas", user) || verificarAcessoUsuario("controle-notas", user)) {
+      itens.push("• 📑 **Notas Fiscais & Conferência**: localize notas fiscais, consulte chaves de 44 dígitos e controle recebimentos.");
+    }
+    if (verificarAcessoUsuario("ordem-servico", user)) {
+      itens.push("• 🛠️ **Ordens de Serviço (O.S)**: localize ordens de clientes, emita laudos técnicos e acompanhe manutenções.");
+    }
+    if (verificarAcessoUsuario("contrato-internet", user) || verificarAcessoUsuario("contratos", user)) {
+      itens.push("• 🌐 **Internet & Contratos**: consulte assinantes de internet, planos contratados e contratos ativos.");
+    }
+    if (verificarAcessoUsuario("estoque", user) || verificarAcessoUsuario("consulta-produtos", user)) {
+      itens.push("• 📦 **Estoque & Consulta de Produtos**: consulte itens em falta, estoque crítico e leitura de QR Code.");
+    }
+    if (verificarAcessoUsuario("prevencao", user)) {
+      itens.push("• 🛡️ **Prevenção de Perdas**: registre ocorrências, relatos de fatos e controle de segurança.");
+    }
+    if (verificarAcessoUsuario("vendas", user)) {
+      itens.push("• 🛒 **Vendas & PDV**: consulte orçamentos, vendas no balcão e ponto de venda.");
+    }
+    if (verificarAcessoUsuario("combustivel", user)) {
+      itens.push("• ⛽ **Combustível & Defensivos**: acompanhe saldo de tanques de combustível e frotas.");
+    }
+
+    // Acessos universais para qualquer colaborador autenticado
+    itens.push("• 🎧 **Atendimento & Chamados**: abra chamados de suporte técnico, solicite novas permissões e acompanhe protocolos.");
+    itens.push("• 📸 **Foto de Perfil & Tema**: personalize seu avatar colando fotos (Ctrl+V) ou altere as cores do sistema.");
+  }
+
+  return `${saudacao}Identifiquei seu perfil com **acessos personalizados** aos seus módulos de trabalho. Você pode me pedir para:\n\n${itens.join("\n")}\n\nComo posso auxiliar você hoje?`;
 };
 
 export default function ChatbotIA() {
   const navigate = useNavigate();
-  const user = getUser() || {};
+  const [user, setUserLocal] = useState(() => getUser() || {});
   const [isOpen, setIsOpen] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [inputValue, setInputValue] = useState("");
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   // Estados para o Modal de Localização / Detalhes de Registro
   const [modalResultadoAberto, setModalResultadoAberto] = useState(false);
@@ -1139,11 +2366,23 @@ export default function ChatbotIA() {
   // Estado para o Modal de Edição de Tema
   const [modalTemaAberto, setModalTemaAberto] = useState(false);
 
+  // Estados para Conexão WhatsApp Web, Atendentes e Chat Ao Vivo
+  const [modalConectarQROpen, setModalConectarQROpen] = useState(false);
+  const [modalAtendentesOpen, setModalAtendentesOpen] = useState(false);
+  const [modalChatOpen, setModalChatOpen] = useState(false);
+  const [candidatoChat, setCandidatoChat] = useState(null);
+  const [sessaoWpp, setSessaoWpp] = useState(obterSessaoWhatsApp());
+
+  // Desafio de Verificação Ativa do WhatsApp pelo Admin
+  const [desafioAtivo, setDesafioAtivo] = useState(null);
+  const [desafioSegundos, setDesafioSegundos] = useState(30);
+  const [desafioFase, setDesafioFase] = useState(1); // 1 = aguardando SIM (30s) | 2 = WhatsApp desconectado, aguardando logout do sistema (30s)
+
   const [messages, setMessages] = useState(() => [
     {
       id: 1,
       sender: "bot",
-      text: getMensagemInicial(user),
+      text: getMensagemInicial(getUser() || {}),
       time: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
       temBotaoWhats: false,
     },
@@ -1154,21 +2393,1574 @@ export default function ChatbotIA() {
   };
 
   useEffect(() => {
+    const syncUser = () => {
+      const u = getUser() || {};
+      setUserLocal(u);
+    };
+    window.addEventListener("storage", syncUser);
+    window.addEventListener("focus", syncUser);
+    return () => {
+      window.removeEventListener("storage", syncUser);
+      window.removeEventListener("focus", syncUser);
+    };
+  }, []);
+
+  useEffect(() => {
     if (isOpen) {
+      const freshUser = getUser() || {};
+      setUserLocal(freshUser);
+      setMessages((prev) => {
+        if (prev.length === 1 && prev[0].id === 1 && prev[0].sender === "bot") {
+          return [
+            {
+              ...prev[0],
+              text: getMensagemInicial(freshUser),
+            },
+          ];
+        }
+        return prev;
+      });
       scrollToBottom();
       setTimeout(() => inputRef.current?.focus(), 150);
     }
   }, [isOpen, messages, isTyping]);
 
+  // Listener de eventos globais de notificação WhatsApp disparados pelas telas (Agendamento, RH, OS, etc.)
+  useEffect(() => {
+    const handleEventoWhatsApp = (e) => {
+      const detalhe = e.detail;
+      if (!detalhe) return;
+
+      const nomeDest = detalhe.nome || detalhe.clienteNome || "Candidato";
+      const tel = detalhe.telefone || detalhe.clienteTelefone || "";
+      const msg = detalhe.mensagem || "";
+      const tipo = detalhe.tipo || "Notificação";
+
+      // Adiciona uma mensagem proativa do bot
+      const novaMsg = {
+        id: Date.now(),
+        sender: "bot",
+        text: `⚡ **Novo processo realizado no sistema!**\n\nIdentifiquei a necessidade de notificação para **${nomeDest}** referente a: \`${tipo}\`.\n\nDeseja enviar a mensagem pelo WhatsApp agora?`,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        cardWhatsApp: {
+          titulo: detalhe.titulo || `Notificação: ${tipo}`,
+          tipo: tipo,
+          destinatarioNome: nomeDest,
+          telefone: tel,
+          contexto: detalhe.contexto || "Processo Seletivo / Agendamento",
+          mensagem: msg,
+          linkWhatsApp: gerarLinkWhatsApp(tel, msg),
+        },
+      };
+
+      setMessages((prev) => [...prev, novaMsg]);
+    };
+
+    const handleMensagemRecebida = (e) => {
+      const { telefone, mensagemCandidato, conversa } = e.detail || {};
+      if (!mensagemCandidato) return;
+
+      const candObj = conversa || {
+        clienteNome: conversa?.nome || "Candidato",
+        clienteTelefone: telefone,
+        telefone: telefone,
+        cargo: conversa?.cargo || "Processo Seletivo",
+        filial: conversa?.filial || "Matriz",
+      };
+
+      const novaMsg = {
+        id: Date.now(),
+        sender: "bot",
+        text: `🔔 **Nova resposta recebida de candidato no WhatsApp!**\n\n👤 *Candidato:* **${conversa?.nome || "Candidato"}** (${formatarTelefoneExibicao(telefone)})\n💬 *Mensagem do candidato:* "${mensagemCandidato.texto}"\n\n🤖 *Auto-resposta do Bot enviada imediatamente:*\n_"Por favor aguarde, estou te transferindo para um (a) atendente que possa estar te auxiliando!"_\n\nO candidato está aguardando atendimento agora. Você pode abrir o chat em tempo real sem precisar do celular em mãos:`,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        cardChatAoVivo: {
+          candidato: candObj,
+        },
+      };
+
+      setMessages((prev) => [...prev, novaMsg]);
+      setIsOpen(true);
+    };
+
+    const handleStatusWpp = (e) => {
+      setSessaoWpp(e.detail || obterSessaoWhatsApp());
+    };
+
+    const handleSessaoConectada = (e) => {
+      const msgTexto =
+        e.detail?.mensagem ||
+        `✅ Tudo pronto!\n Seu WhatsApp está conectado com sucesso! 🚀\n\nA partir de agora, seus disparos e mensagens saem direto pelo sistema com o seu número, identificados com o nome de cada atendente cadastrado. A JSA Soluções Tecnológicas agradece a preferência!`;
+
+      const novaMsg = {
+        id: Date.now(),
+        sender: "bot",
+        text: msgTexto,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+
+      setMessages((prev) => [...prev, novaMsg]);
+      setIsOpen(true);
+      toast.success("✅ WhatsApp conectado com sucesso pelo Assistente JSA!");
+    };
+
+    const handleDesafioRecebido = (e) => {
+      const challenge = e.detail;
+      if (!challenge || !challenge.id) return;
+
+      const curUser = getUser();
+      const myId = String(curUser?.id || '').toLowerCase();
+      const myUser = String(curUser?.username || '').toLowerCase();
+      const myEmail = String(curUser?.email || '').toLowerCase();
+      const target = String(challenge.userKey || challenge.userId || challenge.username || challenge.email || '').toLowerCase();
+
+      if (target && target !== 'default' && target !== myId && target !== myUser && target !== myEmail) {
+        return; // Desafio direcionado para outro usuário
+      }
+
+      setIsOpen(true);
+      setDesafioAtivo(challenge);
+      setDesafioFase(1);
+      setDesafioSegundos(30);
+
+      const nome = curUser?.name || curUser?.nome || curUser?.username || 'Usuário';
+      const novaMsg = {
+        id: Date.now(),
+        sender: "bot",
+        isDesafioConexao: true,
+        challengeId: challenge.id,
+        text: `⚠️ **Verificação de Conexão Ativa do WhatsApp**\n\nOlá **${nome}**! A administração solicitou a verificação da sua atividade no sistema.\n\n❓ **Você ainda está conectado?**\n\nPor favor, confirme respondendo **"SIM"** ou clicando no botão abaixo para manter seu WhatsApp e sua sessão ativos.\n\n⏳ **Você tem 30 segundos** antes que seu WhatsApp seja desconectado.`,
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      };
+
+      setMessages((prev) => [...prev, novaMsg]);
+      toast.warn('⚠️ O Administrador solicitou confirmação de atividade da sua conexão!', { autoClose: 7000 });
+    };
+
+    window.addEventListener("jsa:solicitar_envio_whatsapp", handleEventoWhatsApp);
+    window.addEventListener("jsa:whatsapp_mensagem_recebida", handleMensagemRecebida);
+    window.addEventListener("jsa:whatsapp_status_alterado", handleStatusWpp);
+    window.addEventListener("jsa:whatsapp_sessao_conectada", handleSessaoConectada);
+    window.addEventListener("jsa:desafio_conexao_whatsapp", handleDesafioRecebido);
+    return () => {
+      window.removeEventListener("jsa:solicitar_envio_whatsapp", handleEventoWhatsApp);
+      window.removeEventListener("jsa:whatsapp_mensagem_recebida", handleMensagemRecebida);
+      window.removeEventListener("jsa:whatsapp_status_alterado", handleStatusWpp);
+      window.removeEventListener("jsa:whatsapp_sessao_conectada", handleSessaoConectada);
+      window.removeEventListener("jsa:desafio_conexao_whatsapp", handleDesafioRecebido);
+    };
+  }, []);
+
+  // Função para confirmar com SIM a conexão ativa
+  const handleConfirmarConexaoSim = async () => {
+    if (!desafioAtivo) return;
+    const chId = desafioAtivo.id;
+    setDesafioAtivo(null);
+    setDesafioSegundos(30);
+    setDesafioFase(1);
+
+    await responderDesafioConexao(chId, 'sim');
+
+    const msgOk = {
+      id: Date.now(),
+      sender: "bot",
+      text: `✅ **Conexão Confirmada com Sucesso!**\n\nObrigado por responder! Sua sessão do WhatsApp e seu acesso ao sistema continuam ativos normalmente. 🚀`,
+      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+    };
+    setMessages((prev) => [...prev, msgOk]);
+    toast.success('🎉 Atividade confirmada com sucesso! Conexão mantida.');
+  };
+
+  // Efeito do Timer Regressivo do Desafio (30s WhatsApp -> 30s Sistema)
+  useEffect(() => {
+    if (!desafioAtivo) return;
+
+    const timer = setInterval(() => {
+      setDesafioSegundos((prev) => {
+        if (prev <= 1) {
+          if (desafioFase === 1) {
+            // FASE 1 ESGOTADA (30 segundos sem SIM):
+            // 1. Desconecta o WhatsApp do usuário
+            desconectarSessaoWhatsApp();
+
+            // 2. Inicia FASE 2: 30 segundos antes do logout do sistema
+            setDesafioFase(2);
+
+            const msgWppOff = {
+              id: Date.now(),
+              sender: "bot",
+              text: `⚠️ **Tempo Esgotado (30 segundos sem resposta)!**\n\nSeu **WhatsApp foi desconectado** do sistema por inatividade.\n\n🚨 **ATENÇÃO:** Em mais **30 segundos**, sua sessão no sistema também será encerrada automaticamente.`,
+              time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            };
+            setMessages((m) => [...m, msgWppOff]);
+            toast.error('⚠️ WhatsApp desconectado por inatividade! Em 30 segundos sua sessão no sistema será encerrada.', { autoClose: 6000 });
+            return 30;
+          } else {
+            // FASE 2 ESGOTADA (30 segundos após desconectar o WhatsApp):
+            // Desconecta o usuário do sistema!
+            clearInterval(timer);
+            setDesafioAtivo(null);
+
+            const currentUser = getUser();
+            desconectarSistemaUsuarioAdmin(currentUser);
+            toast.error('Sua sessão foi encerrada pela administração após inatividade.', { autoClose: 2000 });
+            setTimeout(() => {
+              window.dispatchEvent(new CustomEvent('force_user_logout', { detail: { all: false, email: currentUser?.email } }));
+              window.location.href = '/login';
+            }, 1000);
+            return 0;
+          }
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [desafioAtivo, desafioFase]);
+
+  // Processador e Otimizador de Foto de Perfil (Via Seleção ou Ctrl+V)
+  const processarEAtualizarFotoPerfil = (file) => {
+    if (!file) return;
+
+    if (!file.type || !file.type.startsWith("image/")) {
+      toast.error("Por favor, selecione um arquivo de imagem válido (PNG, JPG, JPEG, WEBP).");
+      return;
+    }
+
+    if (file.size > 15 * 1024 * 1024) {
+      toast.warn("A imagem é muito pesada (>15MB). Por favor, escolha uma imagem menor.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (readerEvent) => {
+      const img = new Image();
+      img.onload = () => {
+        // Redimensiona mantendo proporção com limite máximo de 500x500
+        const canvas = document.createElement("canvas");
+        const MAX_WIDTH = 500;
+        const MAX_HEIGHT = 500;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > MAX_WIDTH) {
+            height *= MAX_WIDTH / width;
+            width = MAX_WIDTH;
+          }
+        } else {
+          if (height > MAX_HEIGHT) {
+            width *= MAX_HEIGHT / height;
+            height = MAX_HEIGHT;
+          }
+        }
+
+        canvas.width = Math.round(width);
+        canvas.height = Math.round(height);
+
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressedBase64 = canvas.toDataURL("image/jpeg", 0.75);
+
+        // Atualiza usuário atual
+        const currentUser = getUser() || {};
+        const updatedUser = {
+          ...currentUser,
+          avatar: compressedBase64,
+          foto: compressedBase64,
+        };
+
+        // Salva nos storages locais
+        try {
+          setUser(updatedUser);
+          localStorage.setItem("user", JSON.stringify(updatedUser));
+          localStorage.setItem("currentUser", JSON.stringify(updatedUser));
+          localStorage.setItem("auth_user", JSON.stringify(updatedUser));
+
+          const rawUsers = localStorage.getItem("users");
+          if (rawUsers) {
+            const usersList = JSON.parse(rawUsers);
+            if (Array.isArray(usersList)) {
+              const updatedList = usersList.map((u) => {
+                if (
+                  (u.email && u.email.toLowerCase() === (updatedUser.email || "").toLowerCase()) ||
+                  (u.id && String(u.id) === String(updatedUser.id || ""))
+                ) {
+                  return { ...u, avatar: compressedBase64, foto: compressedBase64 };
+                }
+                return u;
+              });
+              localStorage.setItem("users", JSON.stringify(updatedList));
+              localStorage.setItem("auth_users", JSON.stringify(updatedList));
+            }
+          }
+        } catch (err) {
+          console.error("Erro ao salvar foto no storage:", err);
+        }
+
+        // Sincroniza via API
+        api.put(`/users/${updatedUser.id || updatedUser.email}`, {
+          avatar: compressedBase64,
+          foto: compressedBase64,
+        }).catch((err) => console.warn("Aviso ao persistir avatar na API:", err.message));
+
+        // Emite eventos de sincronização imediata para Navbar, Admin e componentes
+        try {
+          window.dispatchEvent(new CustomEvent("profile_avatar_updated", { detail: updatedUser }));
+          window.dispatchEvent(new Event("storage"));
+        } catch (e) {}
+
+        toast.success("📸 Foto de perfil atualizada com sucesso!");
+
+        // Adiciona resposta do Bot no chat com o preview da nova foto
+        const botMsg = {
+          id: Date.now() + 1,
+          sender: "bot",
+          text: `📸 **Foto de Perfil Atualizada com Sucesso!**\n\nSua nova foto de perfil foi processada, otimizada e salva com sucesso no sistema.\n\n✨ Seu avatar já foi atualizado em tempo real na barra de navegação e em todas as telas do sistema!`,
+          fotoPerfilPreview: compressedBase64,
+          time: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
+        };
+
+        setMessages((prev) => [...prev, botMsg]);
+      };
+
+      img.src = readerEvent.target.result;
+    };
+
+    reader.readAsDataURL(file);
+  };
+
+  // Manipulador de colar imagens (Ctrl + V) diretamente no chat
+  const handlePasteImagem = (e) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+
+    for (let i = 0; i < items.length; i++) {
+      if (items[i].type && items[i].type.indexOf("image") !== -1) {
+        e.preventDefault();
+        const file = items[i].getAsFile();
+        if (file) {
+          processarEAtualizarFotoPerfil(file);
+        }
+        return;
+      }
+    }
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    setIsDraggingOver(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    setIsDraggingOver(false);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDraggingOver(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file && file.type && file.type.startsWith("image/")) {
+      processarEAtualizarFotoPerfil(file);
+    }
+  };
+
   // Motor de Execução de Ações Autônomas do Assistente JSA
   const executarAcaoAutonoma = (pergunta) => {
+    // =========================================================================
+    // 0.00 RECONHECIMENTO INSTANTÂNEO DE LEITURA DE QR CODE / SCANNER ÓTICO (ABNT2 / URL)
+    // =========================================================================
+    const rawTrim = (pergunta || "").trim();
+    const isScanOuUrl =
+      rawTrim.includes("consultaDoc=") ||
+      rawTrim.includes(":consultaDoc") ||
+      rawTrim.includes(";consultaDoc") ||
+      rawTrim.includes("httpÇ;;") ||
+      rawTrim.includes("httpsÇ;;") ||
+      rawTrim.includes("Ç5173;") ||
+      rawTrim.startsWith("http://") ||
+      rawTrim.startsWith("https://") ||
+      /^(?:OS|OC|UNIFI|ENV|ROM|ENT|DES|VD|VIMP|CAC)-[a-zA-Z0-9_\-]+/i.test(rawTrim);
+
+    if (isScanOuUrl) {
+      const decod = decodificarQRCode(rawTrim);
+      if (decod && decod.valido) {
+        const infoDoc = buscarInformacoesCompletasDocumento(decod);
+        const itemModal = formatarDocumentoParaModalLocalizacao(infoDoc);
+        if (itemModal) {
+          setRegistroLocalizado(itemModal);
+          setModalResultadoAberto(true);
+
+          const rotaFinal = itemModal.rota || "/dashboard";
+          const docIdFinal = decod.numero || decod.id || itemModal.id;
+          const linkPesquisa = `${window.location.origin}/#${rotaFinal}?consultaDoc=${encodeURIComponent(docIdFinal)}`;
+
+          salvarUltimaPesquisa({
+            termo: docIdFinal,
+            modulo: itemModal.nomeModulo || itemModal.tipoEntidade,
+            titulo: itemModal.tituloDestaque,
+            rota: rotaFinal,
+            linkPesquisa: linkPesquisa,
+            totalEncontrados: 1,
+          });
+
+          return {
+            sucesso: true,
+            texto: `🔍 **QR Code Lido com Sucesso pelo Assistente JSA!**\n\n• **Documento Localizado**: **${itemModal.tituloDestaque}**\n• **Módulo Oficial**: ${itemModal.nomeModulo} • **Tipo**: \`${itemModal.tipoFormatado || itemModal.tipoEntidade}\`\n${itemModal.valorPrincipal ? `• **Valor Total**: ${formatarMoedaBR(itemModal.valorPrincipal)}\n` : ""}• **Status**: \`${itemModal.status || "Ativo"}\`\n• 🌐 **Acesso Direto ao Módulo**: [${linkPesquisa}](${linkPesquisa})\n\n✨ *O modal oficial com todas as informações deste documento foi aberto na tela com os dados completos e precisos.*`,
+            temModalLocalizacao: true,
+            registroItem: itemModal,
+            temAcaoNavegacao: true,
+            acaoTexto: `Abrir no Módulo (${itemModal.nomeModulo})`,
+            acaoRota: rotaFinal,
+            cardsResultados: [
+              {
+                icone: itemModal.icone || "🔍",
+                tipoEntidade: itemModal.tipoEntidade,
+                tipoFormatado: itemModal.tipoFormatado,
+                status: itemModal.status,
+                tituloDestaque: itemModal.tituloDestaque,
+                subtituloDestaque: itemModal.subtituloDestaque,
+                valorPrincipal: itemModal.valorPrincipal,
+                labelValor: itemModal.labelValor,
+                dataRef: itemModal.dataRef,
+                rota: rotaFinal,
+                termoBusca: docIdFinal,
+                nomeModulo: itemModal.nomeModulo,
+                itemOriginal: itemModal,
+              },
+            ],
+          };
+        }
+      }
+    }
+
     const limpa = pergunta
       .toLowerCase()
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "");
 
+    const userIsAdmin = isAdmin(user);
+
     // =========================================================================
-    // 1. AÇÃO: BUSCA & LOCALIZAÇÃO DE REGISTROS NO SISTEMA (NOTAS, CONTAS, O.S, ETC.)
+    // 0.000 INTERAÇÃO COM WHATSAPP (AGENDAMENTOS, CANDIDATOS, ENTREVISTAS, CLIENTES)
+    // =========================================================================
+    const isConsultaWhatsApp =
+      limpa.includes("whatsapp") ||
+      limpa.includes("whats") ||
+      limpa.includes("zap") ||
+      limpa.includes("notificar candidato") ||
+      limpa.includes("notificar o candidato") ||
+      limpa.includes("mensagem para candidato") ||
+      limpa.includes("mensagem ao candidato") ||
+      limpa.includes("confirmacao de entrevista") ||
+      limpa.includes("lembrete de entrevista") ||
+      limpa.includes("candidato apto") ||
+      limpa.includes("candidatos aptos") ||
+      limpa.includes("notificar apto") ||
+      limpa.includes("notificar aptos") ||
+      limpa.includes("solicitar documentos whatsapp") ||
+      limpa.includes("mandar mensagem") ||
+      limpa.includes("enviar mensagem");
+
+    if (isConsultaWhatsApp) {
+      // 1. Mensagem para número explícito digitado pelo usuário (Ex: "enviar whatsapp para 65984027342 dizendo...")
+      const regexTel = /(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?(?:9\s?)?\d{4}[-\s]?\d{4}/;
+      const matchTel = pergunta.match(regexTel);
+
+      if (matchTel && (limpa.includes("dizendo") || limpa.includes("texto:") || limpa.includes("mensagem:"))) {
+        const telEncontrado = matchTel[0];
+        let textoCustom = "";
+        if (pergunta.includes("dizendo")) {
+          textoCustom = pergunta.split(/dizendo:?/i)[1]?.trim() || "";
+        } else if (pergunta.includes("texto:")) {
+          textoCustom = pergunta.split(/texto:/i)[1]?.trim() || "";
+        } else if (pergunta.includes("mensagem:")) {
+          textoCustom = pergunta.split(/mensagem:/i)[1]?.trim() || "";
+        }
+
+        if (textoCustom) {
+          const link = gerarLinkWhatsApp(telEncontrado, textoCustom);
+          return {
+            sucesso: true,
+            texto: `💬 **Mensagem Personalizada Pronta para Envio no WhatsApp!**\n\n• **Número**: \`${formatarTelefoneExibicao(telEncontrado)}\`\n• **Mensagem**: "${textoCustom}"\n\nClique no botão abaixo para abrir diretamente a conversa com o texto pronto!`,
+            cardWhatsApp: {
+              titulo: "Mensagem Personalizada WhatsApp",
+              tipo: "Envio Direto",
+              destinatarioNome: "Contato / Cliente",
+              telefone: telEncontrado,
+              mensagem: textoCustom,
+              linkWhatsApp: link,
+            },
+          };
+        }
+      }
+
+      // 2. Extrai possível nome ou termo de busca
+      let termoCandidato = limpa
+        .replace(/enviar/g, "")
+        .replace(/mandar/g, "")
+        .replace(/notificar/g, "")
+        .replace(/mensagem/g, "")
+        .replace(/whatsapp/g, "")
+        .replace(/whats/g, "")
+        .replace(/zap/g, "")
+        .replace(/para/g, "")
+        .replace(/pelo/g, "")
+        .replace(/o candidato/g, "")
+        .replace(/a candidata/g, "")
+        .replace(/candidato/g, "")
+        .replace(/candidata/g, "")
+        .replace(/cliente/g, "")
+        .replace(/sobre/g, "")
+        .replace(/entrevista/g, "")
+        .replace(/agendamento/g, "")
+        .replace(/de/g, "")
+        .replace(/do/g, "")
+        .replace(/da/g, "")
+        .replace(/apto/g, "")
+        .replace(/aptos/g, "")
+        .replace(/lembrete/g, "")
+        .trim();
+
+      // Busca na base de candidatos e agendamentos
+      const listaDestinatarios = buscarDestinatariosWhatsApp(termoCandidato);
+
+      // Se encontrou correspondente específico pelo termo buscado
+      if (termoCandidato.length >= 3 && listaDestinatarios.length > 0) {
+        const item = listaDestinatarios[0];
+        let textoMsg = "";
+        let tituloCard = "Confirmação de Entrevista";
+
+        if (limpa.includes("apto") || item.candidatoApto) {
+          textoMsg = templateCandidatoApto(item.objetoOriginal);
+          tituloCard = "Candidato Apto • Contratação";
+        } else if (limpa.includes("lembrete")) {
+          textoMsg = templateLembreteEntrevista(item.objetoOriginal);
+          tituloCard = "Lembrete de Entrevista";
+        } else if (limpa.includes("documento")) {
+          textoMsg = templateSolicitacaoDocumentos(item.objetoOriginal);
+          tituloCard = "Solicitação de Documentos";
+        } else {
+          textoMsg = templateConfirmacaoEntrevista(item.objetoOriginal);
+          tituloCard = "Confirmação de Agendamento";
+        }
+
+        const link = gerarLinkWhatsApp(item.telefone, textoMsg);
+
+        return {
+          sucesso: true,
+          texto: `💬 **Mensagem de WhatsApp Preparada para o Candidato!**\n\nIdentifiquei o cadastro de **${item.nome}** no sistema.\n\n• **Vaga / Cargo**: ${item.cargo || "Entrevista"}\n• **Filial**: ${item.filial || "Matriz"}\n• **Telefone / WhatsApp**: \`${formatarTelefoneExibicao(item.telefone)}\`\n${item.candidatoApto ? "• **Status**: `✅ APTO PARA CONTRATAÇÃO`\n" : ""}\n✨ *Revise o texto no card abaixo e clique no botão verde para disparar no WhatsApp:*`,
+          cardWhatsApp: {
+            titulo: tituloCard,
+            tipo: item.candidatoApto ? "Candidato Apto" : "Entrevista",
+            destinatarioNome: item.nome,
+            telefone: item.telefone,
+            contexto: `${item.cargo || "Entrevista"} • ${item.filial || "Matriz"}`,
+            mensagem: textoMsg,
+            linkWhatsApp: link,
+          },
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Abrir Tela de Agendamento",
+          acaoRota: "/agendamento",
+        };
+      }
+
+      // Se o usuário pediu "candidatos aptos" ou "notificar aptos"
+      if (limpa.includes("apto") || limpa.includes("aptos") || limpa.includes("contratacao")) {
+        const aptos = listaDestinatarios.filter((d) => d.candidatoApto);
+        if (aptos.length > 0) {
+          const principal = aptos[0];
+          const textoMsg = templateCandidatoApto(principal.objetoOriginal);
+          const link = gerarLinkWhatsApp(principal.telefone, textoMsg);
+
+          const listaFormatada = aptos
+            .slice(0, 5)
+            .map((a) => `• **${a.nome}** (${a.cargo || "Quadro Geral"} - ${a.filial}) - Tel: \`${formatarTelefoneExibicao(a.telefone)}\``)
+            .join("\n");
+
+          return {
+            sucesso: true,
+            texto: `🌟 **Candidatos Aptos para Contratação Localizados!** (${aptos.length} encontrado(s))\n\n${listaFormatada}\n\n💡 *Preparei abaixo a mensagem oficial de aprovação e contratação para **${principal.nome}**. Basta clicar para enviar pelo WhatsApp:*`,
+            cardWhatsApp: {
+              titulo: "Notificação de Candidato Apto",
+              tipo: "Contratação RH",
+              destinatarioNome: principal.nome,
+              telefone: principal.telefone,
+              contexto: `${principal.cargo || "Quadro Geral"} • ${principal.filial}`,
+              mensagem: textoMsg,
+              linkWhatsApp: link,
+            },
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Abrir Painel de Admissão Digital (RH)",
+            acaoRota: "/recursos-humanos",
+          };
+        } else {
+          return {
+            sucesso: true,
+            texto: `ℹ️ Não encontrei candidatos marcados como **Aptos** no momento. Você pode gerenciar os agendamentos e admissões diretamente na tela de agendamento ou RH.`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Ir para Gestão de Agendamento",
+            acaoRota: "/agendamento",
+          };
+        }
+      }
+
+      // Se pediu lista geral de agendamentos/candidatos para WhatsApp
+      if (listaDestinatarios.length > 0) {
+        const top5 = listaDestinatarios.slice(0, 5);
+        const primeiro = top5[0];
+        const textoMsg = templateConfirmacaoEntrevista(primeiro.objetoOriginal);
+        const link = gerarLinkWhatsApp(primeiro.telefone, textoMsg);
+
+        const listaNomes = top5
+          .map((d) => `• **${d.nome}** (${d.cargo || "Geral"}) • Tel: \`${formatarTelefoneExibicao(d.telefone)}\``)
+          .join("\n");
+
+        return {
+          sucesso: true,
+          texto: `📲 **Assistente JSA • Central de Notificações WhatsApp**\n\nEncontrei os seguintes candidatos e agendamentos recentes no sistema:\n\n${listaNomes}\n\n💡 *Preparei a notificação pronta para **${primeiro.nome}** no card abaixo. Para enviar para outro candidato específico, basta me dizer: "enviar whatsapp para [Nome do Candidato]".*`,
+          cardWhatsApp: {
+            titulo: "Confirmação de Agendamento / Entrevista",
+            tipo: "Entrevista",
+            destinatarioNome: primeiro.nome,
+            telefone: primeiro.telefone,
+            contexto: `${primeiro.cargo || "Entrevista"} • ${primeiro.filial || "Matriz"}`,
+            mensagem: textoMsg,
+            linkWhatsApp: link,
+          },
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Gestão Completa de Agendamentos",
+          acaoRota: "/agendamento",
+        };
+      } else {
+        return {
+          sucesso: true,
+          texto: `💬 **Assistente JSA • Envio de Mensagens no WhatsApp**\n\nPosso enviar mensagens e comprovantes automáticos para candidatos e clientes!\n\n📌 **Como usar:**\n• *"Enviar whatsapp para o candidato João"*\n• *"Notificar candidato apto"*\n• *"Lembrete de entrevista para Maria"*\n• *"Enviar whatsapp para (66) 99999-9999 dizendo: Olá, seu agendamento foi confirmado"*\n\nVocê também pode acessar a tela de Agendamento para disparar notificações diretamente em cada ficha!`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Acessar Agendamento",
+          acaoRota: "/agendamento",
+        };
+      }
+    }
+
+    // =========================================================================
+    // 0.0 INTELIGÊNCIA ANALÍTICA EM TEMPO REAL (FINANÇAS, INTERNET, ESTOQUE, CHAMADOS)
+    // =========================================================================
+    const respAnalitica = analisarConsultasAnaliticas(pergunta, user);
+    if (respAnalitica) {
+      return respAnalitica;
+    }
+
+    // =========================================================================
+    // 0. AÇÕES MASTER & ADMINISTRATIVAS (PRIORIDADE MÁXIMA PARA ADMIN E SISTEMA)
+    // =========================================================================
+    const isPalavraExcluir =
+      limpa.includes("excluir") ||
+      limpa.includes("exclusao") ||
+      limpa.includes("apagar") ||
+      limpa.includes("limpar") ||
+      limpa.includes("deletar") ||
+      limpa.includes("remover") ||
+      limpa.includes("zerar") ||
+      limpa.includes("resetar") ||
+      limpa.includes("purga") ||
+      limpa.includes("purgar");
+
+    const isPalavraTudo =
+      limpa.includes("todas") ||
+      limpa.includes("todos") ||
+      limpa.includes("massa") ||
+      limpa.includes("tudo") ||
+      limpa.includes("total") ||
+      limpa.includes("geral") ||
+      limpa.includes("toda a base") ||
+      limpa.includes("todo o banco") ||
+      limpa.includes("os contratos") ||
+      limpa.includes("as ordens") ||
+      limpa.includes("as contas") ||
+      limpa.includes("as notas") ||
+      limpa.includes("os produtos");
+
+    // 0.1 MASTER: EXCLUSÃO EM MASSA DE CONTRATOS DA GESTÃO DE CONTRATOS (/contratos)
+    const isComandoExcluirTodosContratos =
+      (limpa.includes("contrato") || limpa.includes("contratos")) &&
+      !limpa.includes("internet") &&
+      !limpa.includes("provedor") &&
+      (isPalavraExcluir || limpa.includes("cancelar todos") || limpa.includes("encerrar todos")) &&
+      (isPalavraTudo ||
+        limpa.includes("gestao de contratos") ||
+        limpa.includes("gestao de contrato") ||
+        limpa.includes("tela de contratos") ||
+        limpa.includes("tela contratos") ||
+        limpa.includes("tela gestao de contratos") ||
+        limpa.includes("modulo de contratos"));
+
+    // 0.2 MASTER: EXCLUSÃO EM MASSA DE CONTRATOS DE INTERNET (/contrato-internet)
+    const isComandoExcluirTodosContratosInternet =
+      (limpa.includes("contrato") || limpa.includes("contratos") || limpa.includes("assinante") || limpa.includes("assinantes") || limpa.includes("clientes internet")) &&
+      (limpa.includes("internet") || limpa.includes("provedor") || limpa.includes("contrato-internet") || limpa.includes("fidelidade")) &&
+      isPalavraExcluir &&
+      (isPalavraTudo || limpa.includes("tela contrato internet") || limpa.includes("tela contratos internet"));
+
+    // 0.3 MASTER: EXCLUSÃO EM MASSA DE ORDENS DE SERVIÇO (O.S) (/ordens)
+    // NOTA: Protegido contra falso-positivo com o artigo "os" em português
+    const isComandoExcluirTodasOS =
+      !limpa.includes("contrato") &&
+      !limpa.includes("produto") &&
+      !limpa.includes("cliente") &&
+      !limpa.includes("conta") &&
+      !limpa.includes("nota") &&
+      !limpa.includes("usuario") &&
+      !limpa.includes("chamado") &&
+      !limpa.includes("uniforme") &&
+      (
+        limpa.includes("ordem de servico") ||
+        limpa.includes("ordens de servico") ||
+        limpa.includes("ordem de servicos") ||
+        limpa.includes("ordens de servicos") ||
+        limpa.includes("todas as os") ||
+        limpa.includes("todas as o.s") ||
+        limpa.includes("todas os") ||
+        limpa.includes("das os") ||
+        limpa.includes("as ordens") ||
+        limpa.includes("todas as ordens") ||
+        limpa.includes("todas ordens") ||
+        limpa.includes("zerar ordens") ||
+        limpa.includes("resetar ordens") ||
+        limpa.includes("limpar ordens") ||
+        limpa.includes("apagar ordens") ||
+        limpa.includes("excluir ordens") ||
+        limpa.includes("exclusao em massa de os") ||
+        limpa.includes("exclusao em massa das os") ||
+        limpa.includes("zerar todas as os") ||
+        (isPalavraExcluir && isPalavraTudo && (limpa.includes("ordem") || limpa.includes("ordens") || /\b(o\.s|o\.s\.)\b/.test(limpa)))
+      );
+
+    // 0.4 MASTER: EXCLUSÃO EM MASSA DE CONTAS A PAGAR / RECEBER (/contas)
+    const isComandoExcluirTodasContas =
+      !limpa.includes("contrato") &&
+      !limpa.includes("ordem") &&
+      !limpa.includes("produto") &&
+      (limpa.includes("conta") || limpa.includes("contas") || limpa.includes("despesas") || limpa.includes("receitas") || limpa.includes("lancamentos") || limpa.includes("boletos") || limpa.includes("gestao de contas")) &&
+      isPalavraExcluir &&
+      isPalavraTudo;
+
+    // 0.5 MASTER: EXCLUSÃO EM MASSA DE PRODUTOS / ESTOQUE (/estoque)
+    const isComandoExcluirTodosProdutos =
+      !limpa.includes("contrato") &&
+      !limpa.includes("ordem") &&
+      !limpa.includes("conta") &&
+      (limpa.includes("produto") || limpa.includes("produtos") || limpa.includes("estoque") || limpa.includes("almoxarifado") || limpa.includes("inventario")) &&
+      isPalavraExcluir &&
+      isPalavraTudo;
+
+    // 0.6 MASTER: EXCLUSÃO EM MASSA DE NOTAS FISCAIS (/notas & /controle-notas)
+    const isComandoExcluirTodasNotas =
+      !limpa.includes("contrato") &&
+      !limpa.includes("ordem") &&
+      !limpa.includes("conta") &&
+      (limpa.includes("nota fiscal") || limpa.includes("notas fiscais") || limpa.includes("nfe") || limpa.includes("danfe") || limpa.includes("controle de notas") || limpa.includes("todas as notas") || limpa.includes("todas notas")) &&
+      isPalavraExcluir &&
+      isPalavraTudo;
+
+    // 0.7 MASTER: LIMPEZA DE SIMULAÇÕES (/simulador)
+    const isComandoLimparSimulacoes =
+      (limpa.includes("simulacao") || limpa.includes("simulacoes") || limpa.includes("simulador")) &&
+      isPalavraExcluir &&
+      (isPalavraTudo || limpa.includes("historico"));
+
+    const isComandoAdminGeral =
+      isComandoExcluirTodosContratos ||
+      isComandoExcluirTodosContratosInternet ||
+      isComandoExcluirTodasOS ||
+      isComandoExcluirTodasContas ||
+      isComandoExcluirTodosProdutos ||
+      isComandoExcluirTodasNotas ||
+      isComandoLimparSimulacoes ||
+      limpa.includes("manutencao") ||
+      limpa.includes("desconectar") ||
+      limpa.includes("deslogar") ||
+      limpa.includes("encerrar sessao") ||
+      limpa.includes("derrubar usuario") ||
+      limpa.includes("bloquear usuario") ||
+      limpa.includes("bloquear acesso") ||
+      limpa.includes("bloquear o usuario") ||
+      limpa.includes("desbloquear usuario") ||
+      limpa.includes("desbloquear acesso") ||
+      limpa.includes("desbloquear o usuario") ||
+      limpa.includes("liberar acesso do usuario") ||
+      limpa.includes("usuarios bloqueados") ||
+      limpa.includes("status das manutencoes") ||
+      limpa.includes("status do sistema") ||
+      limpa.includes("servico master") ||
+      limpa.includes("servicos master") ||
+      limpa.includes("comandos master") ||
+      limpa.includes("comando master") ||
+      limpa.includes("painel master") ||
+      limpa.includes("menu master") ||
+      limpa.includes("exclusao em massa") ||
+      limpa.includes("excluir em massa") ||
+      limpa.includes("apagar em massa") ||
+      limpa.includes("deletar em massa") ||
+      ((limpa.includes("colocar") || limpa.includes("adicionar") || limpa.includes("ativar") || limpa.includes("tirar") || limpa.includes("remover") || limpa.includes("liberar") || limpa.includes("desativar")) && (limpa.includes("manutencao") || limpa.includes("tela")));
+
+    if (isComandoAdminGeral) {
+      // --- 0.1 COMANDO MASTER: EXCLUSÃO EM MASSA DE CONTRATOS EMPRESARIAIS ---
+      if (isComandoExcluirTodosContratos) {
+        if (!userIsAdmin) {
+          return {
+            sucesso: false,
+            texto: `⛔ **Acesso Restrito aos Serviços Master JSA**\n\nA **Exclusão em Massa de Contratos** é uma rotina de nível **MASTER**, exclusiva para administradores credenciados do **Sistema JSA**.\n\n⚠️ Se você precisa encerrar um contrato específico, solicite à administração ou abra um chamado técnico.`,
+            temAcaoNavegacao: true,
+            acaoTexto: "🎧 Abrir Chamado de Suporte",
+            acaoRota: "/chamados",
+            temBotaoWhats: false,
+          };
+        }
+
+        try {
+          const totalRemovidos = excluirTodosContratos(
+            "Exclusão em massa de Contratos solicitada via Assistente JSA (Serviço Master)",
+            user
+          );
+
+          try {
+            window.dispatchEvent(new Event("contratos-atualizados"));
+            window.dispatchEvent(new Event("storage"));
+          } catch {}
+
+          toast.warn(`🗑️ Serviço Master: Todos os ${totalRemovidos} Contratos foram removidos!`);
+          setTimeout(() => navigate("/contratos"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `👑 **SERVIÇO MASTER EXECUTADO COM SUCESSO!** ⚡\n\n🗑️ **Exclusão em Massa de Contratos Concluída**\n\n• **Operação**: Limpeza Total da Base de Gestão de Contratos\n• **Total de Registros Removidos**: **${totalRemovidos} Contrato(s)**\n• **Módulo**: 📄 **Gestão de Contratos** (\`/contratos\`)\n• **Status do Banco de Dados**: 🟢 **Zerado e Sincronizado**\n• **Autorizador Master**: \`${user?.name || user?.nome || user?.email || "Administrador Master"}\`\n• **Data e Hora**: \`${new Date().toLocaleString("pt-BR")}\`\n• **Auditoria**: Registrado nos Logs de Segurança e Notificado aos Gestores.\n\nTodos os contratos empresariais foram excluídos com sucesso e a tela foi atualizada em tempo real!`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Acessar Gestão de Contratos",
+            acaoRota: "/contratos",
+            temBotaoWhats: false,
+          };
+        } catch (err) {
+          console.error("Erro ao processar exclusão em massa de contratos:", err);
+          return {
+            sucesso: false,
+            texto: `❌ **Falha ao Executar Serviço Master**\n\nOcorreu um erro ao processar a exclusão em massa dos contratos. Por favor, tente novamente ou verifique os logs do sistema.`,
+            temBotaoWhats: true,
+            whatsTexto: "Falar com o Suporte Técnico no WhatsApp",
+          };
+        }
+      }
+
+      // --- 0.2 COMANDO MASTER: EXCLUSÃO EM MASSA DE CONTRATOS DE INTERNET ---
+      if (isComandoExcluirTodosContratosInternet) {
+        if (!userIsAdmin) {
+          return {
+            sucesso: false,
+            texto: `⛔ **Acesso Restrito aos Serviços Master JSA**\n\nA **Exclusão em Massa de Contratos de Internet** é exclusiva para administradores credenciados do **Sistema JSA**.`,
+            temAcaoNavegacao: true,
+            acaoTexto: "🎧 Abrir Chamado de Suporte",
+            acaoRota: "/chamados",
+            temBotaoWhats: false,
+          };
+        }
+
+        try {
+          let totalRemovidos = 0;
+          try {
+            const raw = localStorage.getItem("contratosInternet");
+            if (raw) totalRemovidos = JSON.parse(raw).length;
+          } catch {}
+
+          localStorage.setItem("contratosInternet", JSON.stringify([]));
+          try {
+            window.dispatchEvent(new Event("contratos-internet-atualizados"));
+            window.dispatchEvent(new Event("storage"));
+          } catch {}
+
+          toast.warn(`🗑️ Serviço Master: Todos os ${totalRemovidos} Contratos de Internet foram removidos!`);
+          setTimeout(() => navigate("/contrato-internet"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `👑 **SERVIÇO MASTER EXECUTADO COM SUCESSO!** ⚡\n\n🗑️ **Exclusão em Massa de Contratos de Internet Concluída**\n\n• **Operação**: Limpeza Total da Base de Assinantes de Internet\n• **Total de Registros Removidos**: **${totalRemovidos} Assinante(s)**\n• **Módulo**: 🌐 **Contrato Internet / Provedor** (\`/contrato-internet\`)\n• **Status**: 🟢 **Zerado e Sincronizado**\n• **Autorizador Master**: \`${user?.name || user?.nome || user?.email || "Administrador Master"}\`\n• **Data e Hora**: \`${new Date().toLocaleString("pt-BR")}\`\n\nTodos os cadastros e contratos de internet foram removidos e a tela foi atualizada em tempo real!`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Acessar Contrato Internet",
+            acaoRota: "/contrato-internet",
+            temBotaoWhats: false,
+          };
+        } catch (err) {
+          console.error("Erro ao processar exclusão em massa de contratos de internet:", err);
+          return {
+            sucesso: false,
+            texto: `❌ **Falha ao Executar Serviço Master**`,
+            temBotaoWhats: true,
+            whatsTexto: "Falar com o Suporte Técnico no WhatsApp",
+          };
+        }
+      }
+
+      // --- 0.3 COMANDO MASTER: EXCLUSÃO EM MASSA DE ORDENS DE SERVIÇO (O.S) ---
+      if (isComandoExcluirTodasOS) {
+        if (!userIsAdmin) {
+          return {
+            sucesso: false,
+            texto: `⛔ **Acesso Restrito aos Serviços Master JSA**\n\nA **Exclusão em Massa de Ordens de Serviço** é uma rotina de nível **MASTER**, exclusiva para administradores credenciados do **Sistema JSA**.\n\n⚠️ Usuários comuns não possuem autorização para executar a purga da base de dados. Se você precisa de cancelamento de uma O.S específica, solicite à administração ou abra um chamado técnico.`,
+            temAcaoNavegacao: true,
+            acaoTexto: "🎧 Abrir Chamado de Suporte",
+            acaoRota: "/chamados",
+            temBotaoWhats: false,
+          };
+        }
+
+        try {
+          let totalRemovidas = 0;
+          try {
+            const raw = localStorage.getItem("ordens");
+            if (raw) totalRemovidas = JSON.parse(raw).length;
+          } catch {}
+
+          excluirTodasOrdens(
+            "Exclusão em massa de Ordens de Serviço solicitada via Assistente JSA (Serviço Master)",
+            user
+          );
+
+          toast.warn(`🗑️ Serviço Master: Todas as ${totalRemovidas} Ordens de Serviço foram removidas!`);
+          setTimeout(() => navigate("/ordens"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `👑 **SERVIÇO MASTER EXECUTADO COM SUCESSO!** ⚡\n\n🗑️ **Exclusão em Massa de Ordens de Serviço Concluída**\n\n• **Operação**: Limpeza Total da Base de Ordens de Serviço (O.S)\n• **Total de Registros Removidos**: **${totalRemovidas} O.S.**\n• **Status do Banco de Dados**: 🟢 **Zerado e Sincronizado**\n• **Autorizador Master**: \`${user?.name || user?.nome || user?.email || "Administrador Master"}\`\n• **Data e Hora**: \`${new Date().toLocaleString("pt-BR")}\`\n• **Auditoria & Alertas**: Registrado nos Logs de Segurança do Sistema e notificado via Telegram.\n\nTodas as Ordens de Serviço foram purgadas da base e o sistema foi atualizado em tempo real!`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Acessar Ordens de Serviço (O.S)",
+            acaoRota: "/ordens",
+            temBotaoWhats: false,
+          };
+        } catch (err) {
+          console.error("Erro ao processar exclusão em massa de OS:", err);
+          return {
+            sucesso: false,
+            texto: `❌ **Falha ao Executar Serviço Master**\n\nOcorreu um erro ao processar a exclusão em massa das Ordens de Serviço. Por favor, tente novamente ou verifique os logs do sistema.`,
+            temBotaoWhats: true,
+            whatsTexto: "Falar com o Suporte Técnico no WhatsApp",
+          };
+        }
+      }
+
+      // --- 0.4 COMANDO MASTER: EXCLUSÃO EM MASSA DE CONTAS A PAGAR / RECEBER ---
+      if (isComandoExcluirTodasContas) {
+        if (!userIsAdmin) {
+          return {
+            sucesso: false,
+            texto: `⛔ **Acesso Restrito aos Serviços Master JSA**\n\nA **Exclusão em Massa de Contas** é exclusiva para administradores credenciados do **Sistema JSA**.`,
+            temAcaoNavegacao: true,
+            acaoTexto: "🎧 Abrir Chamado de Suporte",
+            acaoRota: "/chamados",
+            temBotaoWhats: false,
+          };
+        }
+
+        try {
+          const totalRemovidas = excluirTodasContas(
+            "Exclusão em massa de Contas solicitada via Assistente JSA (Serviço Master)",
+            user
+          );
+
+          try {
+            window.dispatchEvent(new Event("contas-atualizadas"));
+            window.dispatchEvent(new Event("storage"));
+          } catch {}
+
+          toast.warn(`🗑️ Serviço Master: Todas as ${totalRemovidas} Contas foram excluídas!`);
+          setTimeout(() => navigate("/contas"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `👑 **SERVIÇO MASTER EXECUTADO COM SUCESSO!** ⚡\n\n🗑️ **Exclusão em Massa de Contas Concluída**\n\n• **Operação**: Limpeza Total de Lançamentos Financeiros (A Pagar e A Receber)\n• **Total de Registros Removidos**: **${totalRemovidas} Conta(s)**\n• **Módulo**: 💳 **Gestão de Contas** (\`/contas\`)\n• **Status**: 🟢 **Zerado e Sincronizado**\n• **Autorizador Master**: \`${user?.name || user?.nome || user?.email || "Administrador Master"}\`\n• **Data e Hora**: \`${new Date().toLocaleString("pt-BR")}\`\n\nTodas as contas foram excluídas do sistema com sucesso!`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Acessar Gestão de Contas",
+            acaoRota: "/contas",
+            temBotaoWhats: false,
+          };
+        } catch (err) {
+          console.error("Erro ao processar exclusão em massa de contas:", err);
+          return {
+            sucesso: false,
+            texto: `❌ **Falha ao Executar Serviço Master**`,
+            temBotaoWhats: true,
+            whatsTexto: "Falar com o Suporte Técnico no WhatsApp",
+          };
+        }
+      }
+
+      // --- 0.5 COMANDO MASTER: EXCLUSÃO EM MASSA DE PRODUTOS / ESTOQUE ---
+      if (isComandoExcluirTodosProdutos) {
+        if (!userIsAdmin) {
+          return {
+            sucesso: false,
+            texto: `⛔ **Acesso Restrito aos Serviços Master JSA**\n\nA **Exclusão em Massa do Estoque** é exclusiva para administradores credenciados do **Sistema JSA**.`,
+            temAcaoNavegacao: true,
+            acaoTexto: "🎧 Abrir Chamado de Suporte",
+            acaoRota: "/chamados",
+            temBotaoWhats: false,
+          };
+        }
+
+        try {
+          const totalRemovidos = excluirTodosProdutos(
+            "Exclusão em massa de Produtos solicitada via Assistente JSA (Serviço Master)",
+            user
+          );
+
+          try {
+            window.dispatchEvent(new Event("estoque-atualizado"));
+            window.dispatchEvent(new Event("storage"));
+          } catch {}
+
+          toast.warn(`🗑️ Serviço Master: Todos os ${totalRemovidos} Produtos do estoque foram removidos!`);
+          setTimeout(() => navigate("/estoque"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `👑 **SERVIÇO MASTER EXECUTADO COM SUCESSO!** ⚡\n\n🗑️ **Exclusão em Massa do Estoque Concluída**\n\n• **Operação**: Limpeza Total de Produtos e Materiais\n• **Total de Registros Removidos**: **${totalRemovidos} Produto(s)**\n• **Módulo**: 📦 **Controle de Estoque** (\`/estoque\`)\n• **Status**: 🟢 **Zerado e Sincronizado**\n• **Autorizador Master**: \`${user?.name || user?.nome || user?.email || "Administrador Master"}\`\n• **Data e Hora**: \`${new Date().toLocaleString("pt-BR")}\`\n\nTodo o estoque foi zerado com sucesso!`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Acessar Controle de Estoque",
+            acaoRota: "/estoque",
+            temBotaoWhats: false,
+          };
+        } catch (err) {
+          console.error("Erro ao processar exclusão em massa de produtos:", err);
+          return {
+            sucesso: false,
+            texto: `❌ **Falha ao Executar Serviço Master**`,
+            temBotaoWhats: true,
+            whatsTexto: "Falar com o Suporte Técnico no WhatsApp",
+          };
+        }
+      }
+
+      // --- 0.6 COMANDO MASTER: EXCLUSÃO EM MASSA DE NOTAS FISCAIS ---
+      if (isComandoExcluirTodasNotas) {
+        if (!userIsAdmin) {
+          return {
+            sucesso: false,
+            texto: `⛔ **Acesso Restrito aos Serviços Master JSA**\n\nA **Exclusão em Massa de Notas Fiscais** é exclusiva para administradores credenciados do **Sistema JSA**.`,
+            temAcaoNavegacao: true,
+            acaoTexto: "🎧 Abrir Chamado de Suporte",
+            acaoRota: "/chamados",
+            temBotaoWhats: false,
+          };
+        }
+
+        try {
+          const tot1 = excluirTodasNotas("Exclusão via Assistente JSA", user);
+          const tot2 = excluirTodosControleNotas("Exclusão via Assistente JSA", user);
+          const totalRemovidas = Number(tot1 || 0) + Number(tot2 || 0);
+
+          try {
+            window.dispatchEvent(new Event("notas-atualizadas"));
+            window.dispatchEvent(new Event("controle-notas-atualizado"));
+            window.dispatchEvent(new Event("storage"));
+          } catch {}
+
+          toast.warn(`🗑️ Serviço Master: Todas as ${totalRemovidas} Notas Fiscais foram removidas!`);
+          setTimeout(() => navigate("/controle-notas"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `👑 **SERVIÇO MASTER EXECUTADO COM SUCESSO!** ⚡\n\n🗑️ **Exclusão em Massa de Notas Fiscais Concluída**\n\n• **Operação**: Limpeza Total de NF-e e Controle de Notas Recebidas\n• **Total de Registros Removidos**: **${totalRemovidas} Nota(s)**\n• **Módulos**: 🧾 **Notas Fiscais** e **Controle de Notas**\n• **Status**: 🟢 **Zerado e Sincronizado**\n• **Autorizador Master**: \`${user?.name || user?.nome || user?.email || "Administrador Master"}\`\n• **Data e Hora**: \`${new Date().toLocaleString("pt-BR")}\`\n\nTodas as notas fiscais foram purgadas com sucesso!`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Acessar Controle de Notas",
+            acaoRota: "/controle-notas",
+            temBotaoWhats: false,
+          };
+        } catch (err) {
+          console.error("Erro ao processar exclusão em massa de notas:", err);
+          return {
+            sucesso: false,
+            texto: `❌ **Falha ao Executar Serviço Master**`,
+            temBotaoWhats: true,
+            whatsTexto: "Falar com o Suporte Técnico no WhatsApp",
+          };
+        }
+      }
+
+      // --- 0.7 COMANDO MASTER: LIMPEZA DE SIMULAÇÕES ---
+      if (isComandoLimparSimulacoes) {
+        if (!userIsAdmin) {
+          return {
+            sucesso: false,
+            texto: `⛔ **Acesso Restrito aos Serviços Master JSA**`,
+            temAcaoNavegacao: true,
+            acaoTexto: "🎧 Abrir Chamado de Suporte",
+            acaoRota: "/chamados",
+            temBotaoWhats: false,
+          };
+        }
+
+        try {
+          localStorage.setItem("simulacoes_historico", JSON.stringify([]));
+          try {
+            window.dispatchEvent(new Event("simulacoes-atualizadas"));
+            window.dispatchEvent(new Event("storage"));
+          } catch {}
+
+          toast.warn("🗑️ Histórico de simulações de crédito zerado!");
+          setTimeout(() => navigate("/simulador"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `👑 **SERVIÇO MASTER EXECUTADO COM SUCESSO!** ⚡\n\n🗑️ **Histórico de Simulações Limpo com Sucesso!**\n\n• **Módulo**: 💳 **Simulador de Créditos & Maquininha**\n• **Status**: 🟢 **Histórico Zerado**`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Acessar Simulador de Créditos",
+            acaoRota: "/simulador",
+            temBotaoWhats: false,
+          };
+        } catch (err) {}
+      }
+
+      // --- 0.8 COMANDO MASTER: CENTRAL E GUIA DE SERVIÇOS MASTER ---
+      const isComandoServicosMaster =
+        limpa.includes("servicos master") ||
+        limpa.includes("servico master") ||
+        limpa.includes("servicos masters") ||
+        limpa.includes("comandos master") ||
+        limpa.includes("comando master") ||
+        limpa.includes("painel master") ||
+        limpa.includes("menu master") ||
+        limpa.includes("acoes master") ||
+        limpa.includes("funcoes master");
+
+      if (isComandoServicosMaster) {
+        if (!userIsAdmin) {
+          return {
+            sucesso: false,
+            texto: `⛔ **Acesso Restrito aos Serviços Master JSA**\n\nOs **Serviços Master** são rotinas administrativas de alto nível para purga de dados, controle de sessões e manutenções críticas, restritos a administradores credenciados.`,
+            temAcaoNavegacao: true,
+            acaoTexto: "🎧 Abrir Chamado de Suporte",
+            acaoRota: "/chamados",
+            temBotaoWhats: false,
+          };
+        }
+
+        const statusAtual = obterStatusLocal();
+        const rawUsers = localStorage.getItem("users") || "[]";
+        let usersList = [];
+        try { usersList = JSON.parse(rawUsers); } catch {}
+        const rawOrdens = localStorage.getItem("ordens") || "[]";
+        let ordensList = [];
+        try { ordensList = JSON.parse(rawOrdens); } catch {}
+        const rawContratos = localStorage.getItem("contratos") || "[]";
+        let contratosList = [];
+        try { contratosList = JSON.parse(rawContratos); } catch {}
+        const rawContratosInt = localStorage.getItem("contratosInternet") || "[]";
+        let contratosIntList = [];
+        try { contratosIntList = JSON.parse(rawContratosInt); } catch {}
+
+        return {
+          sucesso: true,
+          texto: `👑 **Central de Serviços Master JSA (Acesso Administrativo Master Autorizado)**\n\nIdentifiquei suas credenciais de Administrador. Aqui estão as operações e rotinas que posso executar imediatamente para você sob demanda:\n\n🛠️ **1. Purga e Gestão em Massa de Dados:**\n• *"Excluir todos os contratos da gestão de contratos"* (Exclui os ${contratosList.length} contratos empresariais)\n• *"Excluir todos os contratos de internet"* (Exclui os ${contratosIntList.length} cadastros de assinantes)\n• *"Excluir todas as ordens de serviço"* (Exclui as ${ordensList.length} O.S cadastradas)\n• *"Excluir todas as contas"* (Zera lançamentos de despesas e receitas)\n• *"Excluir todos os produtos do estoque"* (Zera o inventário)\n• *"Excluir todas as notas fiscais"* (Zera notas fiscais e controle de notas)\n• *"Limpar todas as simulações"* (Zera o histórico de simulações de crédito)\n\n🚪 **2. Controle Master de Sessões & Conexões:**\n• *"Desconectar todos os usuários"* (Derruba todas as sessões ativas imediatamente)\n• *"Desconectar usuário [Nome/Email]"* (Encerra a sessão de um usuário específico)\n• *"Bloquear usuário [Nome/Email]"* (Suspende o login do usuário)\n• *"Desbloquear usuário [Nome/Email]"* (Reativa o acesso do usuário)\n\n🚧 **3. Controle Master de Manutenções:**\n• *"Colocar tela [Nome] em manutenção"* (Status atual: ${statusAtual.emManutencao ? `🟡 Ativa em ${statusAtual.tela}` : "🟢 Todas liberadas"})\n• *"Tirar manutenção de todas as telas"*\n• *"Status das manutenções do sistema"*\n\n💡 *Para executar qualquer operação, basta digitar o que deseja diretamente no chat!*`,
+          temBotaoWhats: false,
+        };
+      }
+
+      // --- 0.3 COMANDO: COLOCAR / REMOVER TELA EM MANUTENÇÃO ---
+      const isAcaoManutencao =
+        limpa.includes("manutencao") ||
+        ((limpa.includes("colocar") || limpa.includes("adicionar") || limpa.includes("ativar") || limpa.includes("tirar") || limpa.includes("remover") || limpa.includes("liberar") || limpa.includes("desativar")) && (limpa.includes("tela") || limpa.includes("sistema")));
+
+      if (isAcaoManutencao) {
+        if (!userIsAdmin) {
+          return {
+            sucesso: false,
+            texto: `⛔ **Acesso Restrito ao Administrador**\n\nO controle de manutenções de telas e módulos é restrito exclusivamente a administradores credenciados do **Sistema JSA**.\n\nSe você identificou alguma instabilidade, por favor abra um chamado técnico para que a equipe de TI avalie sua solicitação.`,
+            temAcaoNavegacao: true,
+            acaoTexto: "🎧 Abrir Chamado de Suporte",
+            acaoRota: "/chamados",
+            temBotaoWhats: false,
+          };
+        }
+
+        const isRemover =
+          limpa.includes("tirar") ||
+          limpa.includes("remover") ||
+          limpa.includes("liberar") ||
+          limpa.includes("desativar") ||
+          limpa.includes("concluir") ||
+          limpa.includes("desfazer") ||
+          limpa.includes("finalizar");
+
+        // Identifica qual tela o administrador citou
+        let telaAlvoConfig = null;
+
+        if (
+          limpa.includes("geral") ||
+          limpa.includes("todas as telas") ||
+          limpa.includes("sistema todo") ||
+          limpa.includes("todo o sistema") ||
+          limpa.includes("todo sistema") ||
+          limpa.includes("todas") ||
+          (limpa.includes("sistema") && !limpa.includes("contas") && !limpa.includes("notas") && !limpa.includes("ordens") && !limpa.includes("estoque"))
+        ) {
+          telaAlvoConfig = { nome: "Sistema (Todas as Telas)", key: "*", icon: "🛠️" };
+        } else {
+          for (const t of TELAS_SISTEMA_CONFIG) {
+            const nomeClean = t.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            const keyClean = t.key.toLowerCase();
+            const aliasesClean = (t.aliases || []).map((a) => a.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+
+            // Match estrito para evitar colisão entre Notas Fiscais e Controle de Notas
+            if (t.key === "controle-notas") {
+              if (limpa.includes("controle de notas") || limpa.includes("controle notas") || limpa.includes("controle de nota")) {
+                telaAlvoConfig = t;
+                break;
+              }
+            } else if (t.key === "notas") {
+              if ((limpa.includes("notas fiscais") || limpa.includes("nota fiscal") || limpa.includes("nfe") || limpa.includes("tela de notas") || limpa.includes("tela notas") || limpa.includes("notas")) && !limpa.includes("controle")) {
+                telaAlvoConfig = t;
+                break;
+              }
+            } else {
+              if (limpa.includes(nomeClean) || limpa.includes(keyClean) || aliasesClean.some((al) => limpa.includes(al))) {
+                telaAlvoConfig = t;
+                break;
+              }
+            }
+          }
+        }
+
+        const nomeAdmin = user?.name || user?.nome || user?.email || "Administrador Master";
+
+        if (isRemover) {
+          salvarStatusSistema(
+            { emManutencao: false, tela: "", mensagem: "" },
+            nomeAdmin
+          );
+          toast.success(telaAlvoConfig ? `✅ Manutenção da tela ${telaAlvoConfig.nome} FINALIZADA!` : "✅ Manutenção do sistema desativada!");
+          return {
+            sucesso: true,
+            texto: `✅ **Manutenção Finalizada com Sucesso!**\n\n• **Módulo / Tela**: ${telaAlvoConfig ? `${telaAlvoConfig.icon || "💻"} **${telaAlvoConfig.nome}**` : "Todas as Telas (Sistema Completo)"}\n• **Status**: 🟢 **LIBERADA PARA ACESSO NORMAL**\n• **Autorizado por**: \`${nomeAdmin}\` às ${new Date().toLocaleTimeString("pt-BR")}\n\nTodos os usuários com permissão já podem navegar e utilizar as funcionalidades normalmente!`,
+            temBotaoWhats: false,
+          };
+        } else {
+          // Ativação da Manutenção
+          const nomeTela = telaAlvoConfig ? telaAlvoConfig.nome : "Gestão de Contas";
+          const iconTela = telaAlvoConfig ? telaAlvoConfig.icon || "🛠️" : "💳";
+
+          let tipoManutencao = "ajuste";
+          if (limpa.includes("urgente") || limpa.includes("critico") || limpa.includes("emergencia")) {
+            tipoManutencao = "urgente";
+          } else if (limpa.includes("programada") || limpa.includes("preventiva")) {
+            tipoManutencao = "programada";
+          } else if (limpa.includes("melhoria") || limpa.includes("atualizacao") || limpa.includes("update")) {
+            tipoManutencao = "melhoria";
+          } else if (limpa.includes("ajuste") || limpa.includes("correcao")) {
+            tipoManutencao = "ajuste";
+          }
+
+          const mensagemManutencao = `A tela ${nomeTela} está passando por manutenção programada preventiva (${tipoManutencao.toUpperCase()}) da equipe técnica.`;
+
+          salvarStatusSistema(
+            {
+              emManutencao: true,
+              tela: nomeTela,
+              mensagem: mensagemManutencao,
+              tipo: tipoManutencao,
+            },
+            nomeAdmin
+          );
+
+          toast.warn(`⚠️ Tela ${nomeTela} colocada em MANUTENÇÃO (${tipoManutencao.toUpperCase()})!`);
+
+          return {
+            sucesso: true,
+            texto: `🛠️ **Tela Colocada em Manutenção com Sucesso!**\n\n• **Tela / Módulo**: ${iconTela} **${nomeTela}**\n• **Tipo de Manutenção**: 🟡 **${tipoManutencao.toUpperCase()}**\n• **Status**: 🔴 **EM MANUTENÇÃO ATIVA**\n• **Comportamento**: Usuários comuns verão aviso de ajuste e manutenção ativa\n• **Acesso Administrativo**: Liberado para testes da equipe técnica\n• **Registrado por**: \`${nomeAdmin}\` às ${new Date().toLocaleTimeString("pt-BR")}\n\n💡 *Para liberar a tela novamente a qualquer momento, basta dizer: "Tirar tela ${nomeTela} de manutenção" ou "Liberar todo o sistema da manutenção".*`,
+            temBotaoWhats: false,
+          };
+        }
+      }
+
+      // Se NÃO for administrador para os outros comandos administrativos
+      if (!userIsAdmin) {
+        return {
+          sucesso: false,
+          texto: `⛔ **Acesso Restrito ao Administrador**\n\nEsta operação é restrita exclusivamente a administradores credenciados do **Sistema JSA**.\n\nSe você precisa de manutenção em alguma tela ou alteração de permissão, por favor abra um chamado técnico para que a equipe de TI avalie sua solicitação.`,
+          temAcaoNavegacao: true,
+          acaoTexto: "🎧 Abrir Chamado de Suporte",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+
+      // --- 0.4 COMANDO: DESCONECTAR USUÁRIO ---
+      const isComandoDesconectar =
+        limpa.includes("desconectar") ||
+        limpa.includes("deslogar") ||
+        limpa.includes("encerrar sessao") ||
+        limpa.includes("derrubar usuario");
+
+      if (isComandoDesconectar) {
+        if (limpa.includes("todos") || limpa.includes("todas")) {
+          try {
+            localStorage.setItem("desconectar_todos_usuarios_evento", Date.now().toString());
+            window.dispatchEvent(new CustomEvent("force_user_logout", { detail: { all: true } }));
+          } catch {}
+          toast.warn("🚪 Todas as sessões de usuários comuns foram desconectadas!");
+          return {
+            sucesso: true,
+            texto: `🚪 **Todas as Sessões de Usuários Desconectadas!**\n\nTodos os usuários com sessão ativa no sistema foram desconectados imediatamente. Suas permissões e contas permanecem intactas, mas precisarão fazer login novamente.`,
+            temBotaoWhats: false,
+          };
+        }
+
+        const rawUsers = localStorage.getItem("users") || localStorage.getItem("auth_users") || "[]";
+        let usersList = [];
+        try {
+          usersList = JSON.parse(rawUsers);
+        } catch {}
+
+        let matchedUser = null;
+        for (const u of usersList) {
+          const uNome = String(u.name || u.nome || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+          const uEmail = String(u.email || "").toLowerCase().trim();
+          const uUsername = String(u.username || "").toLowerCase().trim();
+
+          if (
+            (uNome && limpa.includes(uNome)) ||
+            (uEmail && limpa.includes(uEmail)) ||
+            (uUsername && limpa.includes(uUsername)) ||
+            (limpa.includes("user teste") && (uNome.includes("teste") || uUsername.includes("teste") || uEmail.includes("teste")))
+          ) {
+            matchedUser = u;
+            break;
+          }
+        }
+
+        if (matchedUser) {
+          try {
+            localStorage.setItem(
+              "usuario_desconectado_admin",
+              JSON.stringify({
+                email: matchedUser.email,
+                username: matchedUser.username,
+                userId: matchedUser.id,
+                timestamp: Date.now(),
+              })
+            );
+            window.dispatchEvent(
+              new CustomEvent("force_user_logout", {
+                detail: {
+                  email: matchedUser.email,
+                  username: matchedUser.username,
+                  userId: matchedUser.id,
+                },
+              })
+            );
+            api.post("/auth/logout", { email: matchedUser.email, userId: matchedUser.id }).catch(() => {});
+          } catch {}
+
+          toast.warn(`🚪 Usuário ${matchedUser.name || matchedUser.email} desconectado com sucesso!`);
+
+          return {
+            sucesso: true,
+            texto: `🚪 **Usuário Desconectado com Sucesso!**\n\n• **Nome**: **${matchedUser.name || matchedUser.nome || matchedUser.username}**\n• **E-mail**: \`${matchedUser.email}\`\n• **Status**: Sessão encerrada forçadamente pelo Administrador.\n\nO usuário foi redirecionado imediatamente para a tela de login.`,
+            temBotaoWhats: false,
+          };
+        } else {
+          const nomesDisponiveis = usersList.slice(0, 6).map((u) => `• \`${u.name || u.email}\``).join("\n");
+          return {
+            sucesso: false,
+            texto: `⚠️ Não consegui localizar o usuário solicitado para desconectar.\n\nPor favor, informe o nome ou e-mail exato do usuário (ex: *"Desconectar usuário user teste"* ou *"Desconectar usuario@email.com"*).\n\n👥 **Usuários cadastrados no sistema**:\n${nomesDisponiveis}`,
+            temBotaoWhats: false,
+          };
+        }
+      }
+
+      // --- 0.5 COMANDO: BLOQUEAR OU DESBLOQUEAR USUÁRIO ---
+      const isComandoBloqueio =
+        limpa.includes("bloquear") ||
+        limpa.includes("bloqueio") ||
+        limpa.includes("desbloquear") ||
+        limpa.includes("desbloqueio") ||
+        limpa.includes("liberar acesso");
+
+      if (isComandoBloqueio) {
+        const isDesbloquear =
+          limpa.includes("desbloquear") ||
+          limpa.includes("desbloqueio") ||
+          limpa.includes("liberar") ||
+          limpa.includes("reativar");
+
+        const rawUsers = localStorage.getItem("users") || localStorage.getItem("auth_users") || "[]";
+        let usersList = [];
+        try {
+          usersList = JSON.parse(rawUsers);
+        } catch {}
+
+        let matchedIndex = -1;
+        for (let i = 0; i < usersList.length; i++) {
+          const u = usersList[i];
+          const uNome = String(u.name || u.nome || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+          const uEmail = String(u.email || "").toLowerCase().trim();
+          const uUsername = String(u.username || "").toLowerCase().trim();
+
+          if (
+            (uNome && limpa.includes(uNome)) ||
+            (uEmail && limpa.includes(uEmail)) ||
+            (uUsername && limpa.includes(uUsername)) ||
+            (limpa.includes("user teste") && (uNome.includes("teste") || uUsername.includes("teste") || uEmail.includes("teste")))
+          ) {
+            matchedIndex = i;
+            break;
+          }
+        }
+
+        if (matchedIndex !== -1) {
+          const targetUser = usersList[matchedIndex];
+
+          if (isDesbloquear) {
+            targetUser.blocked = false;
+            targetUser.status = "Ativo";
+            usersList[matchedIndex] = targetUser;
+
+            try {
+              localStorage.setItem("users", JSON.stringify(usersList));
+              localStorage.setItem("auth_users", JSON.stringify(usersList));
+              api.put(`/users/${targetUser.id || targetUser.email}`, { ...targetUser, blocked: false }).catch(() => {});
+            } catch {}
+
+            toast.success(`✅ Acesso do usuário ${targetUser.name || targetUser.email} DESBLOQUEADO!`);
+
+            return {
+              sucesso: true,
+              texto: `✅ **Acesso Desbloqueado com Sucesso!**\n\n• **Usuário**: **${targetUser.name || targetUser.nome || targetUser.username}**\n• **E-mail**: \`${targetUser.email}\`\n• **Situação**: 🟢 **ATIVO / LIBERADO**\n• **Autorizado por**: \`${user.name || "JSA Admin"}\` às ${new Date().toLocaleTimeString("pt-BR")}\n\nO usuário já pode fazer login e acessar normalmente as telas com permissão concedida!`,
+              temBotaoWhats: false,
+            };
+          } else {
+            targetUser.blocked = true;
+            targetUser.status = "Bloqueado";
+            usersList[matchedIndex] = targetUser;
+
+            try {
+              localStorage.setItem("users", JSON.stringify(usersList));
+              localStorage.setItem("auth_users", JSON.stringify(usersList));
+              localStorage.setItem(
+                "usuario_desconectado_admin",
+                JSON.stringify({
+                  email: targetUser.email,
+                  username: targetUser.username,
+                  userId: targetUser.id,
+                  timestamp: Date.now(),
+                })
+              );
+              window.dispatchEvent(
+                new CustomEvent("force_user_logout", {
+                  detail: {
+                    email: targetUser.email,
+                    username: targetUser.username,
+                    userId: targetUser.id,
+                  },
+                })
+              );
+              api.put(`/users/${targetUser.id || targetUser.email}`, { ...targetUser, blocked: true }).catch(() => {});
+            } catch {}
+
+            toast.error(`🚫 Usuário ${targetUser.name || targetUser.email} BLOQUEADO com sucesso!`);
+
+            return {
+              sucesso: true,
+              texto: `🚫 **Acesso Bloqueado com Sucesso!**\n\n• **Usuário**: **${targetUser.name || targetUser.nome || targetUser.username}**\n• **E-mail**: \`${targetUser.email}\`\n• **Situação**: 🔴 **BLOQUEADO**\n• **Ação**: Sessão encerrada imediatamente e login bloqueado.\n\nO acesso desse usuário permanecerá suspenso **até que você solicite o desbloqueio** (ex: *"Desbloquear usuário ${targetUser.name || targetUser.username}"*).`,
+              temBotaoWhats: false,
+            };
+          }
+        } else {
+          const nomesDisponiveis = usersList.slice(0, 6).map((u) => `• \`${u.name || u.email}\``).join("\n");
+          return {
+            sucesso: false,
+            texto: `⚠️ Não consegui encontrar o usuário solicitado para ${isDesbloquear ? "desbloquear" : "bloquear"}.\n\nPor favor, informe o nome ou e-mail exato do usuário.\n\n👥 **Usuários cadastrados no sistema**:\n${nomesDisponiveis}`,
+            temBotaoWhats: false,
+          };
+        }
+      }
+
+      // --- 0.6 STATUS GERAL DE MANUTENÇÕES E USUÁRIOS ---
+      const statusAtual = obterStatusLocal();
+      const rawUsers = localStorage.getItem("users") || "[]";
+      let usersList = [];
+      try { usersList = JSON.parse(rawUsers); } catch {}
+      const usuariosBloqueados = usersList.filter((u) => u.blocked);
+
+      return {
+        sucesso: true,
+        texto: `📋 **Painel de Controle Administrativo JSA**\n\n• **Status de Manutenção**: ${statusAtual.emManutencao ? `🟡 **ATIVA** na tela: \`${statusAtual.tela || "Geral"}\`` : "🟢 **Todas as telas liberadas**"}\n• **Total de Usuários Cadastrados**: ${usersList.length}\n• **Usuários Bloqueados**: ${usuariosBloqueados.length > 0 ? usuariosBloqueados.map((u) => `\`${u.name || u.email}\``).join(", ") : "Nenhum usuário bloqueado"}\n\n💡 **Comandos que você pode me pedir como ADMIN**:\n• *"Colocar tela Gestão de Contas em manutenção"*\n• *"Tirar tela Contas de manutenção"*\n• *"Desconectar usuário user teste"*\n• *"Bloquear acesso do usuário user teste"*\n• *"Desbloquear usuário user teste"*`,
+        temBotaoWhats: false,
+      };
+    }
+
+    // =========================================================================
+    // 0.9 AÇÃO: PERGUNTA "ALGO MAIS SOBRE" A PESQUISA -> LINK DA PESQUISA + DEV
+    // Atende à solicitação: "mas caso pergunte algo mais sobre, ai mande um link da pesquisa e direcione para o desenvolvedor"
+    // =========================================================================
+    const isPerguntaAlgoMais =
+      limpa.includes("algo mais sobre") ||
+      limpa.includes("algo mais") ||
+      limpa.includes("mais sobre") ||
+      limpa.includes("mais a fundo") ||
+      limpa.includes("quero saber mais") ||
+      limpa.includes("saber mais sobre") ||
+      limpa.includes("detalhes sobre essa pesquisa") ||
+      limpa.includes("detalhes sobre a pesquisa") ||
+      limpa.includes("falar mais sobre") ||
+      limpa.includes("perguntar sobre a pesquisa") ||
+      limpa.includes("duvida sobre a pesquisa") ||
+      limpa.includes("link da pesquisa") ||
+      limpa.includes("mandar link da pesquisa") ||
+      limpa.includes("enviar link da pesquisa") ||
+      limpa.includes("direcionar para o desenvolvedor") ||
+      limpa.includes("falar com desenvolvedor") ||
+      limpa.includes("falar com o desenvolvedor") ||
+      (limpa.includes("desenvolvedor") && (limpa.includes("pesquisa") || limpa.includes("link") || limpa.includes("duvida") || limpa.includes("mais") || limpa.includes("resultado")));
+
+    if (isPerguntaAlgoMais) {
+      const ultima = obterUltimaPesquisa();
+      let termoFinal = "";
+      let moduloFinal = "Sistema JSA";
+      let rotaFinal = "/dashboard";
+      let tituloFinal = "";
+
+      if (ultima && ultima.termo) {
+        termoFinal = ultima.termo;
+        moduloFinal = ultima.modulo || "Sistema JSA";
+        rotaFinal = ultima.rota || "/dashboard";
+        tituloFinal = ultima.titulo || termoFinal;
+      } else {
+        const termoExtraido = limpa
+          .replace(/^(algo mais sobre|algo mais|quero saber mais sobre|mais sobre|detalhes sobre|falar com desenvolvedor sobre|falar com o desenvolvedor sobre|pesquisa sobre|duvida sobre)\s+/i, "")
+          .trim();
+        termoFinal = termoExtraido || "Pesquisa no Sistema";
+        tituloFinal = termoFinal;
+      }
+
+      const linkPesquisa = `${window.location.origin}/#${rotaFinal}?busca=${encodeURIComponent(termoFinal)}`;
+      const linkWhatsDev = gerarLinkWhatsDesenvolvedor(termoFinal, `${moduloFinal} (${tituloFinal})`, linkPesquisa);
+
+      return {
+        sucesso: true,
+        texto: `🔗 **Link Direto da Pesquisa & Contato com o Desenvolvedor**\n\nIdentifiquei que você deseja consultar mais a fundo sobre a pesquisa:\n\n• 🔍 **Pesquisa / Termo**: *"${termoFinal}"*\n• 📁 **Módulo / Contexto**: **${moduloFinal}** (${tituloFinal})\n• 🌐 **Link da Pesquisa no Sistema**:\n  👉 **[${linkPesquisa}](${linkPesquisa})**\n\n💬 *Para tirar dúvidas técnicas, alinhar regras ou solicitar modificações técnicas com base nesta pesquisa, fale diretamente com o Desenvolvedor pelo botão abaixo:*`,
+        temBotaoWhats: true,
+        whatsUrl: linkWhatsDev,
+        whatsTexto: "💬 Falar com o Desenvolvedor sobre a Pesquisa",
+        temAcaoNavegacao: true,
+        acaoTexto: `👉 Abrir ${moduloFinal} no Sistema`,
+        acaoRota: rotaFinal,
+        termoContexto: termoFinal,
+      };
+    }
+
+    // =========================================================================
+    // 1. AÇÃO: BUSCA & NAVEGAÇÃO DE REGISTROS (NOTAS, CONTAS, O.S, INTERNET, ESTOQUE, ETC.)
+    // Conclui a pesquisa completamente dentro do chatbot
     // =========================================================================
     const isComandoBusca =
       limpa.includes("localize") ||
@@ -1181,15 +3973,20 @@ export default function ChatbotIA() {
       limpa.includes("encontrar") ||
       limpa.includes("pesquise") ||
       limpa.includes("pesquisar") ||
+      limpa.includes("pesquisa") ||
+      limpa.includes("pesquisas") ||
       limpa.includes("achar") ||
       limpa.includes("consultar") ||
+      limpa.includes("consulta") ||
+      limpa.includes("consultas") ||
       limpa.includes("ver registro") ||
       limpa.includes("onde esta") ||
       limpa.includes("onde estao") ||
       limpa.startsWith("busca ") ||
-      limpa.startsWith("procura ");
+      limpa.startsWith("procura ") ||
+      limpa.startsWith("pesquisa ");
 
-    if (isComandoBusca) {
+    if (isComandoBusca || (limpa.length >= 3 && !limpa.includes("ola") && !limpa.includes("menu") && !limpa.includes("ajuda"))) {
       const encontrados = buscarRegistrosSistema(pergunta, user);
 
       if (encontrados && encontrados.length > 0) {
@@ -1199,43 +3996,67 @@ export default function ChatbotIA() {
         setRegistroLocalizado(principal);
         setModalResultadoAberto(true);
 
-        const outrosAvisos =
-          encontrados.length > 1
-            ? `\n\n📌 *Nota: Localizei mais **${encontrados.length - 1}** registro(s) semelhante(s). Exibindo o de maior relevância no modal.*`
-            : "";
+        const cards = encontrados.slice(0, 6).map((item) => ({
+          icone: item.icone || "🔍",
+          tipoEntidade: item.tipoEntidade || "Registro",
+          tipoFormatado: item.tipoFormatado || item.tipoEntidade,
+          status: item.status,
+          tituloDestaque: item.tituloDestaque,
+          subtituloDestaque: item.subtituloDestaque,
+          valorPrincipal: item.valorPrincipal,
+          labelValor: item.labelValor,
+          dataRef: item.dataRef,
+          rota: item.rota,
+          termoBusca: item.termoBusca || item.tituloDestaque,
+          nomeModulo: item.nomeModulo,
+          itemOriginal: item,
+        }));
+
+        const plural = encontrados.length > 1 ? `**${encontrados.length}** registros encontrados` : "**1** registro encontrado";
+        const rotaFinal = principal.rota || "/dashboard";
+        const linkPesquisa = `${window.location.origin}/#${rotaFinal}?busca=${encodeURIComponent(principal.termoBusca || pergunta)}`;
+
+        // Registra a pesquisa realizada para possíveis follow-ups
+        salvarUltimaPesquisa({
+          termo: pergunta,
+          modulo: principal.nomeModulo || principal.tipoEntidade,
+          titulo: principal.tituloDestaque,
+          rota: principal.rota,
+          linkPesquisa: linkPesquisa,
+          totalEncontrados: encontrados.length,
+        });
 
         return {
           sucesso: true,
-          texto: `🔍 **Registro Localizado com Sucesso!**
-
-• **Tipo**: ${principal.tipoFormatado || principal.tipoEntidade}
-• **Identificador**: **${principal.tituloDestaque}**
-${principal.valorPrincipal ? `• **Valor**: ${formatarMoedaBR(principal.valorPrincipal)}\n` : ""}• **Status**: \`${principal.status || "Ativo"}\`
-• **Módulo do Sistema**: ${principal.nomeModulo}${outrosAvisos}
-
-✨ *O **Modal de Detalhes** com todas as informações completas foi aberto na tela para você conferir!*`,
+          texto: `🔍 **Pesquisa Concluída no Sistema JSA!** (${plural})\n\n• **Principal Correspondência**: **${principal.tituloDestaque}**\n• **Módulo**: ${principal.nomeModulo} • **Tipo**: \`${principal.tipoFormatado || principal.tipoEntidade}\`\n${principal.valorPrincipal ? `• **Valor**: ${formatarMoedaBR(principal.valorPrincipal)}\n` : ""}• **Status**: \`${principal.status || "Ativo"}\`\n• 🌐 **Link da Pesquisa**: [${linkPesquisa}](${linkPesquisa})\n\n✨ *O modal de detalhes com os dados completos foi aberto na tela. Você também pode navegar diretamente usando os cartões contextuais abaixo.*\n\n💡 *Caso queira saber algo mais sobre esta pesquisa, basta me perguntar que gero o link da pesquisa e te direciono ao desenvolvedor!*`,
           temModalLocalizacao: true,
           registroItem: principal,
+          cardsResultados: cards,
           temAcaoNavegacao: Boolean(principal.rota),
-          acaoTexto: `👉 Abrir no Módulo (${principal.nomeModulo})`,
+          acaoTexto: `👉 Abrir ${principal.nomeModulo} com Contexto`,
           acaoRota: principal.rota,
+          termoContexto: principal.termoBusca || principal.tituloDestaque,
           temBotaoWhats: false,
         };
-      } else {
+      } else if (isComandoBusca) {
+        const linkPesquisaVazia = `${window.location.origin}/#/dashboard?busca=${encodeURIComponent(pergunta)}`;
+        salvarUltimaPesquisa({
+          termo: pergunta,
+          modulo: "Geral",
+          titulo: `Pesquisa por "${pergunta}"`,
+          rota: "/dashboard",
+          linkPesquisa: linkPesquisaVazia,
+          totalEncontrados: 0,
+        });
+
         return {
           sucesso: false,
-          texto: `❌ **Nenhum Registro Localizado**
-
-Não encontrei nenhum registro no sistema correspondente aos termos solicitados.
-
-💡 **Dicas para uma busca precisa**:
-• Para **Notas Fiscais**: informe o número exato da NF (ex: \`NF 1234\`) ou a Chave de Acesso (44 dígitos).
-• Para **Contas**: informe a descrição da despesa (ex: \`luz\`, \`aluguel\`, \`internet\`) ou o valor.
-• Para **Ordens de Serviço**: informe o número da O.S (ex: \`OS 101\`) ou o nome do cliente.
-• Para **Chamados**: informe o protocolo oficial (ex: \`JSA-XXXXXX\`).`,
-          temAcaoNavegacao: false,
-          temBotaoWhats: true,
-          whatsTexto: "Falar com o Suporte Técnico no WhatsApp",
+          texto: `🔍 **Pesquisa Concluída no Sistema JSA**\n\nNão foram encontrados registros para o termo *"${pergunta}"* nas bases de dados ativas (Notas, Contas, Ordens de Serviço, Internet, Estoque, Chamados, Prevenção e Uniformes).\n\n💡 **Dicas para uma busca precisa**:\n• Para **Notas Fiscais**: informe o número exato da NF (ex: \`NF 1234\`) ou a Chave de Acesso (44 dígitos).\n• Para **Contas**: informe a descrição da despesa (ex: \`luz\`, \`aluguel\`, \`geladeira\`) ou o valor.\n• Para **Contratos de Internet**: informe o nome do assinante, CPF, plano ou velocidade (ex: \`300 mbps\`).\n• Para **Ordens de Serviço**: informe o número da O.S (ex: \`OS 101\`) ou o nome do cliente.\n• Para **Estoque**: informe o nome do produto ou código SKU.\n• Para **Chamados**: informe o protocolo oficial (ex: \`JSA-XXXXXX\`).\n\n💬 *Caso queira saber algo mais sobre ou solicitar apoio ao desenvolvedor para localizar ou cadastrar, basta me perguntar que envio o link da pesquisa e te direciono!*`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Ver Dashboard Principal",
+          acaoRota: "/dashboard",
+          termoContexto: pergunta,
+          temBotaoWhats: false,
         };
       }
     }
@@ -1340,11 +4161,282 @@ Sua solicitação foi registrada no sistema e já está disponível para a nossa
     }
 
     // =========================================================================
-    // 3. AÇÃO: INSERÇÃO / CADASTRO DE CONTA A RECEBER OU A PAGAR
+    // 2.1 AÇÃO: EXCLUIR / CANCELAR CHAMADO DE SUPORTE
+    // =========================================================================
+    const isComandoExcluirChamado =
+      (limpa.includes("chamado") || limpa.includes("ticket") || limpa.includes("protocolo")) &&
+      (limpa.includes("cancelar") || limpa.includes("excluir") || limpa.includes("apagar") || limpa.includes("deletar") || limpa.includes("remover") || limpa.includes("fechar") || limpa.includes("encerrar"));
+
+    if (isComandoExcluirChamado) {
+      const rawChamados = localStorage.getItem("jsa_chamados_suporte") || "[]";
+      let listaChamados = [];
+      try {
+        listaChamados = JSON.parse(rawChamados);
+      } catch {}
+
+      const mProt = pergunta.match(/JSA-\d{6}/i);
+      const protBuscado = mProt ? mProt[0].toUpperCase() : null;
+
+      let chamadoAlvo = null;
+      let idxAlvo = -1;
+
+      if (protBuscado) {
+        idxAlvo = listaChamados.findIndex((c) => String(c.protocolo).toUpperCase() === protBuscado);
+      } else {
+        // Encontra o chamado mais recente aberto pelo usuário
+        const emailUser = String(user?.email || "").toLowerCase();
+        idxAlvo = listaChamados.findIndex((c) => {
+          const cEmail = String(c.email || c.user_email || "").toLowerCase();
+          return cEmail === emailUser && c.status !== "Cancelado" && c.status !== "Finalizado";
+        });
+      }
+
+      if (idxAlvo !== -1) {
+        chamadoAlvo = listaChamados[idxAlvo];
+        chamadoAlvo.status = "Cancelado";
+        chamadoAlvo.updatedAt = new Date().toISOString();
+        listaChamados[idxAlvo] = chamadoAlvo;
+
+        try {
+          localStorage.setItem("jsa_chamados_suporte", JSON.stringify(listaChamados));
+          window.dispatchEvent(new Event("chamados-atualizados"));
+          window.dispatchEvent(new Event("storage"));
+        } catch {}
+
+        toast.info(`Chamado ${chamadoAlvo.protocolo} cancelado com sucesso!`);
+
+        return {
+          sucesso: true,
+          texto: `🛑 **Chamado de Suporte Cancelado com Sucesso!**
+
+• **Protocolo**: \`${chamadoAlvo.protocolo}\`
+• **Assunto / Módulo**: **${chamadoAlvo.assunto || "Suporte Geral"}**
+• **Status Atual**: 🔴 **Cancelado**
+• **Data da Atualização**: \`${new Date().toLocaleString("pt-BR")}\`
+
+A solicitação foi encerrada no sistema. Caso precise de suporte no futuro, basta me pedir para abrir um novo chamado!`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Ver Central de Chamados",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      } else {
+        return {
+          sucesso: false,
+          texto: `⚠️ Não localizei nenhum chamado em aberto para cancelamento${protBuscado ? ` com o protocolo \`${protBuscado}\`` : ""}.
+          
+Você pode me informar o número do protocolo exato (ex: *"Cancelar chamado JSA-123456"*) ou abrir a tela de Atendimentos.`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Abrir Atendimentos",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+    }
+
+    // =========================================================================
+    // 3.1 AÇÃO: EXCLUIR CONTA A PAGAR OU A RECEBER
+    // =========================================================================
+    const isComandoExcluirConta =
+      !limpa.includes("manutencao") &&
+      !limpa.includes("contrato") &&
+      !limpa.includes("todas") &&
+      !limpa.includes("todos") &&
+      !limpa.includes("massa") &&
+      (limpa.includes("conta") || limpa.includes("despesa") || limpa.includes("receita") || limpa.includes("boleto") || limpa.includes("lancamento")) &&
+      (limpa.includes("excluir") || limpa.includes("apagar") || limpa.includes("deletar") || limpa.includes("remover") || limpa.includes("cancelar"));
+
+    if (isComandoExcluirConta) {
+      if (!verificarAcessoUsuario("contas", user)) {
+        return {
+          sucesso: false,
+          texto: `⚠️ **Acesso Restrito ao Módulo de Contas**
+
+NO MOMENTO VOCÊ NÃO POSSUI ACESSO A ESSA TELA, SOLICITE O ACESSO NA TELA ATENDIMENTOS, E AGUARDE A EQUIPE TÉCNICA TE CONCEDER ACESSO A TELA E SUAS FUNCIONALIDADES.`,
+          temAcaoNavegacao: true,
+          acaoTexto: "Ir para tela de ATENDIMENTOS",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+
+      const lista = listarContas();
+      const mCod = pergunta.match(/\b(\d{6})\b/);
+      const codigoBuscado = mCod ? mCod[1] : null;
+      const valorBuscado = parseValor(pergunta);
+
+      let contaAlvo = null;
+
+      // 1. Busca por código de 6 dígitos
+      if (codigoBuscado) {
+        contaAlvo = lista.find(
+          (c) => String(c.codigo || c.codigoConta || "") === codigoBuscado || String(c.id || "").slice(-6) === codigoBuscado
+        );
+      }
+
+      // 2. Busca por termo da descrição (ex: "conta de luz", "aluguel", "internet")
+      if (!contaAlvo) {
+        const termosConta = ["luz", "energia", "agua", "aluguel", "internet", "telefone", "fornecedor", "salario", "mercadoria", "imposto", "taxa", "pix", "combustivel", "gas", "manutencao"];
+        for (const t of termosConta) {
+          if (limpa.includes(t)) {
+            contaAlvo = lista.find((c) => {
+              const d = String(c.descricao || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+              return d.includes(t);
+            });
+            if (contaAlvo) break;
+          }
+        }
+      }
+
+      // 3. Busca por valor exato se informado
+      if (!contaAlvo && valorBuscado && valorBuscado > 0) {
+        contaAlvo = lista.find((c) => Math.abs(Number(c.valor) - valorBuscado) < 0.05);
+      }
+
+      // 4. Se o usuário disser "excluir a última conta"
+      if (!contaAlvo && (limpa.includes("ultima") || limpa.includes("recente"))) {
+        contaAlvo = lista[lista.length - 1] || null;
+      }
+
+      if (contaAlvo) {
+        try {
+          excluirConta(contaAlvo.id);
+          try {
+            window.dispatchEvent(new Event("contas-atualizadas"));
+            window.dispatchEvent(new Event("storage"));
+          } catch (e) {}
+
+          toast.success(`🗑️ Conta "${contaAlvo.descricao}" excluída com sucesso!`);
+          setTimeout(() => navigate("/contas"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `🗑️ **Conta Removida do Sistema com Sucesso!**
+
+• **Descrição**: **${contaAlvo.descricao}**
+• **Tipo**: Conta a ${contaAlvo.tipo || "Pagar"}
+• **Valor**: ${formatarMoedaBR(contaAlvo.valor)}
+• **Vencimento**: ${formatarDataBR(contaAlvo.vencimento)}
+• **Código**: \`${contaAlvo.codigo || contaAlvo.codigoConta || contaAlvo.id}\`
+• **Status**: Excluída
+
+🚀 *Redirecionando você automaticamente para a **Gestão de Contas**...*`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Ir para Gestão de Contas",
+            acaoRota: "/contas",
+            temBotaoWhats: false,
+          };
+        } catch (err) {
+          console.error("Erro ao excluir conta via Chatbot:", err);
+          return {
+            sucesso: false,
+            texto: `❌ Ocorreu um erro ao excluir a conta selecionada. Redirecionando para a tela de contas para conferência.`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Ir para Gestão de Contas",
+            acaoRota: "/contas",
+            temBotaoWhats: false,
+          };
+        }
+      } else {
+        const contasCadastradas = lista.slice(0, 5).map((c) => `• \`${c.codigo || c.id}\`: ${c.descricao} (${formatarMoedaBR(c.valor)})`).join("\n");
+        return {
+          sucesso: false,
+          texto: `⚠️ Não consegui identificar com certeza qual conta você deseja excluir.
+
+💡 *Dica:* Informe o código de 6 dígitos, nome ou valor da conta. Exemplo:
+• *"Excluir conta de luz"*
+• *"Excluir conta código 123456"*
+• *"Excluir conta de R$ 150,00"*
+
+📋 **Suas contas mais recentes:**
+${contasCadastradas || "Nenhuma conta cadastrada no momento."}`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Abrir Gestão de Contas",
+          acaoRota: "/contas",
+          temBotaoWhats: false,
+        };
+      }
+    }
+
+    // =========================================================================
+    // 3.2 AÇÃO: MARCAR CONTA COMO PAGA / LIQUIDAR
+    // =========================================================================
+    const isComandoPagarConta =
+      !limpa.includes("manutencao") &&
+      (limpa.includes("conta") || limpa.includes("despesa") || limpa.includes("boleto") || limpa.includes("lancamento")) &&
+      (limpa.includes("pagar") || limpa.includes("paguei") || limpa.includes("quitar") || limpa.includes("baixar") || limpa.includes("liquidar") || limpa.includes("marcar como pago") || limpa.includes("marcar como paga"));
+
+    if (isComandoPagarConta) {
+      if (!verificarAcessoUsuario("contas", user)) {
+        return {
+          sucesso: false,
+          texto: `⚠️ **Acesso Restrito ao Módulo de Contas**`,
+          temAcaoNavegacao: true,
+          acaoTexto: "Ir para tela de ATENDIMENTOS",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+
+      const lista = listarContas();
+      const mCod = pergunta.match(/\b(\d{6})\b/);
+      const codigoBuscado = mCod ? mCod[1] : null;
+
+      let contaAlvo = null;
+      if (codigoBuscado) {
+        contaAlvo = lista.find(
+          (c) => String(c.codigo || c.codigoConta || "") === codigoBuscado || String(c.id || "").slice(-6) === codigoBuscado
+        );
+      }
+
+      if (!contaAlvo) {
+        const termosConta = ["luz", "energia", "agua", "aluguel", "internet", "telefone", "fornecedor", "salario"];
+        for (const t of termosConta) {
+          if (limpa.includes(t)) {
+            contaAlvo = lista.find((c) => {
+              const d = String(c.descricao || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+              return d.includes(t) && c.status !== "Pago";
+            });
+            if (contaAlvo) break;
+          }
+        }
+      }
+
+      if (contaAlvo) {
+        marcarComoPago(contaAlvo.id);
+        try {
+          window.dispatchEvent(new Event("contas-atualizadas"));
+          window.dispatchEvent(new Event("storage"));
+        } catch (e) {}
+
+        toast.success(`✅ Conta "${contaAlvo.descricao}" liquidada!`);
+        setTimeout(() => navigate("/contas"), 1200);
+
+        return {
+          sucesso: true,
+          texto: `✅ **Conta Liquidada e Baixada com Sucesso!**
+
+• **Descrição**: **${contaAlvo.descricao}**
+• **Valor Quitado**: ${formatarMoedaBR(contaAlvo.valor)}
+• **Status**: 🟢 **Pago**
+• **Data da Baixa**: \`${new Date().toLocaleDateString("pt-BR")}\`
+
+🚀 *Redirecionando você para a **Gestão de Contas**...*`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Ir para Gestão de Contas",
+          acaoRota: "/contas",
+          temBotaoWhats: false,
+        };
+      }
+    }
+
+    // =========================================================================
+    // 3.3 AÇÃO: INSERÇÃO / CADASTRO DE CONTA A RECEBER OU A PAGAR
     // =========================================================================
     const isComandoConta =
+      !limpa.includes("manutencao") &&
       (limpa.includes("conta") || limpa.includes("despesa") || limpa.includes("receita") || limpa.includes("lancamento") || limpa.includes("boleto")) &&
-      (limpa.includes("adicionar") || limpa.includes("inserir") || limpa.includes("cadastrar") || limpa.includes("criar") || limpa.includes("lancar") || limpa.includes("salvar") || limpa.includes("colocar") || limpa.includes("valor"));
+      (limpa.includes("adicionar") || limpa.includes("inserir") || limpa.includes("cadastrar") || limpa.includes("criar") || limpa.includes("lancar") || limpa.includes("salvar") || (limpa.includes("colocar") && !limpa.includes("tela")) || limpa.includes("valor"));
 
     if (isComandoConta) {
       if (!verificarAcessoUsuario("contas", user)) {
@@ -1556,11 +4648,110 @@ NO MOMENTO VOCÊ NÃO POSSUI ACESSO A ESSA TELA, SOLICITE O ACESSO NA TELA ATEND
     }
 
     // =========================================================================
-    // 5. AÇÃO: INSERIR / CADASTRAR NOTA FISCAL
+    // 5.1 AÇÃO: EXCLUIR NOTA FISCAL (NF-E / CONTROLE DE NOTAS)
+    // =========================================================================
+    const isComandoExcluirNota =
+      !limpa.includes("manutencao") &&
+      !limpa.includes("contrato") &&
+      !limpa.includes("todas") &&
+      !limpa.includes("todos") &&
+      !limpa.includes("massa") &&
+      (limpa.includes("nota") || limpa.includes("danfe") || limpa.includes("nfe") || limpa.includes("nf")) &&
+      (limpa.includes("excluir") || limpa.includes("apagar") || limpa.includes("deletar") || limpa.includes("remover") || limpa.includes("cancelar"));
+
+    if (isComandoExcluirNota) {
+      if (!verificarAcessoUsuario("controle-notas", user) && !verificarAcessoUsuario("notas", user)) {
+        return {
+          sucesso: false,
+          texto: `⚠️ **Acesso Restrito ao Módulo de Notas**\n\nNO MOMENTO VOCÊ NÃO POSSUI ACESSO A ESSA TELA, SOLICITE O ACESSO NA TELA ATENDIMENTOS.`,
+          temAcaoNavegacao: true,
+          acaoTexto: "Ir para tela de ATENDIMENTOS",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+
+      const listaControle = listarControleNotas(user);
+      const listaNotas = listarNotas(user);
+
+      const mChave = pergunta.match(/\b(\d{44})\b/);
+      const chaveBuscada = mChave ? mChave[1] : null;
+      const mNum = pergunta.match(/(?:nota|nf|danfe|numero|nº|n)\s*(\d{1,9})/i) || pergunta.match(/\b(\d{1,8})\b/);
+      const numBuscado = mNum ? mNum[1] : null;
+
+      let notaAlvoControle = null;
+      let notaAlvoNfe = null;
+
+      if (chaveBuscada) {
+        notaAlvoControle = listaControle.find((n) => String(n.chavedeacesso || "").replace(/\D+/g, "") === chaveBuscada);
+        notaAlvoNfe = listaNotas.find((n) => String(n.chavedeacesso || "").replace(/\D+/g, "") === chaveBuscada);
+      } else if (numBuscado) {
+        notaAlvoControle = listaControle.find((n) => String(n.numero || "").trim() === numBuscado || String(n.id || "") === numBuscado);
+        notaAlvoNfe = listaNotas.find((n) => String(n.numero || "").trim() === numBuscado || String(n.id || "") === numBuscado);
+      } else {
+        // Busca por fornecedor
+        const fornecedoresTermos = ["fornecedor", "distribuidora", "comercio", "mercado", "atacado", "ltda", "sa"];
+        for (const t of fornecedoresTermos) {
+          if (limpa.includes(t)) {
+            notaAlvoControle = listaControle.find((n) => String(n.fornecedor || "").toLowerCase().includes(t));
+            if (notaAlvoControle) break;
+          }
+        }
+      }
+
+      if (notaAlvoControle || notaAlvoNfe) {
+        const numFinal = notaAlvoControle?.numero || notaAlvoNfe?.numero || "NF";
+        const chaveFinal = notaAlvoControle?.chavedeacesso || notaAlvoNfe?.chavedeacesso || "";
+        const fornecedorFinal = notaAlvoControle?.fornecedor || notaAlvoNfe?.origem || "Fornecedor";
+
+        if (notaAlvoControle) excluirControleNota(notaAlvoControle.id);
+        if (notaAlvoNfe) excluirNota(notaAlvoNfe.id);
+
+        try {
+          window.dispatchEvent(new Event("notas-atualizadas"));
+          window.dispatchEvent(new Event("controle-notas-atualizado"));
+          window.dispatchEvent(new Event("storage"));
+        } catch (e) {}
+
+        toast.success(`🗑️ Nota Fiscal nº ${numFinal} excluída com sucesso!`);
+        setTimeout(() => navigate("/controle-notas"), 1200);
+
+        return {
+          sucesso: true,
+          texto: `🗑️ **Nota Fiscal Excluída com Sucesso!**
+
+• **Número da Nota**: NF nº **${numFinal}**
+• **Fornecedor / Emitente**: ${fornecedorFinal}
+${chaveFinal ? `• **Chave de Acesso**: \`${chaveFinal}\`` : ""}
+• **Status**: Excluída da base de dados
+
+🚀 *Redirecionando você para o **Controle de Notas**...*`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Ir para Controle de Notas",
+          acaoRota: "/controle-notas",
+          temBotaoWhats: false,
+        };
+      } else {
+        return {
+          sucesso: false,
+          texto: `⚠️ Não consegui localizar a Nota Fiscal solicitada para exclusão.
+          
+💡 *Dica:* Informe o número da NF ou a chave de 44 dígitos (ex: *"Excluir nota fiscal 1234"* ou *"Excluir nota 35260100000000000000000000000000000000000000"*).`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Abrir Controle de Notas",
+          acaoRota: "/controle-notas",
+          temBotaoWhats: false,
+        };
+      }
+    }
+
+    // =========================================================================
+    // 5.2 AÇÃO: INSERIR / CADASTRAR NOTA FISCAL
     // =========================================================================
     const isComandoNota =
+      !limpa.includes("manutencao") &&
       (limpa.includes("nota") || limpa.includes("danfe") || limpa.includes("nfe")) &&
-      (limpa.includes("inserir") || limpa.includes("cadastrar") || limpa.includes("adicionar") || limpa.includes("lancar") || limpa.includes("chave") || limpa.includes("leitor"));
+      (limpa.includes("inserir") || limpa.includes("cadastrar") || limpa.includes("adicionar") || limpa.includes("lancar") || limpa.includes("chave") || limpa.includes("leitor") || limpa.includes("criar"));
 
     if (isComandoNota) {
       if (!verificarAcessoUsuario("controle-notas", user) && !verificarAcessoUsuario("notas", user)) {
@@ -1590,6 +4781,7 @@ NO MOMENTO VOCÊ NÃO POSSUI ACESSO A ESSA TELA, SOLICITE O ACESSO NA TELA ATEND
         const valor = parseValor(pergunta) || 0;
 
         try {
+          const decod = decodificarChaveControle(chave);
           const novaNota = salvarNota({
             chavedeacesso: chave,
             numero: nNF,
@@ -1599,10 +4791,20 @@ NO MOMENTO VOCÊ NÃO POSSUI ACESSO A ESSA TELA, SOLICITE O ACESSO NA TELA ATEND
             valor,
             tipoConta: "Receber",
             status: "Emitida",
-          });
+          }, user);
+
+          salvarControleNota({
+            chavedeacesso: chave,
+            cnpj,
+            numero: nNF,
+            fornecedor: decod?.fornecedor || `Emitente CNPJ ${cnpj}`,
+            valor,
+            status: "Recebida",
+          }, user);
 
           try {
             window.dispatchEvent(new Event("notas-atualizadas"));
+            window.dispatchEvent(new Event("controle-notas-atualizado"));
             window.dispatchEvent(new Event("storage"));
           } catch (e) {}
 
@@ -1615,6 +4817,7 @@ NO MOMENTO VOCÊ NÃO POSSUI ACESSO A ESSA TELA, SOLICITE O ACESSO NA TELA ATEND
 
 • **Número da Nota**: NF ${nNF} (Série ${serie})
 • **CNPJ Emitente**: \`${cnpj}\`
+• **Fornecedor**: **${decod?.fornecedor || "Cadastrado via Assistente JSA"}**
 • **UF / Emissão**: UF ${uf} • Ano/Mês: 20${aamm.slice(0, 2)}/${aamm.slice(2, 4)}
 • **Chave de Acesso**: \`${chave}\`
 ${valor > 0 ? `• **Valor**: ${formatarMoedaBR(valor)}` : ""}
@@ -1637,10 +4840,56 @@ ${valor > 0 ? `• **Valor**: ${formatarMoedaBR(valor)}` : ""}
           };
         }
       } else {
+        const mNumAvulso = pergunta.match(/(?:nota|nf|danfe)\s*(?:numero|nº|n|de)?\s*(\d{1,9})/i);
+        const valorAvulso = parseValor(pergunta);
+        if (mNumAvulso && valorAvulso > 0) {
+          const numNf = mNumAvulso[1];
+          try {
+            salvarNota({
+              numero: numNf,
+              valor: valorAvulso,
+              status: "Emitida",
+              tipoConta: "Receber",
+              origem: "Assistente JSA",
+            }, user);
+
+            salvarControleNota({
+              numero: numNf,
+              valor: valorAvulso,
+              fornecedor: "Fornecedor Informado via Chatbot",
+              status: "Recebida",
+            }, user);
+
+            try {
+              window.dispatchEvent(new Event("notas-atualizadas"));
+              window.dispatchEvent(new Event("controle-notas-atualizado"));
+              window.dispatchEvent(new Event("storage"));
+            } catch (e) {}
+
+            toast.success(`Nota Fiscal nº ${numNf} cadastrada com sucesso!`);
+            setTimeout(() => navigate("/controle-notas"), 1200);
+
+            return {
+              sucesso: true,
+              texto: `🧾 **Nota Fiscal nº ${numNf} Cadastrada com Sucesso!**
+
+• **Número da Nota**: NF nº **${numNf}**
+• **Valor**: ${formatarMoedaBR(valorAvulso)}
+• **Status**: Registrada no Controle de Notas
+
+🚀 *Redirecionando você para o **Controle de Notas**...*`,
+              temAcaoNavegacao: true,
+              acaoTexto: "👉 Ir para Controle de Notas",
+              acaoRota: "/controle-notas",
+              temBotaoWhats: false,
+            };
+          } catch (e) {}
+        }
+
         setTimeout(() => navigate("/controle-notas"), 1200);
         return {
           sucesso: true,
-          texto: `Para cadastrar uma Nota Fiscal, basta posicionar o cursor no campo de leitura e bipar o código de barras da DANFE ou colar a chave de 44 dígitos!
+          texto: `Para cadastrar uma Nota Fiscal, basta colar a chave de 44 dígitos da DANFE ou me dizer: *"Cadastrar nota 1234 no valor de R$ 350,00"*.
           
 🚀 *Redirecionando você para a tela de **Controle de Notas Fiscais**...*`,
           temAcaoNavegacao: true,
@@ -1649,6 +4898,791 @@ ${valor > 0 ? `• **Valor**: ${formatarMoedaBR(valor)}` : ""}
           temBotaoWhats: false,
         };
       }
+    }
+
+    // =========================================================================
+    // 5.3 AÇÃO: CRIAR / ADICIONAR ORDEM DE SERVIÇO (O.S)
+    // =========================================================================
+    const isComandoCriarOS =
+      !limpa.includes("manutencao") &&
+      !limpa.includes("contrato") &&
+      !limpa.includes("produto") &&
+      !limpa.includes("conta") &&
+      !limpa.includes("nota") &&
+      !limpa.includes("chamado") &&
+      !limpa.includes("uniforme") &&
+      (limpa.includes("ordem de servico") || limpa.includes("ordens de servico") || limpa.includes("ordem") || limpa.includes("nova os") || limpa.includes("abrir os") || limpa.includes("criar os") || limpa.includes("novo servico") || /\b(o\.s|o\.s\.)\b/.test(limpa)) &&
+      (limpa.includes("criar") || limpa.includes("adicionar") || limpa.includes("abrir") || limpa.includes("cadastrar") || limpa.includes("lancar") || limpa.includes("nova os") || limpa.includes("novo servico"));
+
+    if (isComandoCriarOS) {
+      if (!verificarAcessoUsuario("ordem-servico", user)) {
+        return {
+          sucesso: false,
+          texto: `⚠️ **Acesso Restrito às Ordens de Serviço**\n\nNO MOMENTO VOCÊ NÃO POSSUI ACESSO A ESSA TELA, SOLICITE O ACESSO NA TELA ATENDIMENTOS.`,
+          temAcaoNavegacao: true,
+          acaoTexto: "Ir para tela de ATENDIMENTOS",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+
+      // Extrai dados da O.S (cliente, equipamento, defeito, valor)
+      let clienteNome = "Cliente Balcão";
+      const mCliente = pergunta.match(/(?:cliente|para|ao|do|da)\s+([a-zA-ZÀ-ÿ\s]+?)(?:\s+(?:equipamento|com|defeito|problema|aparelho|no\s+valor|valor|$))/i);
+      if (mCliente && mCliente[1] && mCliente[1].trim().length > 2) {
+        clienteNome = mCliente[1].trim();
+      }
+
+      let equipamento = "Equipamento / Dispositivo";
+      const mEq = pergunta.match(/(?:equipamento|aparelho|computador|notebook|celular|item|maquina)\s+([a-zA-ZÀ-ÿ0-9\s]+?)(?:\s+(?:com|defeito|problema|valor|$))/i);
+      if (mEq && mEq[1] && mEq[1].trim().length > 2) {
+        equipamento = mEq[1].trim();
+      } else if (limpa.includes("computador") || limpa.includes("pc")) {
+        equipamento = "Computador Desktop";
+      } else if (limpa.includes("notebook") || limpa.includes("laptop")) {
+        equipamento = "Notebook";
+      } else if (limpa.includes("celular") || limpa.includes("smartphone")) {
+        equipamento = "Smartphone";
+      } else if (limpa.includes("impressora")) {
+        equipamento = "Impressora";
+      }
+
+      let defeito = "Manutenção preventiva / corretiva solicitada";
+      const mDef = pergunta.match(/(?:defeito|problema|com|servico|reparo)\s+([a-zA-ZÀ-ÿ0-9\s]+?)(?:\s+(?:no\s+valor|valor|$))/i);
+      if (mDef && mDef[1] && mDef[1].trim().length > 2) {
+        defeito = mDef[1].trim();
+      }
+
+      const valorOS = parseValor(pergunta) || 0;
+      const numOS = `OS-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      try {
+        const novaOS = {
+          id: Date.now(),
+          numeroOS: numOS,
+          cliente: { nome: clienteNome, telefone: "(65) 99999-9999" },
+          equipamento,
+          defeito,
+          diagnostico: "Registrado via Assistente JSA",
+          solucao: "",
+          valor: valorOS,
+          status: "Pendente",
+          tecnicoResponsavel: user?.name || user?.email || "Técnico JSA",
+          dataAbertura: new Date().toISOString(),
+          createdAt: new Date().toISOString(),
+        };
+
+        adicionarOrdem(novaOS);
+        toast.success(`Ordem de Serviço ${numOS} criada com sucesso!`);
+        setTimeout(() => navigate("/ordens"), 1200);
+
+        return {
+          sucesso: true,
+          texto: `🛠️ **Ordem de Serviço (O.S) Aberta com Sucesso!**
+
+• **Número da O.S**: \`${numOS}\`
+• **Cliente**: **${clienteNome}**
+• **Equipamento**: ${equipamento}
+• **Defeito / Serviço**: ${defeito}
+${valorOS > 0 ? `• **Valor Estimado**: ${formatarMoedaBR(valorOS)}` : ""}
+• **Técnico Responsável**: \`${user?.name || "Técnico JSA"}\`
+• **Status**: 🟡 **Pendente**
+
+🚀 *Redirecionando você para o painel de **Ordens de Serviço**...*`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Abrir Ordens de Serviço",
+          acaoRota: "/ordens",
+          temBotaoWhats: false,
+        };
+      } catch (err) {
+        console.error("Erro ao criar OS via Chatbot:", err);
+        return {
+          sucesso: false,
+          texto: `Ocorreu uma instabilidade ao cadastrar a OS. Redirecionando para a tela de Ordens de Serviço...`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Ir para Ordens de Serviço",
+          acaoRota: "/ordens",
+          temBotaoWhats: false,
+        };
+      }
+    }
+
+    // =========================================================================
+    // 5.4 AÇÃO: EXCLUIR ORDEM DE SERVIÇO INDIVIDUAL (O.S)
+    // =========================================================================
+    const isComandoExcluirOSIndividual =
+      !limpa.includes("manutencao") &&
+      !limpa.includes("contrato") &&
+      !limpa.includes("produto") &&
+      !limpa.includes("conta") &&
+      !limpa.includes("nota") &&
+      !limpa.includes("usuario") &&
+      !limpa.includes("chamado") &&
+      !limpa.includes("uniforme") &&
+      (limpa.includes("ordem de servico") || limpa.includes("ordens de servico") || limpa.includes("ordem") || limpa.includes("ordens") || /\b(os|o\.s)\b/.test(limpa)) &&
+      (limpa.includes("excluir") || limpa.includes("apagar") || limpa.includes("deletar") || limpa.includes("remover") || limpa.includes("cancelar")) &&
+      !limpa.includes("todas") &&
+      !limpa.includes("massa") &&
+      !limpa.includes("tudo") &&
+      !limpa.includes("total");
+
+    if (isComandoExcluirOSIndividual) {
+      if (!verificarAcessoUsuario("ordem-servico", user)) {
+        return {
+          sucesso: false,
+          texto: `⚠️ **Acesso Restrito às Ordens de Serviço**`,
+          temAcaoNavegacao: true,
+          acaoTexto: "Ir para tela de ATENDIMENTOS",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+
+      const ordens = listarOrdens();
+      const mNum = pergunta.match(/(?:os|ordem)\s*(?:numero|nº|n|-)?\s*(\d{1,8})/i) || pergunta.match(/\b(\d{3,6})\b/);
+      const numBuscado = mNum ? mNum[1] : null;
+
+      let osAlvo = null;
+      if (numBuscado) {
+        osAlvo = ordens.find(
+          (o) =>
+            String(o.numeroOS || "").includes(numBuscado) ||
+            String(o.id || "") === numBuscado ||
+            String(o.id || "").slice(-4) === numBuscado
+        );
+      }
+
+      if (!osAlvo) {
+        // Busca por nome de cliente na OS
+        const termosCliente = ["carlos", "joao", "maria", "empresa", "cliente", "marcos", "ana"];
+        for (const t of termosCliente) {
+          if (limpa.includes(t)) {
+            osAlvo = ordens.find((o) => {
+              const cli = String(o.cliente?.nome || o.cliente || "").toLowerCase();
+              return cli.includes(t);
+            });
+            if (osAlvo) break;
+          }
+        }
+      }
+
+      if (osAlvo) {
+        excluirOrdem(osAlvo.numeroOS || osAlvo.id, "Exclusão solicitada via Assistente JSA", user);
+        toast.success(`🗑️ Ordem de Serviço ${osAlvo.numeroOS || osAlvo.id} excluída!`);
+        setTimeout(() => navigate("/ordens"), 1200);
+
+        return {
+          sucesso: true,
+          texto: `🗑️ **Ordem de Serviço Excluída com Sucesso!**\n\n• **Número da O.S**: \`${osAlvo.numeroOS || osAlvo.id}\`\n• **Cliente**: **${osAlvo.cliente?.nome || osAlvo.cliente || "Cliente"}**\n• **Equipamento**: ${osAlvo.equipamento || "Equipamento"}\n• **Status**: Excluída do sistema\n\n🚀 *Redirecionando você para o painel de **Ordens de Serviço**...*`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Ir para Ordens de Serviço",
+          acaoRota: "/ordens",
+          temBotaoWhats: false,
+        };
+      } else {
+        const ordensAbertas = ordens.slice(0, 5).map((o) => `• \`${o.numeroOS || o.id}\`: ${o.cliente?.nome || o.cliente || "Cliente"} - ${o.equipamento || "Item"}`).join("\n");
+        return {
+          sucesso: false,
+          texto: `⚠️ Não consegui localizar a Ordem de Serviço solicitada para exclusão.\n\n💡 *Dica:* Informe o número da O.S ou o nome do cliente (ex: *"Excluir ordem de serviço 101"* ou *"Excluir OS do Carlos"*).\n\n📋 **Ordens de Serviço cadastradas:**\n${ordensAbertas || "Nenhuma O.S cadastrada no momento."}`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Abrir Ordens de Serviço",
+          acaoRota: "/ordens",
+          temBotaoWhats: false,
+        };
+      }
+    }
+
+    // =========================================================================
+    // 5.5 AÇÃO: GESTÃO DE ESTOQUE (CADASTRAR OU EXCLUIR PRODUTO)
+    // =========================================================================
+    const isComandoEstoque =
+      !limpa.includes("manutencao") &&
+      !limpa.includes("contrato") &&
+      !limpa.includes("ordem") &&
+      (limpa.includes("produto") || limpa.includes("estoque") || limpa.includes("item do estoque")) &&
+      (limpa.includes("cadastrar") || limpa.includes("adicionar") || limpa.includes("criar") || limpa.includes("inserir") || limpa.includes("excluir") || limpa.includes("remover") || limpa.includes("apagar") || limpa.includes("deletar"));
+
+    if (isComandoEstoque) {
+      if (!verificarAcessoUsuario("estoque", user)) {
+        return {
+          sucesso: false,
+          texto: `⚠️ **Acesso Restrito ao Módulo de Estoque**`,
+          temAcaoNavegacao: true,
+          acaoTexto: "Ir para tela de ATENDIMENTOS",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+
+      const isExcluir = limpa.includes("excluir") || limpa.includes("remover") || limpa.includes("apagar") || limpa.includes("deletar");
+      const listaProds = listarProdutos();
+
+      if (isExcluir) {
+        let prodAlvo = null;
+        for (const p of listaProds) {
+          const nomeNorm = String(p.nome || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+          if (nomeNorm && limpa.includes(nomeNorm)) {
+            prodAlvo = p;
+            break;
+          }
+        }
+
+        if (prodAlvo) {
+          excluirProduto(prodAlvo.id);
+          try {
+            window.dispatchEvent(new Event("estoque-atualizado"));
+            window.dispatchEvent(new Event("storage"));
+          } catch (e) {}
+
+          toast.success(`🗑️ Produto "${prodAlvo.nome}" removido do estoque!`);
+          setTimeout(() => navigate("/estoque"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `🗑️ **Produto Excluído do Estoque com Sucesso!**\n\n• **Produto**: **${prodAlvo.nome}**\n• **Quantidade que havia**: ${prodAlvo.quantidade} un.\n• **Valor Unitário**: ${formatarMoedaBR(prodAlvo.valorUnitario)}\n\n🚀 *Redirecionando você para a tela de **Estoque**...*`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Abrir Controle de Estoque",
+            acaoRota: "/estoque",
+            temBotaoWhats: false,
+          };
+        } else {
+          return {
+            sucesso: false,
+            texto: `⚠️ Não consegui encontrar o produto que você deseja excluir no estoque. Informe o nome exato do produto (ex: *"Excluir produto Teclado USB do estoque"*).`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Abrir Controle de Estoque",
+            acaoRota: "/estoque",
+            temBotaoWhats: false,
+          };
+        }
+      } else {
+        // Cadastrar produto no estoque
+        let nomeProd = "Produto Cadastrado via Chatbot";
+        const mNome = pergunta.match(/(?:produto|item)\s+([a-zA-ZÀ-ÿ0-9\s]+?)(?:\s+(?:com|quantidade|qtd|valor|preco|no\s+valor|$))/i);
+        if (mNome && mNome[1] && mNome[1].trim().length > 2) {
+          nomeProd = mNome[1].trim();
+        }
+
+        const mQtd = pergunta.match(/(?:quantidade|qtd|com)\s*(\d+)/i) || pergunta.match(/(\d+)\s*(?:unidades|pecas|itens|un)/i);
+        const quantidade = mQtd ? parseInt(mQtd[1], 10) : 10;
+        const valorUnitario = parseValor(pergunta) || 0;
+
+        const novoP = salvarProduto({
+          nome: nomeProd,
+          quantidade,
+          valorUnitario,
+          estoqueMinimo: 5,
+        });
+
+        try {
+          window.dispatchEvent(new Event("estoque-atualizado"));
+          window.dispatchEvent(new Event("storage"));
+        } catch (e) {}
+
+        toast.success(`Produto "${nomeProd}" cadastrado no estoque!`);
+        setTimeout(() => navigate("/estoque"), 1200);
+
+        return {
+          sucesso: true,
+          texto: `📦 **Produto Cadastrado no Estoque com Sucesso!**\n\n• **Produto**: **${novoP?.nome || nomeProd}**\n• **Quantidade Inicial**: **${quantidade} unidades**\n${valorUnitario > 0 ? `• **Valor Unitário**: ${formatarMoedaBR(valorUnitario)}` : ""}\n• **Estoque Mínimo Alerta**: 5 unidades\n\n🚀 *Redirecionando você para o **Controle de Estoque**...*`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Abrir Controle de Estoque",
+          acaoRota: "/estoque",
+          temBotaoWhats: false,
+        };
+      }
+    }
+
+    // =========================================================================
+    // 5.6 AÇÃO: GESTÃO DE CONTRATOS (EMPRESARIAIS & CONTRATOS DE INTERNET)
+    // =========================================================================
+    const isComandoContrato =
+      !limpa.includes("manutencao") &&
+      (limpa.includes("contrato") || limpa.includes("contratos") || limpa.includes("assinante") || limpa.includes("assinantes") || limpa.includes("provedor")) &&
+      (limpa.includes("cadastrar") || limpa.includes("adicionar") || limpa.includes("criar") || limpa.includes("inserir") || limpa.includes("excluir") || limpa.includes("remover") || limpa.includes("apagar") || limpa.includes("cancelar") || limpa.includes("bloquear") || limpa.includes("desbloquear") || limpa.includes("velocidade") || limpa.includes("mudar velocidade") || limpa.includes("alterar velocidade"));
+
+    if (isComandoContrato) {
+      const isInternet =
+        limpa.includes("internet") ||
+        limpa.includes("provedor") ||
+        limpa.includes("mbps") ||
+        limpa.includes("mega") ||
+        limpa.includes("fidelidade") ||
+        limpa.includes("navegacao") ||
+        limpa.includes("assinante") ||
+        limpa.includes("contrato-internet");
+
+      if (isInternet) {
+        if (!verificarAcessoUsuario("contrato-internet", user)) {
+          return {
+            sucesso: false,
+            texto: `⚠️ **Acesso Restrito ao Módulo de Contrato Internet**`,
+            temAcaoNavegacao: true,
+            acaoTexto: "Ir para tela de ATENDIMENTOS",
+            acaoRota: "/chamados",
+            temBotaoWhats: false,
+          };
+        }
+
+        const rawInt = localStorage.getItem("contratosInternet") || "[]";
+        let listaInt = [];
+        try { listaInt = JSON.parse(rawInt); } catch {}
+
+        const isExcluir = limpa.includes("excluir") || limpa.includes("remover") || limpa.includes("apagar") || limpa.includes("cancelar");
+        const isBloquear = limpa.includes("bloquear") && !limpa.includes("desbloquear");
+        const isDesbloquear = limpa.includes("desbloquear") || limpa.includes("liberar");
+        const isVelocidade = limpa.includes("velocidade") || limpa.includes("mbps") || limpa.includes("mega");
+
+        // 1. Bloqueio ou Desbloqueio de Navegação
+        if (isBloquear || isDesbloquear) {
+          let alvoIdx = -1;
+          for (let i = 0; i < listaInt.length; i++) {
+            const cNome = String(listaInt[i].nome || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            const cCpf = String(listaInt[i].cpf || "").replace(/\D+/g, "");
+            if ((cNome && limpa.includes(cNome)) || (cCpf && limpa.includes(cCpf))) {
+              alvoIdx = i;
+              break;
+            }
+          }
+
+          if (alvoIdx !== -1) {
+            const clienteAlvo = listaInt[alvoIdx];
+            clienteAlvo.bloqueado = isBloquear;
+            clienteAlvo.statusNavegacao = isBloquear ? "Bloqueada" : "Ativa";
+            clienteAlvo.motivoBloqueio = isBloquear ? "Bloqueio solicitado via Assistente IA JSA" : "";
+            clienteAlvo.updatedAt = new Date().toISOString();
+            listaInt[alvoIdx] = clienteAlvo;
+            localStorage.setItem("contratosInternet", JSON.stringify(listaInt));
+
+            try {
+              window.dispatchEvent(new Event("contratos-internet-atualizados"));
+              window.dispatchEvent(new Event("storage"));
+            } catch {}
+
+            toast.info(`Navegação de "${clienteAlvo.nome}" ${isBloquear ? "BLOQUEADA" : "LIBERADA"}!`);
+            setTimeout(() => navigate("/contrato-internet"), 1200);
+
+            return {
+              sucesso: true,
+              texto: `🌐 **Status de Navegação de Internet Atualizado!**\n\n• **Assinante**: **${clienteAlvo.nome}**\n• **Status da Conexão**: ${isBloquear ? "🔴 **BLOQUEADA**" : "🟢 **ATIVA / LIBERADA**"}\n• **Velocidade Contratada**: **${clienteAlvo.velocidade || 300} Mbps**\n• **Atualizado por**: \`${user?.name || "Admin JSA"}\`\n\n🚀 *Redirecionando você para a tela de **Contrato Internet**...*`,
+              temAcaoNavegacao: true,
+              acaoTexto: "👉 Abrir Contrato Internet",
+              acaoRota: "/contrato-internet",
+              temBotaoWhats: false,
+            };
+          }
+        }
+
+        // 2. Exclusão de Assinante / Contrato Internet
+        if (isExcluir) {
+          let alvoIdx = -1;
+          for (let i = 0; i < listaInt.length; i++) {
+            const cNome = String(listaInt[i].nome || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            const cCpf = String(listaInt[i].cpf || "").replace(/\D+/g, "");
+            if ((cNome && limpa.includes(cNome)) || (cCpf && limpa.includes(cCpf))) {
+              alvoIdx = i;
+              break;
+            }
+          }
+
+          if (alvoIdx !== -1) {
+            const removido = listaInt.splice(alvoIdx, 1)[0];
+            localStorage.setItem("contratosInternet", JSON.stringify(listaInt));
+
+            try {
+              window.dispatchEvent(new Event("contratos-internet-atualizados"));
+              window.dispatchEvent(new Event("storage"));
+            } catch {}
+
+            toast.success(`🗑️ Contrato de internet de "${removido.nome}" excluído!`);
+            setTimeout(() => navigate("/contrato-internet"), 1200);
+
+            return {
+              sucesso: true,
+              texto: `🗑️ **Contrato de Internet Removido com Sucesso!**\n\n• **Assinante**: **${removido.nome}**\n• **CPF**: \`${removido.cpf || "Não informado"}\`\n• **Plano**: ${removido.velocidade || 300} Mbps (${formatarMoedaBR(removido.valorPlano || removido.valor || 99.9)})\n• **Status**: Removido da base de assinantes\n\n🚀 *Redirecionando você para a tela de **Contrato Internet**...*`,
+              temAcaoNavegacao: true,
+              acaoTexto: "👉 Abrir Contrato Internet",
+              acaoRota: "/contrato-internet",
+              temBotaoWhats: false,
+            };
+          } else {
+            return {
+              sucesso: false,
+              texto: `⚠️ Não consegui localizar o assinante de internet para exclusão. Informe o nome ou CPF do cliente (ex: *"Excluir contrato de internet do João"*).`,
+              temAcaoNavegacao: true,
+              acaoTexto: "👉 Abrir Contrato Internet",
+              acaoRota: "/contrato-internet",
+              temBotaoWhats: false,
+            };
+          }
+        }
+
+        // 3. Cadastro de Novo Assinante / Contrato Internet
+        let nomeCli = "Novo Assinante Provedor";
+        const mCli = pergunta.match(/(?:cliente|para|nome|assinante)\s+([a-zA-ZÀ-ÿ\s]+?)(?:\s+(?:com|velocidade|plano|cpf|valor|$))/i);
+        if (mCli && mCli[1] && mCli[1].trim().length > 2) {
+          nomeCli = mCli[1].trim();
+        }
+
+        const mVel = pergunta.match(/(\d+)\s*(?:mbps|mega|mb)/i);
+        const velocidade = mVel ? parseInt(mVel[1], 10) : 300;
+        const valorPlano = parseValor(pergunta) || (velocidade >= 1000 ? 199.9 : velocidade >= 500 ? 129.9 : 99.9);
+        const temFidelidade = limpa.includes("com fidelidade") || limpa.includes("fidelidade sim") || limpa.includes("12x") || !limpa.includes("sem fidelidade");
+
+        const novoContratoInternet = {
+          id: Date.now(),
+          nome: nomeCli,
+          cpf: "000.000.000-00",
+          telefone: "(65) 99999-9999",
+          endereco: "Endereço cadastrado via Assistente JSA",
+          velocidade,
+          valorPlano,
+          valor: valorPlano,
+          fidelidade: temFidelidade ? "Sim" : "Não",
+          opcaoEquipamento: "comodato",
+          statusNavegacao: "Ativa",
+          bloqueado: false,
+          createdAt: new Date().toISOString(),
+        };
+
+        listaInt.unshift(novoContratoInternet);
+        localStorage.setItem("contratosInternet", JSON.stringify(listaInt));
+
+        try {
+          window.dispatchEvent(new Event("contratos-internet-atualizados"));
+          window.dispatchEvent(new Event("storage"));
+        } catch {}
+
+        toast.success(`Assinante "${nomeCli}" (${velocidade} Mbps) cadastrado com sucesso!`);
+        setTimeout(() => navigate("/contrato-internet"), 1200);
+
+        return {
+          sucesso: true,
+          texto: `🌐 **Contrato de Internet Cadastrado com Sucesso!**\n\n• **Assinante**: **${nomeCli}**\n• **Velocidade**: **${velocidade} Mbps**\n• **Mensalidade**: ${formatarMoedaBR(valorPlano)}\n• **Fidelidade 12x**: ${temFidelidade ? "🟢 Sim (Equipamentos em Comodato)" : "⚪ Não"}\n• **Status da Conexão**: 🟢 **Ativa / Liberada**\n\n🚀 *Redirecionando você para a tela de **Contrato Internet**...*`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Abrir Contrato Internet",
+          acaoRota: "/contrato-internet",
+          temBotaoWhats: false,
+        };
+      } else {
+        // --- CONTRATOS EMPRESARIAIS (/contratos) ---
+        if (!verificarAcessoUsuario("contratos", user)) {
+          return {
+            sucesso: false,
+            texto: `⚠️ **Acesso Restrito ao Módulo de Contratos**`,
+            temAcaoNavegacao: true,
+            acaoTexto: "Ir para tela de ATENDIMENTOS",
+            acaoRota: "/chamados",
+            temBotaoWhats: false,
+          };
+        }
+
+        const isExcluir = limpa.includes("excluir") || limpa.includes("remover") || limpa.includes("apagar") || limpa.includes("cancelar");
+        const listaContratos = listarContratos();
+
+        if (isExcluir) {
+          let contratoAlvo = null;
+          for (const c of listaContratos) {
+            const parceiroNorm = String(c.parceiro || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            const descNorm = String(c.descricao || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+            if ((parceiroNorm && limpa.includes(parceiroNorm)) || (descNorm && limpa.includes(descNorm))) {
+              contratoAlvo = c;
+              break;
+            }
+          }
+
+          if (contratoAlvo) {
+            excluirContrato(contratoAlvo.id);
+            try {
+              window.dispatchEvent(new Event("contratos-atualizados"));
+              window.dispatchEvent(new Event("storage"));
+            } catch (e) {}
+
+            toast.success(`🗑️ Contrato com "${contratoAlvo.parceiro}" excluído!`);
+            setTimeout(() => navigate("/contratos"), 1200);
+
+            return {
+              sucesso: true,
+              texto: `🗑️ **Contrato Excluído com Sucesso!**\n\n• **Parceiro / Contratante**: **${contratoAlvo.parceiro}**\n• **Objeto / Descrição**: ${contratoAlvo.descricao}\n• **Valor**: ${formatarMoedaBR(contratoAlvo.valor)}\n\n🚀 *Redirecionando você para a tela de **Gestão de Contratos**...*`,
+              temAcaoNavegacao: true,
+              acaoTexto: "👉 Abrir Gestão de Contratos",
+              acaoRota: "/contratos",
+              temBotaoWhats: false,
+            };
+          } else {
+            return {
+              sucesso: false,
+              texto: `⚠️ Não consegui localizar o contrato para exclusão. Informe o nome da empresa ou parceiro contratado (ex: *"Excluir contrato com a Empresa XYZ"*).`,
+              temAcaoNavegacao: true,
+              acaoTexto: "👉 Abrir Gestão de Contratos",
+              acaoRota: "/contratos",
+              temBotaoWhats: false,
+            };
+          }
+        } else {
+          let parceiro = "Parceiro / Empresa Contratada";
+          const mParc = pergunta.match(/(?:contrato|com|para|empresa)\s+([a-zA-ZÀ-ÿ0-9\s]+?)(?:\s+(?:no\s+valor|valor|vencimento|para|$))/i);
+          if (mParc && mParc[1] && mParc[1].trim().length > 2) {
+            parceiro = mParc[1].trim();
+          }
+
+          const valor = parseValor(pergunta) || 0;
+          const vencimento = parseDataVencimento(pergunta);
+
+          const novoC = salvarContrato({
+            parceiro,
+            descricao: `Contrato de Prestação de Serviços cadastrado via Assistente JSA`,
+            valor,
+            vencimento,
+          });
+
+          try {
+            window.dispatchEvent(new Event("contratos-atualizados"));
+            window.dispatchEvent(new Event("storage"));
+          } catch (e) {}
+
+          toast.success(`Contrato com "${parceiro}" cadastrado!`);
+          setTimeout(() => navigate("/contratos"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `📄 **Contrato Cadastrado com Sucesso!**\n\n• **Parceiro / Empresa**: **${novoC?.parceiro || parceiro}**\n• **Valor do Contrato**: ${formatarMoedaBR(valor)}\n• **Vencimento**: ${formatarDataBR(vencimento)}\n• **Status**: Ativo / Vigente\n\n🚀 *Redirecionando você para a **Gestão de Contratos**...*`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Abrir Gestão de Contratos",
+            acaoRota: "/contratos",
+            temBotaoWhats: false,
+          };
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5.7 AÇÃO: PREVENÇÃO DE PERDAS (REGISTRAR OU EXCLUIR OCORRÊNCIA)
+    // =========================================================================
+    const isComandoPrevencao =
+      !limpa.includes("manutencao") &&
+      (limpa.includes("ocorrencia") || limpa.includes("prevencao de perdas") || limpa.includes("relato de fatos") || limpa.includes("furto") || limpa.includes("avaria") || limpa.includes("quebra")) &&
+      (limpa.includes("registrar") || limpa.includes("cadastrar") || limpa.includes("lancar") || limpa.includes("abrir") || limpa.includes("excluir") || limpa.includes("apagar") || limpa.includes("remover"));
+
+    if (isComandoPrevencao) {
+      if (!verificarAcessoUsuario("prevencao", user)) {
+        return {
+          sucesso: false,
+          texto: `⚠️ **Acesso Restrito à Prevenção de Perdas**`,
+          temAcaoNavegacao: true,
+          acaoTexto: "Ir para tela de ATENDIMENTOS",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+
+      const isExcluir = limpa.includes("excluir") || limpa.includes("apagar") || limpa.includes("remover");
+
+      if (isExcluir) {
+        const mOc = pergunta.match(/OC-\d{4}-\d{4}/i);
+        const numOc = mOc ? mOc[0].toUpperCase() : null;
+        const listaOcs = listarOcorrencias(user);
+        const ocAlvo = numOc ? listaOcs.find((o) => o.numero === numOc || String(o.id) === numOc) : (listaOcs[0] || null);
+
+        if (ocAlvo) {
+          excluirOcorrencia(ocAlvo.id);
+          try {
+            window.dispatchEvent(new Event("prevencao-atualizada"));
+            window.dispatchEvent(new Event("storage"));
+          } catch (e) {}
+
+          toast.success(`🗑️ Ocorrência ${ocAlvo.numero} excluída com sucesso!`);
+          setTimeout(() => navigate("/prevencao"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `🗑️ **Ocorrência de Prevenção Excluída com Sucesso!**
+
+• **Número da Ocorrência**: \`${ocAlvo.numero || ocAlvo.id}\`
+• **Tipo**: ${ocAlvo.tipo || "Geral"}
+• **Local / Setor**: ${ocAlvo.setor || ocAlvo.local || "Loja"}
+
+🚀 *Redirecionando você para o painel de **Prevenção de Perdas**...*`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Abrir Prevenção de Perdas",
+            acaoRota: "/prevencao",
+            temBotaoWhats: false,
+          };
+        }
+      } else {
+        let tipo = "Avaria / Quebra";
+        if (limpa.includes("furto") || limpa.includes("roubo")) tipo = "Furto Interno / Externo";
+        else if (limpa.includes("vencimento") || limpa.includes("validade")) tipo = "Produto Vencido";
+        else if (limpa.includes("consumo")) tipo = "Consumo Indevido";
+
+        const valorEnvolvido = parseValor(pergunta) || 0;
+
+        try {
+          salvarOcorrencia({
+            tipo,
+            descricao: `Ocorrência registrada diretamente via Assistente IA JSA (${pergunta})`,
+            valorTotalEnvolvido: valorEnvolvido,
+            status: "Em Aberto",
+          }, user);
+
+          try {
+            window.dispatchEvent(new Event("prevencao-atualizada"));
+            window.dispatchEvent(new Event("storage"));
+          } catch (e) {}
+
+          toast.success("Ocorrência registrada no sistema de Prevenção!");
+          setTimeout(() => navigate("/prevencao"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `🛡️ **Ocorrência de Prevenção Registrada com Sucesso!**
+
+• **Tipo da Ocorrência**: **${tipo}**
+• **Status**: 🟡 **Em Aberto**
+${valorEnvolvido > 0 ? `• **Valor Envolvido**: ${formatarMoedaBR(valorEnvolvido)}` : ""}
+• **Registrado por**: \`${user?.name || "Operador JSA"}\`
+
+🚀 *Redirecionando você para o painel de **Prevenção de Perdas**...*`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Ir para Prevenção de Perdas",
+            acaoRota: "/prevencao",
+            temBotaoWhats: false,
+          };
+        } catch (e) {}
+      }
+    }
+
+    // =========================================================================
+    // 5.8 AÇÃO: GESTÃO DE UNIFORMES (SAÍDA / ENTREGA OU EXCLUIR MOVIMENTAÇÃO)
+    // =========================================================================
+    const isComandoUniforme =
+      !limpa.includes("manutencao") &&
+      (limpa.includes("uniforme") || limpa.includes("uniformes") || limpa.includes("epi")) &&
+      (limpa.includes("entregar") || limpa.includes("entrega") || limpa.includes("saida") || limpa.includes("cadastrar") || limpa.includes("lancar") || limpa.includes("registrar") || limpa.includes("excluir"));
+
+    if (isComandoUniforme) {
+      if (!verificarAcessoUsuario("uniformes", user)) {
+        return {
+          sucesso: false,
+          texto: `⚠️ **Acesso Restrito ao Controle de Uniformes**`,
+          temAcaoNavegacao: true,
+          acaoTexto: "Ir para tela de ATENDIMENTOS",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+
+      const isExcluir = limpa.includes("excluir") || limpa.includes("apagar") || limpa.includes("remover");
+
+      if (isExcluir) {
+        toast.info("Para excluir movimentações de uniformes, abra o histórico no painel.");
+        setTimeout(() => navigate("/uniformes"), 1200);
+        return {
+          sucesso: true,
+          texto: `Redirecionando você para a tela de **Controle de Uniformes** para gerenciar as movimentações...`,
+          temAcaoNavegacao: true,
+          acaoTexto: "👉 Ir para Controle de Uniformes",
+          acaoRota: "/uniformes",
+          temBotaoWhats: false,
+        };
+      } else {
+        let funcionario = "Colaborador";
+        const mFunc = pergunta.match(/(?:para|colaborador|funcionario|funcionario\(a\))\s+([a-zA-ZÀ-ÿ\s]+?)(?:\s+(?:tamanho|tam|do\s+setor|setor|$))/i);
+        if (mFunc && mFunc[1] && mFunc[1].trim().length > 2) {
+          funcionario = mFunc[1].trim();
+        }
+
+        let tamanho = "M";
+        const mTam = pergunta.match(/(?:tamanho|tam)\s*([a-zA-Z0-9]+)/i);
+        if (mTam) {
+          tamanho = mTam[1].toUpperCase();
+        } else if (limpa.includes("tam g") || limpa.includes("tamanho g")) {
+          tamanho = "G";
+        } else if (limpa.includes("tam p") || limpa.includes("tamanho p")) {
+          tamanho = "P";
+        } else if (limpa.includes("tam gg") || limpa.includes("tamanho gg")) {
+          tamanho = "GG";
+        }
+
+        let departamento = "Mercearia";
+        const deps = ["Hortifruti", "Operador(a) de Caixa", "Pacote", "Padaria", "Lanchonete", "Mercearia", "Frios", "Açougue", "Cozinha", "Confeitaria", "Deposito", "Recebimento", "Fiscal de Caixa", "TI", "Prevenção de Perdas"];
+        for (const d of deps) {
+          const dNorm = d.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+          if (limpa.includes(dNorm)) {
+            departamento = d;
+            break;
+          }
+        }
+
+        const mQtd = pergunta.match(/(\d+)\s*(?:pecas|unidades|uniformes|camisas|calcas|peca|un)/i);
+        const quantidade = mQtd ? parseInt(mQtd[1], 10) : 1;
+
+        try {
+          cadastrarSaidaUniforme({
+            departamento,
+            tamanho,
+            quantidade,
+            estado: "Novo",
+            colaborador: funcionario,
+            observacoes: "Entrega registrada via Assistente IA JSA",
+          });
+
+          try {
+            window.dispatchEvent(new Event("uniformes-atualizados"));
+            window.dispatchEvent(new Event("storage"));
+          } catch (e) {}
+
+          toast.success(`Entrega de ${quantidade} uniforme(s) para ${funcionario} registrada!`);
+          setTimeout(() => navigate("/uniformes"), 1200);
+
+          return {
+            sucesso: true,
+            texto: `👔 **Saída / Entrega de Uniforme Registrada com Sucesso!**
+
+• **Colaborador**: **${funcionario}**
+• **Departamento / Setor**: **${departamento}**
+• **Tamanho**: **${tamanho}**
+• **Quantidade**: ${quantidade} peça(s)
+• **Responsável**: \`${user?.name || "Operador JSA"}\`
+
+🚀 *Redirecionando você para o **Controle de Uniformes**...*`,
+            temAcaoNavegacao: true,
+            acaoTexto: "👉 Abrir Controle de Uniformes",
+            acaoRota: "/uniformes",
+            temBotaoWhats: false,
+          };
+        } catch (e) {}
+      }
+    }
+
+    // =========================================================================
+    // 5.9 AÇÃO: GESTÃO DO SALÃO DE BELEZA & ESTÉTICA (NOVO AGENDAMENTO OU PAINEL)
+    // =========================================================================
+    const isComandoSalao =
+      (limpa.includes("agendar") || limpa.includes("novo agendamento") || limpa.includes("agendamento no salao") || limpa.includes("abrir salao") || limpa.includes("abrir salão")) &&
+      (limpa.includes("salao") || limpa.includes("salão") || limpa.includes("corte") || limpa.includes("cilios") || limpa.includes("lash") || limpa.includes("sobrancelha") || limpa.includes("manicure") || limpa.includes("unha") || limpa.includes("estetica"));
+
+    if (isComandoSalao) {
+      if (!verificarAcessoUsuario("salao-beleza", user)) {
+        return {
+          sucesso: false,
+          texto: `⚠️ **Acesso Restrito ao Salão de Beleza**\n\nNO MOMENTO VOCÊ NÃO POSSUI ACESSO A ESSA TELA, SOLICITE O ACESSO NA TELA ATENDIMENTOS, E AGUARDE A EQUIPE TÉCNICA TE CONCEDER ACESSO A TELA E SUAS FUNCIONALIDADES.`,
+          temAcaoNavegacao: true,
+          acaoTexto: "Ir para tela de ATENDIMENTOS",
+          acaoRota: "/chamados",
+          temBotaoWhats: false,
+        };
+      }
+
+      setTimeout(() => navigate("/salao-beleza"), 1200);
+      return {
+        sucesso: true,
+        texto: `💇‍♀️ **Agendamento no Salão de Beleza & Estética**\n\nEstou te direcionando agora para o painel do **Salão de Beleza**, onde você pode registrar agendamentos manuais, visualizar a grade por profissional ou liberar o robô autônomo de WhatsApp para agendamentos automáticos! 🚀`,
+        temAcaoNavegacao: true,
+        acaoTexto: "👉 Abrir Salão de Beleza",
+        acaoRota: "/salao-beleza",
+        temBotaoWhats: false,
+      };
     }
 
     // =========================================================================
@@ -1698,15 +5732,51 @@ ${valor > 0 ? `• **Valor**: ${formatarMoedaBR(valor)}` : ""}
     }
 
     // =========================================================================
+    // 6.1 AÇÃO: ALTERAR / ATUALIZAR FOTO DE PERFIL OU AVATAR
+    // =========================================================================
+    const isComandoFotoPerfil =
+      (limpa.includes("foto") || limpa.includes("avatar") || limpa.includes("imagem de perfil") || limpa.includes("foto de perfil") || limpa.includes("foto perfil") || limpa.includes("minha foto") || limpa.includes("trocar foto") || limpa.includes("mudar foto") || limpa.includes("alterar foto") || limpa.includes("atualizar foto") || limpa.includes("colocar foto") || limpa.includes("trocar avatar") || limpa.includes("mudar avatar")) &&
+      (limpa.includes("perfil") || limpa.includes("avatar") || limpa.includes("mudar") || limpa.includes("alterar") || limpa.includes("trocar") || limpa.includes("atualizar") || limpa.includes("colocar") || limpa.includes("subir") || limpa.includes("upload") || limpa.includes("computador") || limpa.includes("colar") || limpa.includes("selecionar") || limpa.includes("buscar"));
+
+    if (isComandoFotoPerfil) {
+      // Dispara abertura automática da busca de arquivos no computador de origem
+      setTimeout(() => {
+        if (fileInputRef.current) {
+          fileInputRef.current.click();
+        }
+      }, 350);
+
+      return {
+        sucesso: true,
+        texto: `📸 **Atualização da Foto de Perfil**
+
+Abri a busca de arquivos no seu computador para você selecionar sua nova foto de perfil!
+
+💡 **Como você pode atualizar sua foto:**
+1. **Pelo Computador:** Clique no botão abaixo para escolher uma imagem.
+2. **Copiar e Colar (Ctrl + V):** Copie qualquer imagem da internet ou do seu computador e **cole diretamente aqui no chat**.
+3. **Arrastar e Soltar:** Arraste uma foto do seu computador para dentro desta janela do chat.
+
+Eu realizo a compressão e o upgrade do seu avatar em tempo real!`,
+        temAcaoUploadFoto: true,
+        acaoUploadTexto: "📸 Selecionar Foto no Computador",
+        temBotaoWhats: false,
+      };
+    }
+
+    // =========================================================================
     // 7. AÇÃO: ALTERAR / EDITAR TEMA DO SISTEMA
     // =========================================================================
     const isComandoTema =
-      limpa.includes("tema") ||
-      limpa.includes("cor do sistema") ||
-      limpa.includes("mudar cor") ||
-      limpa.includes("modo escuro") ||
-      limpa.includes("modo claro") ||
-      limpa.includes("personalizar aparencia");
+      !limpa.includes("manutencao") &&
+      (/\b(tema|temas)\b/.test(limpa) ||
+        limpa.includes("cor do sistema") ||
+        limpa.includes("mudar cor") ||
+        limpa.includes("trocar cor") ||
+        limpa.includes("modo escuro") ||
+        limpa.includes("modo claro") ||
+        limpa.includes("personalizar aparencia") ||
+        limpa.includes("mudar aparencia"));
 
     if (isComandoTema) {
       if (limpa.includes("escuro") || limpa.includes("dark") || limpa.includes("preto")) {
@@ -1773,342 +5843,103 @@ ${valor > 0 ? `• **Valor**: ${formatarMoedaBR(valor)}` : ""}
       };
     }
 
-    // =========================================================================
-    // 8. AÇÕES ADMINISTRATIVAS EXCLUSIVAS DO ADMIN (MANUTENÇÃO, DESCONEXÃO, BLOQUEIO)
-    // =========================================================================
-    const isComandoAdminGeral =
-      limpa.includes("manutencao") ||
-      limpa.includes("desconectar") ||
-      limpa.includes("deslogar") ||
-      limpa.includes("encerrar sessao") ||
-      limpa.includes("derrubar usuario") ||
-      limpa.includes("bloquear usuario") ||
-      limpa.includes("bloquear acesso") ||
-      limpa.includes("bloquear o usuario") ||
-      limpa.includes("desbloquear usuario") ||
-      limpa.includes("desbloquear acesso") ||
-      limpa.includes("desbloquear o usuario") ||
-      limpa.includes("liberar acesso do usuario") ||
-      limpa.includes("usuarios bloqueados") ||
-      limpa.includes("status das manutencoes") ||
-      limpa.includes("status do sistema") ||
-      ((limpa.includes("colocar") || limpa.includes("adicionar") || limpa.includes("tirar") || limpa.includes("remover") || limpa.includes("liberar")) && limpa.includes("manutencao"));
-
-    if (isComandoAdminGeral) {
-      const userIsAdmin = isAdmin(user);
-
-      // Se NÃO for administrador, restringe imediatamente com aviso de segurança
-      if (!userIsAdmin) {
-        return {
-          sucesso: false,
-          texto: `⛔ **Acesso Restrito ao Administrador**\n\nEsta operação é restrita exclusivamente a administradores credenciados do **Sistema JSA**.\n\nSe você precisa de manutenção em alguma tela ou alteração de permissão, por favor abra um chamado técnico para que a equipe de TI avalie sua solicitação.`,
-          temAcaoNavegacao: true,
-          acaoTexto: "🎧 Abrir Chamado de Suporte",
-          acaoRota: "/chamados",
-          temBotaoWhats: false,
-        };
-      }
-
-      // --- 8.1 COMANDO: COLOCAR / REMOVER TELA EM MANUTENÇÃO ---
-      const isAcaoManutencao =
-        limpa.includes("manutencao") ||
-        ((limpa.includes("colocar") || limpa.includes("adicionar") || limpa.includes("tirar") || limpa.includes("remover") || limpa.includes("liberar")) && (limpa.includes("tela") || limpa.includes("sistema")));
-
-      if (isAcaoManutencao) {
-        const isRemover =
-          limpa.includes("tirar") ||
-          limpa.includes("remover") ||
-          limpa.includes("liberar") ||
-          limpa.includes("desativar") ||
-          limpa.includes("concluir") ||
-          limpa.includes("desfazer") ||
-          limpa.includes("finalizar");
-
-        // Identifica qual tela o administrador citou
-        let telaAlvoConfig = null;
-
-        if (limpa.includes("geral") || limpa.includes("todas as telas") || limpa.includes("sistema todo") || limpa.includes("todas")) {
-          telaAlvoConfig = { nome: "Sistema em Múltiplas Telas", key: "*", icon: "🛠️" };
-        } else {
-          for (const t of TELAS_SISTEMA_CONFIG) {
-            const nomeClean = t.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-            const keyClean = t.key.toLowerCase();
-            const aliasesClean = (t.aliases || []).map((a) => a.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
-
-            // Match estrito para evitar colisão entre Notas Fiscais e Controle de Notas
-            if (t.key === "controle-notas") {
-              if (limpa.includes("controle de notas") || limpa.includes("controle notas") || limpa.includes("controle de nota")) {
-                telaAlvoConfig = t;
-                break;
-              }
-            } else if (t.key === "notas") {
-              if ((limpa.includes("notas fiscais") || limpa.includes("nota fiscal") || limpa.includes("nfe") || limpa.includes("tela de notas") || limpa.includes("tela notas") || limpa.includes("notas")) && !limpa.includes("controle")) {
-                telaAlvoConfig = t;
-                break;
-              }
-            } else {
-              if (limpa.includes(nomeClean) || limpa.includes(keyClean) || aliasesClean.some((al) => limpa.includes(al))) {
-                telaAlvoConfig = t;
-                break;
-              }
-            }
-          }
-        }
-
-        if (isRemover) {
-          salvarStatusSistema(
-            { emManutencao: false, tela: "", mensagem: "" },
-            user.name || "JSA Admin"
-          );
-          toast.success(telaAlvoConfig ? `✅ Manutenção da tela ${telaAlvoConfig.nome} FINALIZADA!` : "✅ Manutenção do sistema desativada!");
-          return {
-            sucesso: true,
-            texto: `✅ **Manutenção Finalizada com Sucesso!**\n\n• **Módulo / Tela**: ${telaAlvoConfig ? `${telaAlvoConfig.icon || "💻"} **${telaAlvoConfig.nome}**` : "Todas as Telas"}\n• **Status**: 🟢 **LIBERADA PARA ACESSO NORMAL**\n• **Autorizado por**: \`${user.name || "Administrador"}\` às ${new Date().toLocaleTimeString("pt-BR")}\n\nTodos os usuários com permissão já podem navegar e utilizar as funcionalidades normalmente!`,
-            temBotaoWhats: false,
-          };
-        } else {
-          // Ativação da Manutenção
-          const nomeTela = telaAlvoConfig ? telaAlvoConfig.nome : "Gestão de Contas";
-          const iconTela = telaAlvoConfig ? telaAlvoConfig.icon || "🛠️" : "💳";
-
-          salvarStatusSistema(
-            {
-              emManutencao: true,
-              tela: nomeTela,
-              mensagem: `A tela ${nomeTela} está passando por manutenção programada preventiva da equipe técnica.`,
-              tipo: "ajuste",
-            },
-            user.name || "JSA Admin"
-          );
-
-          toast.warn(`⚠️ Tela ${nomeTela} colocada em MANUTENÇÃO!`);
-
-          return {
-            sucesso: true,
-            texto: `🛠️ **Tela Colocada em Manutenção com Sucesso!**\n\n• **Tela / Módulo**: ${iconTela} **${nomeTela}**\n• **Status**: 🟡 **EM MANUTENÇÃO PROGRAMADA**\n• **Comportamento**: Usuários comuns verão aviso de ajuste e manutenção ativa\n• **Acesso Administrativo**: Liberado para testes da equipe técnica\n• **Registrado por**: \`${user.name || "JSA Admin"}\` às ${new Date().toLocaleTimeString("pt-BR")}\n\n💡 *Para liberar a tela novamente a qualquer momento, basta dizer: "Tirar tela ${nomeTela} de manutenção".*`,
-            temBotaoWhats: false,
-          };
-        }
-      }
-
-      // --- 8.2 COMANDO: DESCONECTAR USUÁRIO ---
-      const isComandoDesconectar =
-        limpa.includes("desconectar") ||
-        limpa.includes("deslogar") ||
-        limpa.includes("encerrar sessao") ||
-        limpa.includes("derrubar usuario");
-
-      if (isComandoDesconectar) {
-        if (limpa.includes("todos") || limpa.includes("todas")) {
-          try {
-            localStorage.setItem("desconectar_todos_usuarios_evento", Date.now().toString());
-            window.dispatchEvent(new CustomEvent("force_user_logout", { detail: { all: true } }));
-          } catch {}
-          toast.warn("🚪 Todas as sessões de usuários comuns foram desconectadas!");
-          return {
-            sucesso: true,
-            texto: `🚪 **Todas as Sessões de Usuários Desconectadas!**\n\nTodos os usuários com sessão ativa no sistema foram desconectados imediatamente. Suas permissões e contas permanecem intactas, mas precisarão fazer login novamente.`,
-            temBotaoWhats: false,
-          };
-        }
-
-        const rawUsers = localStorage.getItem("users") || localStorage.getItem("auth_users") || "[]";
-        let usersList = [];
-        try {
-          usersList = JSON.parse(rawUsers);
-        } catch {}
-
-        let matchedUser = null;
-        for (const u of usersList) {
-          const uNome = String(u.name || u.nome || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-          const uEmail = String(u.email || "").toLowerCase().trim();
-          const uUsername = String(u.username || "").toLowerCase().trim();
-
-          if (
-            (uNome && limpa.includes(uNome)) ||
-            (uEmail && limpa.includes(uEmail)) ||
-            (uUsername && limpa.includes(uUsername)) ||
-            (limpa.includes("user teste") && (uNome.includes("teste") || uUsername.includes("teste") || uEmail.includes("teste")))
-          ) {
-            matchedUser = u;
-            break;
-          }
-        }
-
-        if (matchedUser) {
-          try {
-            localStorage.setItem(
-              "usuario_desconectado_admin",
-              JSON.stringify({
-                email: matchedUser.email,
-                username: matchedUser.username,
-                userId: matchedUser.id,
-                timestamp: Date.now(),
-              })
-            );
-            window.dispatchEvent(
-              new CustomEvent("force_user_logout", {
-                detail: {
-                  email: matchedUser.email,
-                  username: matchedUser.username,
-                  userId: matchedUser.id,
-                },
-              })
-            );
-            api.post("/auth/logout", { email: matchedUser.email, userId: matchedUser.id }).catch(() => {});
-          } catch {}
-
-          toast.warn(`🚪 Usuário ${matchedUser.name || matchedUser.email} desconectado com sucesso!`);
-
-          return {
-            sucesso: true,
-            texto: `🚪 **Usuário Desconectado com Sucesso!**\n\n• **Nome**: **${matchedUser.name || matchedUser.nome || matchedUser.username}**\n• **E-mail**: \`${matchedUser.email}\`\n• **Status**: Sessão encerrada forçadamente pelo Administrador.\n\nO usuário foi redirecionado imediatamente para a tela de login.`,
-            temBotaoWhats: false,
-          };
-        } else {
-          const nomesDisponiveis = usersList.slice(0, 6).map((u) => `• \`${u.name || u.email}\``).join("\n");
-          return {
-            sucesso: false,
-            texto: `⚠️ Não consegui localizar o usuário solicitado para desconectar.\n\nPor favor, informe o nome ou e-mail exato do usuário (ex: *"Desconectar usuário user teste"* ou *"Desconectar usuario@email.com"*).\n\n👥 **Usuários cadastrados no sistema**:\n${nomesDisponiveis}`,
-            temBotaoWhats: false,
-          };
-        }
-      }
-
-      // --- 8.3 COMANDO: BLOQUEAR OU DESBLOQUEAR USUÁRIO ---
-      const isComandoBloqueio =
-        limpa.includes("bloquear") ||
-        limpa.includes("bloqueio") ||
-        limpa.includes("desbloquear") ||
-        limpa.includes("desbloqueio") ||
-        limpa.includes("liberar acesso");
-
-      if (isComandoBloqueio) {
-        const isDesbloquear =
-          limpa.includes("desbloquear") ||
-          limpa.includes("desbloqueio") ||
-          limpa.includes("liberar") ||
-          limpa.includes("reativar");
-
-        const rawUsers = localStorage.getItem("users") || localStorage.getItem("auth_users") || "[]";
-        let usersList = [];
-        try {
-          usersList = JSON.parse(rawUsers);
-        } catch {}
-
-        let matchedIndex = -1;
-        for (let i = 0; i < usersList.length; i++) {
-          const u = usersList[i];
-          const uNome = String(u.name || u.nome || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-          const uEmail = String(u.email || "").toLowerCase().trim();
-          const uUsername = String(u.username || "").toLowerCase().trim();
-
-          if (
-            (uNome && limpa.includes(uNome)) ||
-            (uEmail && limpa.includes(uEmail)) ||
-            (uUsername && limpa.includes(uUsername)) ||
-            (limpa.includes("user teste") && (uNome.includes("teste") || uUsername.includes("teste") || uEmail.includes("teste")))
-          ) {
-            matchedIndex = i;
-            break;
-          }
-        }
-
-        if (matchedIndex !== -1) {
-          const targetUser = usersList[matchedIndex];
-
-          if (isDesbloquear) {
-            targetUser.blocked = false;
-            targetUser.status = "Ativo";
-            usersList[matchedIndex] = targetUser;
-
-            try {
-              localStorage.setItem("users", JSON.stringify(usersList));
-              localStorage.setItem("auth_users", JSON.stringify(usersList));
-              api.put(`/users/${targetUser.id || targetUser.email}`, { ...targetUser, blocked: false }).catch(() => {});
-            } catch {}
-
-            toast.success(`✅ Acesso do usuário ${targetUser.name || targetUser.email} DESBLOQUEADO!`);
-
-            return {
-              sucesso: true,
-              texto: `✅ **Acesso Desbloqueado com Sucesso!**\n\n• **Usuário**: **${targetUser.name || targetUser.nome || targetUser.username}**\n• **E-mail**: \`${targetUser.email}\`\n• **Situação**: 🟢 **ATIVO / LIBERADO**\n• **Autorizado por**: \`${user.name || "JSA Admin"}\` às ${new Date().toLocaleTimeString("pt-BR")}\n\nO usuário já pode fazer login e acessar normalmente as telas com permissão concedida!`,
-              temBotaoWhats: false,
-            };
-          } else {
-            targetUser.blocked = true;
-            targetUser.status = "Bloqueado";
-            usersList[matchedIndex] = targetUser;
-
-            try {
-              localStorage.setItem("users", JSON.stringify(usersList));
-              localStorage.setItem("auth_users", JSON.stringify(usersList));
-              // Força desconexão imediata se o usuário estiver com sessão aberta
-              localStorage.setItem(
-                "usuario_desconectado_admin",
-                JSON.stringify({
-                  email: targetUser.email,
-                  username: targetUser.username,
-                  userId: targetUser.id,
-                  timestamp: Date.now(),
-                })
-              );
-              window.dispatchEvent(
-                new CustomEvent("force_user_logout", {
-                  detail: {
-                    email: targetUser.email,
-                    username: targetUser.username,
-                    userId: targetUser.id,
-                  },
-                })
-              );
-              api.put(`/users/${targetUser.id || targetUser.email}`, { ...targetUser, blocked: true }).catch(() => {});
-            } catch {}
-
-            toast.error(`🚫 Usuário ${targetUser.name || targetUser.email} BLOQUEADO com sucesso!`);
-
-            return {
-              sucesso: true,
-              texto: `🚫 **Acesso Bloqueado com Sucesso!**\n\n• **Usuário**: **${targetUser.name || targetUser.nome || targetUser.username}**\n• **E-mail**: \`${targetUser.email}\`\n• **Situação**: 🔴 **BLOQUEADO**\n• **Ação**: Sessão encerrada imediatamente e login bloqueado.\n\nO acesso desse usuário permanecerá suspenso **até que você solicite o desbloqueio** (ex: *"Desbloquear usuário ${targetUser.name || targetUser.username}"*).`,
-              temBotaoWhats: false,
-            };
-          }
-        } else {
-          const nomesDisponiveis = usersList.slice(0, 6).map((u) => `• \`${u.name || u.email}\``).join("\n");
-          return {
-            sucesso: false,
-            texto: `⚠️ Não consegui encontrar o usuário solicitado para ${isDesbloquear ? "desbloquear" : "bloquear"}.\n\nPor favor, informe o nome ou e-mail exato do usuário.\n\n👥 **Usuários cadastrados no sistema**:\n${nomesDisponiveis}`,
-            temBotaoWhats: false,
-          };
-        }
-      }
-
-      // --- 8.4 STATUS GERAL DE MANUTENÇÕES E USUÁRIOS ---
-      const statusAtual = obterStatusLocal();
-      const rawUsers = localStorage.getItem("users") || "[]";
-      let usersList = [];
-      try { usersList = JSON.parse(rawUsers); } catch {}
-      const usuariosBloqueados = usersList.filter((u) => u.blocked);
-
-      return {
-        sucesso: true,
-        texto: `📋 **Painel de Controle Administrativo JSA**\n\n• **Status de Manutenção**: ${statusAtual.emManutencao ? `🟡 **ATIVA** na tela: \`${statusAtual.tela || "Geral"}\`` : "🟢 **Todas as telas liberadas**"}\n• **Total de Usuários Cadastrados**: ${usersList.length}\n• **Usuários Bloqueados**: ${usuariosBloqueados.length > 0 ? usuariosBloqueados.map((u) => `\`${u.name || u.email}\``).join(", ") : "Nenhum usuário bloqueado"}\n\n💡 **Comandos que você pode me pedir como ADMIN**:\n• *"Colocar tela Gestão de Contas em manutenção"*\n• *"Tirar tela Contas de manutenção"*\n• *"Desconectar usuário user teste"*\n• *"Bloquear acesso do usuário user teste"*\n• *"Desbloquear usuário user teste"*`,
-        temBotaoWhats: false,
-      };
-    }
-
     return null;
   };
 
   // Processador de IA / Linguagem Natural Inteligente
   const processarPerguntaIA = (pergunta) => {
+    const limpaP = (pergunta || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+    // Comandos diretos de Conexão WhatsApp Web e Gestão de Atendentes
+    if (
+      limpaP.includes("conectar whatsapp") ||
+      limpaP.includes("conectar whats") ||
+      limpaP.includes("conectar zap") ||
+      limpaP.includes("qr code whatsapp") ||
+      limpaP.includes("parear whatsapp") ||
+      limpaP.includes("whatsapp web")
+    ) {
+      setModalConectarQROpen(true);
+      return {
+        sucesso: true,
+        texto: `📲 **Conexão de WhatsApp Web Pessoal via QR Code**\n\nAbri o modal para você conectar o seu WhatsApp pessoal ao Assistente JSA!\n\n1. Abra o WhatsApp no seu smartphone.\n2. Toque nos 3 pontinhos > **Aparelhos conectados** > **Conectar um aparelho**.\n3. Aponte a câmera para o QR Code gerado na tela.\n\n✨ Pronto! O assistente passará a enviar notificações pelo seu número, e quando o candidato responder, o bot responde automaticamente transferindo para atendente!`,
+      };
+    }
+
+    if (
+      limpaP.includes("cadastrar atendente") ||
+      limpaP.includes("gerenciar atendentes") ||
+      limpaP.includes("lista de atendentes") ||
+      limpaP.includes("ver atendentes") ||
+      limpaP.includes("atendentes whatsapp")
+    ) {
+      setModalAtendentesOpen(true);
+      return {
+        sucesso: true,
+        texto: `👥 **Gestão de Atendentes do WhatsApp**\n\nAbri o modal de gerenciamento de atendentes!\n\nAqui você cadastra e autoriza os atendentes que podem realizar o atendimento em tempo real via Chat Web quando os candidatos responderem ao bot.`,
+      };
+    }
+
     // 1. Tenta executar ação autônoma primeiro (busca de registros, chamado, inserção, navegação, simulação, etc.)
     const resultadoAcao = executarAcaoAutonoma(pergunta);
     if (resultadoAcao) {
       return resultadoAcao;
     }
 
-    // 2. Busca na base de conhecimento rica do sistema
+    // 2. Tenta busca global nos registros do sistema para garantir conclusão de qualquer pesquisa
+    const encontrados = buscarRegistrosSistema(pergunta, user);
+    if (encontrados && encontrados.length > 0) {
+      const principal = encontrados[0];
+      setRegistroLocalizado(principal);
+      setModalResultadoAberto(true);
+
+      const cards = encontrados.slice(0, 6).map((item) => ({
+        icone: item.icone || "🔍",
+        tipoEntidade: item.tipoEntidade || "Registro",
+        tipoFormatado: item.tipoFormatado || item.tipoEntidade,
+        status: item.status,
+        tituloDestaque: item.tituloDestaque,
+        subtituloDestaque: item.subtituloDestaque,
+        valorPrincipal: item.valorPrincipal,
+        labelValor: item.labelValor,
+        dataRef: item.dataRef,
+        rota: item.rota,
+        termoBusca: item.termoBusca || item.tituloDestaque,
+        nomeModulo: item.nomeModulo,
+        itemOriginal: item,
+      }));
+
+      const plural = encontrados.length > 1 ? `**${encontrados.length}** registros encontrados` : "**1** registro encontrado";
+      const rotaFinal = principal.rota || "/dashboard";
+      const linkPesquisa = `${window.location.origin}/#${rotaFinal}?busca=${encodeURIComponent(principal.termoBusca || pergunta)}`;
+
+      salvarUltimaPesquisa({
+        termo: pergunta,
+        modulo: principal.nomeModulo || principal.tipoEntidade,
+        titulo: principal.tituloDestaque,
+        rota: principal.rota,
+        linkPesquisa: linkPesquisa,
+        totalEncontrados: encontrados.length,
+      });
+
+      return {
+        sucesso: true,
+        texto: `🔍 **Pesquisa Concluída no Sistema JSA!** (${plural})\n\n• **Principal Correspondência**: **${principal.tituloDestaque}**\n• **Módulo**: ${principal.nomeModulo} • **Tipo**: \`${principal.tipoFormatado || principal.tipoEntidade}\`\n${principal.valorPrincipal ? `• **Valor**: ${formatarMoedaBR(principal.valorPrincipal)}\n` : ""}• **Status**: \`${principal.status || "Ativo"}\`\n• 🌐 **Link da Pesquisa**: [${linkPesquisa}](${linkPesquisa})\n\n✨ *O modal de detalhes foi aberto na tela com os dados completos. Você também pode navegar diretamente usando os cartões contextuais abaixo.*\n\n💡 *Caso queira saber algo mais sobre esta pesquisa, basta me perguntar que gero o link da pesquisa e te direciono ao desenvolvedor!*`,
+        temModalLocalizacao: true,
+        registroItem: principal,
+        cardsResultados: cards,
+        temAcaoNavegacao: Boolean(principal.rota),
+        acaoTexto: `👉 Abrir ${principal.nomeModulo} com Contexto`,
+        acaoRota: principal.rota,
+        termoContexto: principal.termoBusca || principal.tituloDestaque,
+        temBotaoWhats: false,
+      };
+    }
+
+    // 3. Busca na base de conhecimento rica do sistema
     const limpa = pergunta
       .toLowerCase()
       .normalize("NFD")
@@ -2151,17 +5982,29 @@ ${valor > 0 ? `• **Valor**: ${formatarMoedaBR(valor)}` : ""}
     }
 
     // Fallback inteligente
+    const linkPesquisaFallback = `${window.location.origin}/#/dashboard?busca=${encodeURIComponent(pergunta)}`;
+    salvarUltimaPesquisa({
+      termo: pergunta,
+      modulo: "Geral",
+      titulo: pergunta,
+      rota: "/dashboard",
+      linkPesquisa: linkPesquisaFallback,
+      totalEncontrados: 0,
+    });
+    const linkWhatsFallback = gerarLinkWhatsDesenvolvedor(pergunta, "Consulta Geral", linkPesquisaFallback);
+
     return {
-      texto: `Entendi sua solicitação sobre: *" ${pergunta} "*.
+      texto: `Entendi sua dúvida sobre: *" ${pergunta} "*.
       
 💡 **Como posso te ajudar**:
 • Peça para eu **localizar qualquer nota, conta, O.S ou chamado** (ex: *"Localize a nota 1234"* ou *"Buscar conta de luz"*).
 • Navegue pelas telas do sistema ou peça para eu te direcionar.
 • Você também pode me pedir para **abrir chamados**, cadastrar contas ou simular taxas diretamente aqui!
 
-Se a sua solicitação envolver uma **situação específica, alteração de regras ou customização no sistema**, fale diretamente com o Desenvolvedor no WhatsApp abaixo:`,
+💬 *Caso queira saber algo mais sobre esta dúvida ou solicitar customizações no sistema, fale com o Desenvolvedor no WhatsApp abaixo:*`,
       temBotaoWhats: true,
-      whatsTexto: "Falar com o Desenvolvedor no WhatsApp",
+      whatsUrl: linkWhatsFallback,
+      whatsTexto: "💬 Falar com o Desenvolvedor no WhatsApp",
     };
   };
 
@@ -2181,6 +6024,16 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
 
     setMessages((prev) => [...prev, userMsg]);
     setInputValue("");
+
+    // Intercepta resposta "SIM" para o Desafio de Conexão do Admin
+    if (desafioAtivo && desafioFase === 1) {
+      const textoLower = texto.toLowerCase().trim();
+      if (textoLower === 'sim' || textoLower.startsWith('sim') || textoLower === 'sim, estou conectado') {
+        handleConfirmarConexaoSim();
+        return;
+      }
+    }
+
     setIsTyping(true);
 
     // 2. Simula tempo de processamento da IA para naturalidade
@@ -2191,10 +6044,17 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
         sender: "bot",
         text: respIA.texto,
         temBotaoWhats: respIA.temBotaoWhats,
+        whatsUrl: respIA.whatsUrl,
         whatsTexto: respIA.whatsTexto || "Abrir WhatsApp do Desenvolvedor",
         temAcaoNavegacao: respIA.temAcaoNavegacao,
         acaoTexto: respIA.acaoTexto,
         acaoRota: respIA.acaoRota,
+        termoContexto: respIA.termoContexto,
+        metricasSintese: respIA.metricasSintese,
+        cardsResultados: respIA.cardsResultados,
+        temAcaoUploadFoto: respIA.temAcaoUploadFoto,
+        acaoUploadTexto: respIA.acaoUploadTexto,
+        fotoPerfilPreview: respIA.fotoPerfilPreview,
         temModalLocalizacao: respIA.temModalLocalizacao,
         registroItem: respIA.registroItem,
         time: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }),
@@ -2209,6 +6069,10 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
     if (!str) return "";
     let formatted = str.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
     formatted = formatted.replace(/`(.*?)`/g, "<code>$1</code>");
+    formatted = formatted.replace(
+      /\[(.*?)\]\((https?:\/\/[^\s\)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener noreferrer" class="jsa-chatbot-md-link">$1 ↗</a>'
+    );
     return formatted;
   };
 
@@ -2231,6 +6095,46 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
         onClose={() => setModalTemaAberto(false)}
       />
 
+      {/* Modal Conectar WhatsApp Pessoal via QR Code */}
+      <ModalConectarWhatsAppQR
+        isOpen={modalConectarQROpen}
+        onClose={() => {
+          setModalConectarQROpen(false);
+          setSessaoWpp(obterSessaoWhatsApp());
+        }}
+      />
+
+      {/* Modal Gestão de Atendentes */}
+      <ModalGestaoAtendentes
+        isOpen={modalAtendentesOpen}
+        onClose={() => setModalAtendentesOpen(false)}
+      />
+
+      {/* Modal Chat WhatsApp Web Ao Vivo do Candidato */}
+      <ModalChatWhatsAppCandidato
+        isOpen={modalChatOpen}
+        onClose={() => {
+          setModalChatOpen(false);
+          setCandidatoChat(null);
+        }}
+        candidato={candidatoChat}
+      />
+
+      {/* Input Oculto para Seleção de Foto de Perfil no Computador de Origem */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*"
+        style={{ display: "none" }}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            processarEAtualizarFotoPerfil(file);
+          }
+          e.target.value = "";
+        }}
+      />
+
       <div className="jsa-chatbot-container">
         {/* Botão Minimizado / Gatilho Flutuante no Canto Inferior Direito */}
         {!isOpen && (
@@ -2248,7 +6152,15 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
 
         {/* Janela do Chatbot Aberta */}
         {isOpen && (
-          <div className="jsa-chatbot-card" role="dialog" aria-modal="false">
+          <div
+            className={`jsa-chatbot-card ${isDraggingOver ? "jsa-chatbot-dropzone-active" : ""}`}
+            role="dialog"
+            aria-modal="false"
+            onPaste={handlePasteImagem}
+            onDragOver={handleDragOver}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+          >
             {/* Cabeçalho */}
             <div className="jsa-chatbot-header">
               <div className="jsa-chatbot-header-left">
@@ -2261,12 +6173,32 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
                   </div>
                   <div className="jsa-chatbot-status">
                     <span className="jsa-chatbot-status-dot" />
-                    <span>Online • Tire dúvidas e localize dados</span>
+                    <span>Online • Tire dúvidas e execute ações</span>
                   </div>
                 </div>
               </div>
 
               <div className="jsa-chatbot-header-actions">
+                <button
+                  type="button"
+                  className="jsa-chatbot-btn-header"
+                  onClick={() => setModalConectarQROpen(true)}
+                  title={sessaoWpp?.conectada ? `WhatsApp conectado (${sessaoWpp.numero})` : "Conectar seu WhatsApp via QR Code (WhatsApp Web)"}
+                  style={{
+                    color: sessaoWpp?.conectada ? '#25d366' : undefined,
+                    fontWeight: sessaoWpp?.conectada ? 700 : undefined,
+                  }}
+                >
+                  {sessaoWpp?.conectada ? '🟢' : '📲'}
+                </button>
+                <button
+                  type="button"
+                  className="jsa-chatbot-btn-header"
+                  onClick={() => setModalAtendentesOpen(true)}
+                  title="Gerenciar Atendentes do WhatsApp"
+                >
+                  👥
+                </button>
                 <button
                   type="button"
                   className="jsa-chatbot-btn-header"
@@ -2304,6 +6236,57 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
               </div>
             </div>
 
+            {/* Banner Flutuante de Desafio de Conexão Ativa do Admin */}
+            {desafioAtivo && (
+              <div
+                style={{
+                  background: desafioFase === 1 ? 'linear-gradient(135deg, #854d0e 0%, #a16207 100%)' : 'linear-gradient(135deg, #991b1b 0%, #dc2626 100%)',
+                  color: '#ffffff',
+                  padding: '10px 14px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '10px',
+                  borderBottom: '2px solid rgba(255,255,255,0.2)',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.3)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span style={{ fontSize: '20px' }}>⏱️</span>
+                  <div>
+                    <div style={{ fontSize: '12px', fontWeight: 'bold' }}>
+                      {desafioFase === 1 ? 'Verificação de Conexão do Admin' : '⚠️ Desconexão do Sistema'}
+                    </div>
+                    <div style={{ fontSize: '11px', opacity: 0.9 }}>
+                      {desafioFase === 1
+                        ? `Ainda conectado? Responda em ${desafioSegundos}s para manter a sessão`
+                        : `WhatsApp desconectado! Logout em ${desafioSegundos}s...`}
+                    </div>
+                  </div>
+                </div>
+                {desafioFase === 1 && (
+                  <button
+                    type="button"
+                    onClick={handleConfirmarConexaoSim}
+                    style={{
+                      background: '#10b981',
+                      color: '#ffffff',
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '6px 12px',
+                      fontSize: '12px',
+                      fontWeight: 'bold',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
+                    }}
+                  >
+                    ✅ SIM ({desafioSegundos}s)
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Área de Mensagens */}
             <div className="jsa-chatbot-messages">
               {messages.map((m) => (
@@ -2314,6 +6297,153 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
                       style={{ whiteSpace: "pre-line" }}
                       dangerouslySetInnerHTML={{ __html: formatTextMarkdown(m.text) }}
                     />
+
+                    {/* Botões Interativos de Confirmação do Desafio de Atividade */}
+                    {m.isDesafioConexao && desafioAtivo && desafioFase === 1 && (
+                      <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={handleConfirmarConexaoSim}
+                          style={{
+                            background: '#10b981',
+                            color: '#ffffff',
+                            border: 'none',
+                            borderRadius: '6px',
+                            padding: '8px 14px',
+                            fontWeight: 'bold',
+                            cursor: 'pointer',
+                            fontSize: '12.5px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            boxShadow: '0 2px 8px rgba(16, 185, 129, 0.4)',
+                          }}
+                        >
+                          ✅ Sim, estou conectado ({desafioSegundos}s)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            desconectarSessaoWhatsApp();
+                            setDesafioAtivo(null);
+                            toast.info('WhatsApp desconectado.');
+                          }}
+                          style={{
+                            background: '#ef4444',
+                            color: '#ffffff',
+                            border: 'none',
+                            borderRadius: '6px',
+                            padding: '8px 12px',
+                            fontWeight: '600',
+                            cursor: 'pointer',
+                            fontSize: '12px',
+                          }}
+                        >
+                          ❌ Desconectar agora
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Métricas Sintéticas / Indicadores Analíticos */}
+                    {m.metricasSintese && Array.isArray(m.metricasSintese) && m.metricasSintese.length > 0 && (
+                      <div className="jsa-chatbot-metrics-grid">
+                        {m.metricasSintese.map((met, idx) => (
+                          <div key={idx} className={`jsa-chatbot-metric-pill metric-${met.cor || "info"}`}>
+                            <span className="jsa-chatbot-metric-icon">{met.icone}</span>
+                            <div className="jsa-chatbot-metric-content">
+                              <span className="jsa-chatbot-metric-label">{met.rotulo}</span>
+                              <span className="jsa-chatbot-metric-value">{met.valor}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Grade de Resultados Interativos & Links Contextuais */}
+                    {m.cardsResultados && Array.isArray(m.cardsResultados) && m.cardsResultados.length > 0 && (
+                      <div className="jsa-chatbot-results-grid">
+                        {m.cardsResultados.map((card, idx) => (
+                          <div key={idx} className="jsa-chatbot-result-card">
+                            <div className="jsa-chatbot-card-top">
+                              <span className="jsa-chatbot-card-tag">
+                                {card.icone} {card.nomeModulo || card.tipoEntidade}
+                              </span>
+                              {card.status && (
+                                <span className={`jsa-chatbot-status-chip status-${String(card.status).toLowerCase().replace(/[^a-z0-9]/g, "-")}`}>
+                                  {card.status}
+                                </span>
+                              )}
+                            </div>
+                            <div className="jsa-chatbot-card-title">{card.tituloDestaque}</div>
+                            {card.subtituloDestaque && (
+                              <div className="jsa-chatbot-card-sub">{card.subtituloDestaque}</div>
+                            )}
+                            {card.valorPrincipal !== undefined && card.valorPrincipal !== null && (
+                              <div className="jsa-chatbot-card-val">
+                                <span className="jsa-chatbot-card-val-lbl">{card.labelValor || "Valor"}:</span>{" "}
+                                <strong>{formatarMoedaBR(card.valorPrincipal)}</strong>
+                              </div>
+                            )}
+                            <div className="jsa-chatbot-card-actions">
+                              <button
+                                type="button"
+                                className="jsa-chatbot-card-btn btn-modal"
+                                onClick={() => {
+                                  setRegistroLocalizado(card.itemOriginal || card);
+                                  setModalResultadoAberto(true);
+                                }}
+                              >
+                                🔍 Ver Detalhes
+                              </button>
+                              {card.rota && (
+                                <button
+                                  type="button"
+                                  className="jsa-chatbot-card-btn btn-contexto"
+                                  onClick={() => {
+                                    handleNavegarComContexto(card.rota, card.termoBusca || card.tituloDestaque, navigate);
+                                  }}
+                                >
+                                  👉 Abrir Tela com Contexto
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Botão de Selecionar Foto de Perfil no Computador */}
+                    {m.temAcaoUploadFoto && (
+                      <div className="jsa-chatbot-action-box" style={{ marginTop: "10px" }}>
+                        <div className="jsa-chatbot-action-badge">
+                          <span>📸</span>
+                          <span>Upload • Foto de Perfil</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="jsa-chatbot-action-btn"
+                          style={{
+                            background: "linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)",
+                            borderColor: "#818cf8",
+                          }}
+                          onClick={() => fileInputRef.current?.click()}
+                        >
+                          {m.acaoUploadTexto || "📸 Selecionar Foto no Computador"}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Card de Pré-visualização da Foto de Perfil Atualizada */}
+                    {m.fotoPerfilPreview && (
+                      <div className="jsa-chatbot-avatar-preview-box">
+                        <img
+                          src={m.fotoPerfilPreview}
+                          alt="Nova Foto de Perfil"
+                          className="jsa-chatbot-avatar-preview-img"
+                        />
+                        <span className="jsa-chatbot-avatar-preview-badge">✨ Nova Foto de Perfil Ativa</span>
+                      </div>
+                    )}
 
                     {/* Botão de Reabrir Modal de Localização se a mensagem for de busca */}
                     {m.temModalLocalizacao && m.registroItem && (
@@ -2332,7 +6462,7 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
                       </div>
                     )}
 
-                    {/* Card de Ação do Sistema & Redirecionamento */}
+                    {/* Card de Ação do Sistema & Redirecionamento Contextual */}
                     {m.temAcaoNavegacao && (
                       <div className="jsa-chatbot-action-box">
                         <div className="jsa-chatbot-action-badge">
@@ -2344,12 +6474,150 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
                           className="jsa-chatbot-action-btn"
                           onClick={() => {
                             if (m.acaoRota) {
-                              navigate(m.acaoRota);
+                              if (m.termoContexto) {
+                                handleNavegarComContexto(m.acaoRota, m.termoContexto, navigate);
+                              } else {
+                                navigate(m.acaoRota);
+                              }
                             }
                           }}
                         >
                           {m.acaoTexto || "👉 Acessar Tela"}
                         </button>
+                      </div>
+                    )}
+
+                    {/* Card Interativo de Envio de WhatsApp para Candidatos / Clientes */}
+                    {m.cardWhatsApp && (
+                      <div className="jsa-chatbot-whatsapp-card">
+                        <div className="jsa-chatbot-whatsapp-card-header">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ fontSize: '18px' }}>💬</span>
+                            <span>{m.cardWhatsApp.titulo || "Notificação WhatsApp"}</span>
+                          </div>
+                          <span className="jsa-chatbot-whatsapp-badge">
+                            {m.cardWhatsApp.tipo || "WhatsApp JSA"}
+                          </span>
+                        </div>
+
+                        <div className="jsa-chatbot-whatsapp-destinatario">
+                          <span>Destinatário:</span> <strong>{m.cardWhatsApp.destinatarioNome}</strong>
+                          {m.cardWhatsApp.telefone && (
+                            <span className="jsa-chatbot-whatsapp-tel">({formatarTelefoneExibicao(m.cardWhatsApp.telefone)})</span>
+                          )}
+                        </div>
+
+                        {m.cardWhatsApp.contexto && (
+                          <div className="jsa-chatbot-whatsapp-contexto">
+                            📌 {m.cardWhatsApp.contexto}
+                          </div>
+                        )}
+
+                        <div className="jsa-chatbot-whatsapp-balloon">
+                          {m.cardWhatsApp.mensagem}
+                        </div>
+
+                        <div className="jsa-chatbot-whatsapp-actions">
+                          <a
+                            href={m.cardWhatsApp.linkWhatsApp}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="jsa-chatbot-whatsapp-send-btn"
+                            onClick={() => {
+                              toast.success(`Abrindo WhatsApp para enviar mensagem para ${m.cardWhatsApp.destinatarioNome}!`);
+                            }}
+                          >
+                            <span>📲</span> Enviar no WhatsApp
+                          </a>
+                          <button
+                            type="button"
+                            className="jsa-chatbot-whatsapp-copy-btn"
+                            onClick={() => {
+                              navigator.clipboard.writeText(m.cardWhatsApp.mensagem);
+                              toast.info("Texto da mensagem copiado!");
+                            }}
+                          >
+                            📋 Copiar
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Card de Atendimento ao Vivo no Chat Web */}
+                    {m.cardChatAoVivo && (
+                      <div
+                        className="jsa-chatbot-whatsapp-card"
+                        style={{
+                          border: '1.5px solid rgba(37, 211, 102, 0.6)',
+                          background: 'rgba(37, 211, 102, 0.08)',
+                          boxShadow: '0 4px 18px rgba(37, 211, 102, 0.15)',
+                        }}
+                      >
+                        <div className="jsa-chatbot-whatsapp-card-header">
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <span style={{ fontSize: '18px' }}>🟢</span>
+                            <span style={{ color: '#25d366', fontWeight: 800 }}>Candidato Aguardando Atendente</span>
+                          </div>
+                          <span
+                            className="jsa-chatbot-whatsapp-badge"
+                            style={{ background: '#25d366', color: '#111827', fontWeight: 800 }}
+                          >
+                            Chat Ao Vivo
+                          </span>
+                        </div>
+
+                        <div className="jsa-chatbot-whatsapp-destinatario">
+                          <span>Candidato:</span>{' '}
+                          <strong>{m.cardChatAoVivo.candidato?.clienteNome || m.cardChatAoVivo.candidato?.nome}</strong>
+                          {(m.cardChatAoVivo.candidato?.clienteTelefone || m.cardChatAoVivo.candidato?.telefone) && (
+                            <span className="jsa-chatbot-whatsapp-tel">
+                              ({formatarTelefoneExibicao(m.cardChatAoVivo.candidato?.clienteTelefone || m.cardChatAoVivo.candidato?.telefone)})
+                            </span>
+                          )}
+                        </div>
+
+                        <div
+                          className="jsa-chatbot-whatsapp-balloon"
+                          style={{
+                            background: 'rgba(15, 23, 42, 0.7)',
+                            borderLeft: '3px solid #25d366',
+                            color: '#e2e8f0',
+                            fontStyle: 'italic',
+                          }}
+                        >
+                          🤖 Auto-resposta enviada: "Por favor aguarde, estou te transferindo para um (a) atendente que possa estar te auxiliando!"
+                        </div>
+
+                        <div className="jsa-chatbot-whatsapp-actions">
+                          <button
+                            type="button"
+                            className="jsa-chatbot-whatsapp-send-btn"
+                            style={{
+                              background: '#25d366',
+                              color: '#111827',
+                              fontWeight: 800,
+                              border: 'none',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '6px',
+                            }}
+                            onClick={() => {
+                              setCandidatoChat(m.cardChatAoVivo.candidato);
+                              setModalChatOpen(true);
+                            }}
+                          >
+                            <span>💬</span> Atender Candidato no Chat Web
+                          </button>
+                          <button
+                            type="button"
+                            className="jsa-chatbot-whatsapp-copy-btn"
+                            onClick={() => setModalAtendentesOpen(true)}
+                          >
+                            👥 Atendentes
+                          </button>
+                        </div>
                       </div>
                     )}
 
@@ -2360,7 +6628,7 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
                           📲 Clique abaixo para enviar uma mensagem direta ao desenvolvedor:
                         </span>
                         <a
-                          href={LINK_WHATSAPP_DEV}
+                          href={m.whatsUrl || LINK_WHATSAPP_DEV}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="jsa-chatbot-whatsapp-btn"
@@ -2389,24 +6657,13 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
               <div ref={messagesEndRef} />
             </div>
 
-            {/* Sugestões Rápidas (Chips Clicáveis) */}
+            {/* Sugestões Rápidas Personalizadas por Usuário (Chips Clicáveis) */}
             <div className="jsa-chatbot-chips-section">
               <div className="jsa-chatbot-chips-title">
-                <span>💡</span> {isAdmin(user) ? "Comandos Administrativos & Pesquisas:" : "Perguntas e pesquisas frequentes:"}
+                <span>💡</span> {isAdmin(user) ? "Comandos Administrativos & Pesquisas:" : "Ações e pesquisas frequentes:"}
               </div>
               <div className="jsa-chatbot-chips-scroll">
-                {(isAdmin(user)
-                  ? [
-                      { label: "🛠️ Colocar Contas em Manutenção", query: "adicionar tela contas em manutencao" },
-                      { label: "✅ Liberar Telas de Manutenção", query: "tirar manutencao de todas as telas" },
-                      { label: "🚫 Bloquear Usuário (Ex: user teste)", query: "bloquear acesso do usuario user teste" },
-                      { label: "🟢 Desbloquear Usuário", query: "desbloquear usuario user teste" },
-                      { label: "🚪 Desconectar Usuário", query: "desconectar usuario user teste" },
-                      { label: "📋 Status do Sistema & Manutenções", query: "status das manutencoes do sistema" },
-                      ...SUGESTOES_RAPIDAS,
-                    ]
-                  : SUGESTOES_RAPIDAS
-                ).map((sugestao, idx) => (
+                {getSugestoesRapidasPorUsuario(user).map((sugestao, idx) => (
                   <button
                     key={idx}
                     type="button"
@@ -2427,13 +6684,22 @@ Se a sua solicitação envolver uma **situação específica, alteração de reg
               }}
               className="jsa-chatbot-input-bar"
             >
+              <button
+                type="button"
+                className="jsa-chatbot-btn-photo"
+                onClick={() => fileInputRef.current?.click()}
+                title="Selecionar foto de perfil no computador (ou cole uma imagem com Ctrl+V)"
+              >
+                📷
+              </button>
               <input
                 ref={inputRef}
                 type="text"
                 className="jsa-chatbot-input"
-                placeholder="Localize uma nota, conta, O.S ou tire dúvidas..."
+                placeholder="Pergunte, execute comandos ou cole uma foto (Ctrl+V)..."
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
+                onPaste={handlePasteImagem}
                 disabled={isTyping}
               />
               <button

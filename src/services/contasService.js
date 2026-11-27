@@ -3,7 +3,7 @@ import { toast } from "react-toastify";
 import { logEvent } from "../utils/logger";
 import { parseToBackendFloat } from "../utils/numberUtils";
 import { api } from "../api/client";
-import { getCurrentUser, isAdmin } from "../auth/auth";
+import { getCurrentUser, getUser, isAdmin } from "../auth/auth";
 
 const STORAGE_KEY = "contas";
 const DELETED_KEY = "contas_deleted_ids";
@@ -43,7 +43,7 @@ export function unregisterDeletedContaId(id) {
 }
 
 function _resolveUser(provided = null) {
-  const curUser = provided || getCurrentUser() || getUser() || {};
+  const curUser = provided || getCurrentUser() || (typeof getUser === "function" ? getUser() : null) || {};
   const emailLogado = String(
     curUser.email ||
     curUser.user_email ||
@@ -66,7 +66,6 @@ function _resolveUser(provided = null) {
 
   const isAdminUser =
     isAdmin(curUser) ||
-    (emailLogado && ADMIN_EMAILS.includes(emailLogado)) ||
     curUser.role === "ADMIN" ||
     curUser.role === "admin";
 
@@ -124,10 +123,39 @@ export async function sincronizarContasDoServidor(customUser = null) {
 
       const mapa = new Map();
 
-      // Prioriza dados do servidor (ignorando contas deletadas)
+      // Mescla contas preservando baixas locais e valores calculados mais recentes
       for (const sc of serverContas) {
         if (sc && sc.id != null && !deletedIds.has(String(sc.id))) {
-          mapa.set(String(sc.id), sc);
+          const lc = localContas.find((l) => String(l.id) === String(sc.id));
+          if (lc) {
+            const baixasLocais = Array.isArray(lc.baixas) ? lc.baixas : [];
+            const baixasServer = Array.isArray(sc.baixas) ? sc.baixas : [];
+            const baixasFinal = baixasLocais.length >= baixasServer.length ? baixasLocais : baixasServer;
+            const somaB = baixasFinal.reduce((acc, b) => acc + (Number(b.valor) || 0), 0);
+            const valOrig = Number(lc.valorOriginal || sc.valorOriginal || 0) || Math.max(Number(lc.valor || 0) + somaB, Number(sc.valor || 0));
+            const saldoFinal = round2(Math.max(0, valOrig - somaB));
+
+            mapa.set(String(sc.id), {
+              ...sc,
+              ...lc,
+              baixas: baixasFinal,
+              valorOriginal: valOrig,
+              valor: saldoFinal,
+              status: saldoFinal <= 0.005 ? "Pago" : (lc.status || sc.status || "Pendente"),
+            });
+          } else {
+            const baixasServer = Array.isArray(sc.baixas) ? sc.baixas : [];
+            const somaB = baixasServer.reduce((acc, b) => acc + (Number(b.valor) || 0), 0);
+            const valOrig = Number(sc.valorOriginal || 0) || Number(sc.valor || 0) + somaB;
+            const saldoFinal = round2(Math.max(0, valOrig - somaB));
+            mapa.set(String(sc.id), {
+              ...sc,
+              baixas: baixasServer,
+              valorOriginal: valOrig,
+              valor: saldoFinal,
+              status: saldoFinal <= 0.005 ? "Pago" : (sc.status || "Pendente"),
+            });
+          }
         }
       }
 
@@ -273,6 +301,35 @@ function normalizeConta(c, lista = [], customUser = null) {
   const u = _resolveUser(customUser);
   const hojeISO = new Date().toISOString().slice(0, 10);
   const valorNumerico = parseToBackendFloat(c.valor);
+  
+  // Histórico de baixas com valores decimais puros
+  const baixasNormalizadas = Array.isArray(c.baixas)
+    ? c.baixas.map((b) => ({
+        valor: parseToBackendFloat(b.valor),
+        data: b.data
+          ? new Date(b.data).toISOString()
+          : new Date().toISOString(),
+        obs: String(b.obs || ""),
+      }))
+    : [];
+
+  const somaBaixas = round2(
+    baixasNormalizadas.reduce(
+      (acc, b) => acc + (Number(b.valor) || 0),
+      0
+    )
+  );
+
+  const valorOriginalNumerico =
+    c.valorOriginal != null && Number(c.valorOriginal) >= valorNumerico
+      ? parseToBackendFloat(c.valorOriginal)
+      : round2(valorNumerico + somaBaixas);
+
+  // O saldo restante atualizado da conta
+  const saldoRestante = round2(Math.max(0, valorOriginalNumerico - somaBaixas));
+  const valorFinal = somaBaixas > 0 ? saldoRestante : valorNumerico;
+  const statusFinal = (somaBaixas > 0 && saldoRestante <= 0.005) ? "Pago" : (c.status === "Pago" ? "Pago" : "Pendente");
+
   const codigoExistente =
     c.codigo ||
     c.codigoConta ||
@@ -291,11 +348,12 @@ function normalizeConta(c, lista = [], customUser = null) {
     tipo: c.tipo === "Receber" ? "Receber" : "Pagar",
     descricao: sanitizarDescricaoConta(c.descricao),
     observacao: String(c.observacao || "").trim(),
-    valor: valorNumerico,
+    valor: valorFinal,
+    valorOriginal: valorOriginalNumerico,
     vencimento: c.vencimento
       ? new Date(c.vencimento).toISOString().slice(0, 10)
       : hojeISO,
-    status: c.status === "Pago" ? "Pago" : "Pendente",
+    status: statusFinal,
     editada: Boolean(c.editada),
     referenciaTipo: c.referenciaTipo || (c.origem === "Nota Fiscal" ? "nota" : null),
     referenciaId: c.referenciaId || (c.notaFiscalId ? String(c.notaFiscalId) : null),
@@ -305,16 +363,7 @@ function normalizeConta(c, lista = [], customUser = null) {
     filial: c.filial || null,
     createdAt: c.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    // Histórico de baixas com valores decimais puros
-    baixas: Array.isArray(c.baixas)
-      ? c.baixas.map((b) => ({
-          valor: parseToBackendFloat(b.valor),
-          data: b.data
-            ? new Date(b.data).toISOString()
-            : new Date().toISOString(),
-          obs: String(b.obs || ""),
-        }))
-      : [],
+    baixas: baixasNormalizadas,
   };
 }
 
@@ -326,6 +375,7 @@ function changedFields(before = {}, after = {}) {
     "descricao",
     "observacao",
     "valor",
+    "valorOriginal",
     "vencimento",
     "status",
     "referenciaTipo",
@@ -638,11 +688,41 @@ export async function excluirConta(id) {
   }
 }
 
+export function excluirTodasContas(motivo = "Exclusão em massa solicitada via Chatbot", user = null) {
+  try {
+    const contas = safeRead();
+    const total = contas.length;
+    for (const c of contas) {
+      if (c.id) registerDeletedContaId(c.id);
+    }
+    safeWrite([]);
+    toast.warn(`🗑️ Todas as ${total} contas foram excluídas!`);
+
+    api.delete("/contas/todos").catch(() => {});
+
+    logEvent({
+      type: "contas",
+      title: "Exclusão em massa de contas",
+      details: {
+        total,
+        motivo,
+        usuario: user?.name || user?.email || "Admin",
+      },
+    });
+
+    return total;
+  } catch (error) {
+    console.error("Erro ao excluir todas as contas:", error);
+    toast.error("Erro ao excluir contas.");
+    return false;
+  }
+}
+
 /**
  * Baixa parcial por ID.
- * - Abate do saldo (valor) e registra em `baixas`.
- * - Se zerar, marca como Pago.
- * - Nunca deixa o saldo negativo (corta no máximo).
+ * - Abate do saldo pendente (calculado a partir de valorOriginal - sum(baixas)) e registra em `baixas`.
+ * - Se zerar (saldoRestante <= 0.005), marca como Pago.
+ * - Permite múltiplos pagamentos / recebimentos parciais sucessivos até zerar o valor total.
  */
 export function registrarBaixaParcialPorId(arg1, arg2) {
   try {
@@ -665,50 +745,72 @@ export function registrarBaixaParcialPorId(arg1, arg2) {
     if (idx === -1) return { aplicado: false };
 
     const conta = normalizeConta(contas[idx]);
-    if (String(conta.status) !== "Pendente") return { aplicado: false };
+    if (String(conta.status) === "Pago") return { aplicado: false };
 
-    const saldoAnterior = Number(conta.valor);
-    const abatimento = round2(Math.min(pago, saldoAnterior)); // evita negativo
-    let saldoAtual = round2(saldoAnterior - abatimento);
+    const totalBaixadoAntes = (conta.baixas || []).reduce(
+      (acc, b) => acc + (Number(b.valor) || 0),
+      0
+    );
+    const valorOriginal = round2(
+      Number(conta.valorOriginal) > Number(conta.valor)
+        ? Number(conta.valorOriginal)
+        : Number(conta.valor || 0) + totalBaixadoAntes
+    );
+    const saldoPendenteAntes = round2(Math.max(0, valorOriginal - totalBaixadoAntes));
 
-    // registra baixa
-    conta.baixas = [
+    if (saldoPendenteAntes <= 0) {
+      return { aplicado: false };
+    }
+
+    const abatimento = round2(Math.min(pago, saldoPendenteAntes));
+    const totalBaixadoDepois = round2(totalBaixadoAntes + abatimento);
+    const saldoRestante = round2(Math.max(0, valorOriginal - totalBaixadoDepois));
+    const zerado = saldoRestante <= 0.005;
+
+    // Registra nova baixa no histórico
+    const novasBaixas = [
       ...(conta.baixas || []),
       { valor: abatimento, data: new Date().toISOString(), obs },
     ];
 
-    if (Math.abs(saldoAtual) <= 0.005) saldoAtual = 0;
+    const contaAtualizada = {
+      ...conta,
+      baixas: novasBaixas,
+      valorOriginal: valorOriginal,
+      valor: saldoRestante,
+      status: zerado ? "Pago" : "Pendente",
+      dataPagamento: zerado ? new Date().toISOString().slice(0, 10) : conta.dataPagamento,
+      updatedAt: new Date().toISOString(),
+    };
 
-    if (saldoAtual > 0) {
-      contas[idx] = {
-        ...conta,
-        valor: saldoAtual,
-        updatedAt: new Date().toISOString(),
-        status: "Pendente",
-      };
-    } else {
-      contas[idx] = {
-        ...conta,
-        valor: 0,
-        status: "Pago",
-        dataPagamento: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-    }
-
+    contas[idx] = contaAtualizada;
     safeWrite(contas);
-    toast.info(`Baixa parcial de R$ ${abatimento.toFixed(2)} registrada na conta "${conta.descricao}"!`);
+
+    // Persiste atualização no banco de dados via API
+    api.put(`/contas/${contaAtualizada.id}`, contaAtualizada).catch((e) =>
+      console.warn("Aviso ao registrar baixa parcial via API:", e.message)
+    );
+
+    if (zerado) {
+      toast.success(
+        `🎉 Baixa de R$ ${abatimento.toFixed(2)} aplicada! Conta "${conta.descricao}" quitada com sucesso (R$ 0,00 restante).`
+      );
+    } else {
+      toast.info(
+        `✓ Baixa parcial de R$ ${abatimento.toFixed(2)} registrada na conta "${conta.descricao}"! Saldo restante: R$ ${saldoRestante.toFixed(2)}.`
+      );
+    }
 
     // LOG: baixa parcial
     logEvent({
       type: "contas",
-      title: "Baixa parcial registrada",
+      title: zerado ? "Conta Totalmente Baixada / Quitada" : "Baixa Parcial Registrada",
       details: {
         id,
         valorPago: abatimento,
-        saldoAnterior,
-        saldoAtual: Math.max(0, saldoAtual),
-        zerado: saldoAtual === 0,
+        saldoAnterior: saldoPendenteAntes,
+        saldoAtual: Math.max(0, saldoRestante),
+        zerado,
         obs,
       },
     });
@@ -716,9 +818,9 @@ export function registrarBaixaParcialPorId(arg1, arg2) {
     return {
       aplicado: true,
       contaId: conta.id,
-      saldoAnterior,
-      saldoAtual: Math.max(0, saldoAtual),
-      zerado: saldoAtual === 0,
+      saldoAnterior: saldoPendenteAntes,
+      saldoAtual: Math.max(0, saldoRestante),
+      zerado,
     };
   } catch (e) {
     console.error("Erro na baixa por ID:", e);
@@ -772,11 +874,15 @@ export async function aplicarPagamentoConta({
       return { sucesso: false, erro: "Conta não encontrada" };
     }
 
-    const conta = { ...contas[idx] };
-    const valorOriginal = Number(conta.valor) || 0;
+    const conta = normalizeConta(contas[idx]);
     const totalBaixadoAntes = (conta.baixas || []).reduce(
       (acc, b) => acc + (Number(b.valor) || 0),
       0
+    );
+    const valorOriginal = round2(
+      Number(conta.valorOriginal) > Number(conta.valor)
+        ? Number(conta.valorOriginal)
+        : Number(conta.valor || 0) + totalBaixadoAntes
     );
     const saldoPendenteAntes = round2(Math.max(0, valorOriginal - totalBaixadoAntes));
 
@@ -812,6 +918,8 @@ export async function aplicarPagamentoConta({
     const contaAtualizada = {
       ...conta,
       baixas: novasBaixas,
+      valorOriginal: valorOriginal,
+      valor: saldoRestante,
       status: estaQuitada ? "Pago" : "Pendente",
       dataPagamento: estaQuitada ? dataPagamento : conta.dataPagamento,
       updatedAt: new Date().toISOString(),
@@ -868,4 +976,3 @@ export async function aplicarPagamentoConta({
     return { sucesso: false, erro: error.message };
   }
 }
-

@@ -1,6 +1,7 @@
 // src/pages/Os/OrdemServicoPDF.js
 import jsPDF from "jspdf";
 import { logEvent } from "../../utils/logger";
+import { gerarQRCodeParaDocumento } from "../../utils/qrCodeService";
 import logoJSA from "../../assets/JSA.png";
 
 let cachedLogoImage = null;
@@ -98,6 +99,41 @@ const gerarPDF = async (dados = {}, termos = "") => {
     infoY += 3.5;
     doc.text("Email: jsa.tech.jsa@gmail.com", textX, infoY);
 
+    // QR Code Oficial de Autenticação / Consulta da OS no padrão OS-2026-000001
+    const numOS = dados?.numeroOS || dados?.numero_os || "OS-2026-000001";
+    let qrDataUrl = null;
+    try {
+      const qrRes = await gerarQRCodeParaDocumento({
+        modulo: "ordem-servico",
+        tipo: "os",
+        id: numOS,
+        numero: numOS,
+        extra: {
+          cliente: dados?.cliente?.nome,
+          documento: dados?.cliente?.documento,
+          equipamento: `${dados?.equipamento?.marca || ""} ${dados?.equipamento?.modelo || ""}`.trim(),
+          valor: dados?.valorPagamento || dados?.custos,
+          status: dados?.status || "Aberto",
+        },
+      }, { width: 140, margin: 1 });
+      qrDataUrl = qrRes?.dataUrl || null;
+    } catch (_) {}
+
+    if (qrDataUrl) {
+      try {
+        const qrSize = 22;
+        const qrX = marginLeft + maxWidth - qrSize;
+        doc.setFillColor(255, 255, 255);
+        doc.roundedRect(qrX - 1, headerStartY - 1, qrSize + 2, qrSize + 2, 1, 1, "F");
+        doc.addImage(qrDataUrl, "PNG", qrX, headerStartY, qrSize, qrSize);
+        doc.setFontSize(6.5);
+        doc.setTextColor(80, 80, 80);
+        doc.text("Autenticação Digital", qrX + qrSize / 2, headerStartY + qrSize + 2.5, { align: "center" });
+      } catch (errQr) {
+        console.warn("Aviso ao adicionar QR Code na OS:", errQr);
+      }
+    }
+
     cursorY = Math.max(headerStartY + logoHeight, infoY) + 3;
 
     // Linha divisória sutil
@@ -108,7 +144,7 @@ const gerarPDF = async (dados = {}, termos = "") => {
 
     // Corpo da Ordem de Serviço
     const corpoBlock = [
-      `N°: ${dados?.numeroOS || "-"}`,
+      `Código de Registro: ${numOS}`,
       "",
       "=== Dados do Cliente ===",
       `Nome: ${dados?.cliente?.nome || "-"}`,

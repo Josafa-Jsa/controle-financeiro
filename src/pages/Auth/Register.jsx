@@ -273,9 +273,9 @@ export default function Register() {
     <div
       className="auth-wrap bg-jsa fade-in-page"
       style={{
-        backgroundImage: `url(${bg})`,
+        backgroundImage: `linear-gradient(135deg, rgba(8, 12, 22, 0.72) 0%, rgba(15, 23, 42, 0.88) 100%), url(${bg})`,
         backgroundSize: "cover",
-        backgroundPosition: "center",
+        backgroundPosition: "center center",
         backgroundRepeat: "no-repeat",
         minHeight: "100vh",
         padding: "24px 12px",
@@ -324,7 +324,7 @@ export default function Register() {
               />
             </div>
 
-            <div className="form-group">
+            {/* <div className="form-group">
               <label className="label required">Login (nome.sobrenome)</label>
               <input
                 className="input"
@@ -338,7 +338,7 @@ export default function Register() {
                 required
                 style={{ fontFamily: "monospace", fontWeight: 600, color: "#38bdf8" }}
               />
-            </div>
+            </div> */}
           </div>
 
           {/* Grid: CPF e Data de Nascimento */}

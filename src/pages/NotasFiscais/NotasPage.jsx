@@ -12,12 +12,13 @@ import {
   sincronizarNotasDoServidor,
 } from '../../services/notasService';
 
-import ModalNota from '../../components/Modais/ModalNota';
-import ModalEditarNota from '../../components/Modais/ModalEditarNota';
-import ModalMotivo from '../../components/Modais/ModalMotivo';
-import ModalDanfe from '../../components/Modais/ModalDanfe';
-import ModalExcluirNota from '../../components/Modais/ModalExcluirNota';
-import ModalCadastrarFornecedor from '../../components/Modais/ModalCadastrarFornecedor';
+import ModalNota from './ModalNota';
+import ModalEditarNota from './ModalEditarNota';
+import ModalMotivo from './ModalMotivo';
+import ModalDanfe from './ModalDanfe';
+import ModalExcluirNota from './ModalExcluirNota';
+import ModalCadastrarFornecedor from './ModalCadastrarFornecedor';
+import BannerPlantonistaTI from '../../components/BannerPlantonista/BannerPlantonistaTI';
 import { toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
@@ -49,7 +50,7 @@ import {
   formatDateBR,
 } from '../../utils/telegram';
 
-import '../../components/Visual/NotasPage.css';
+import './NotasPage.css';
 
 /* ---------------- Cooldown de cancelamento ---------------- */
 const NF_COOLDOWN_KEY = 'nf_cancel_retry';
@@ -986,6 +987,9 @@ export default function NotasPage() {
 
   return (
     <div className="container page-container fade-in-page">
+      {/* Banner de Plantonista T.I Ativo aos fins de semana e feriados */}
+      <BannerPlantonistaTI />
+
       {/* Overlay de Bloqueio com Ampulheta/Spinner */}
       {processandoAcao && (
         <div style={{

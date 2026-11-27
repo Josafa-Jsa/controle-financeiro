@@ -1,0 +1,684 @@
+/* src/pages/Combustivel/combustivel.css */
+
+.combustivel-container {
+  padding: 24px 28px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  color: #f1f5f9;
+}
+
+/* Header */
+.combustivel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.combustivel-header-title {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.combustivel-header-title h1 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+  background: linear-gradient(135deg, #f8fafc 0%, #fbbf24 60%, #f59e0b 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.combustivel-header-title p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #94a3b8;
+}
+
+/* Grade dos Tanques / Pilhas Visuais */
+.combustivel-tanques-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 20px;
+  margin-bottom: 28px;
+}
+
+.combustivel-tanque-card {
+  background: linear-gradient(145deg, rgba(26, 32, 44, 0.95) 0%, rgba(15, 23, 42, 0.98) 100%);
+  border: 1.5px solid #1e293b;
+  border-radius: 16px;
+  padding: 22px 20px;
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+}
+
+.combustivel-tanque-card:hover {
+  transform: translateY(-4px) scale(1.01);
+  border-color: rgba(251, 191, 36, 0.6);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75), 0 0 25px rgba(245, 158, 11, 0.2);
+}
+
+.combustivel-tanque-card:active {
+  transform: translateY(-1px) scale(0.99);
+}
+
+.combustivel-tanque-click-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #94a3b8;
+  transition: all 0.2s ease;
+  margin-top: 6px;
+  width: fit-content;
+}
+
+.combustivel-tanque-card:hover .combustivel-tanque-click-hint {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.4);
+  color: #38bdf8;
+}
+
+/* ========================================================
+   MINIATURA DA PILHA / MEDIDOR DE NÍVEL
+======================================================== */
+.combustivel-pilha-wrapper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  width: 110px;
+}
+
+/* Terminal Superior da Pilha / Bocal do Tanque */
+.combustivel-pilha-terminal {
+  width: 38px;
+  height: 9px;
+  background: linear-gradient(180deg, #94a3b8 0%, #475569 100%);
+  border-radius: 4px 4px 0 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-bottom: none;
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.3);
+  position: relative;
+  z-index: 2;
+}
+
+/* Corpo Principal Cilíndrico da Pilha */
+.combustivel-pilha-corpo {
+  width: 100px;
+  height: 200px;
+  background: #090e17;
+  border: 3px solid rgba(255, 255, 255, 0.25);
+  border-radius: 14px;
+  position: relative;
+  overflow: hidden;
+  box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.8), 0 8px 24px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+/* Marcações de Nível (25%, 50%, 75%) */
+.combustivel-pilha-marcas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 6px;
+}
+
+.combustivel-pilha-marca-linha {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.combustivel-pilha-marca-traco {
+  width: 8px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.combustivel-pilha-marca-texto {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+/* Coluna de Líquido Dinâmico que Sobe na Entrada e Desce na Saída */
+.combustivel-pilha-liquido {
+  width: 124%;
+  position: absolute;
+  bottom: -2px;
+  left: -12%;
+  transition: height 0.9s cubic-bezier(0.34, 1.45, 0.64, 1), background 0.3s ease;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  transform-origin: 50% 100%;
+  will-change: transform;
+}
+
+/* Superfície / Menisco Ondulado do Líquido */
+.combustivel-pilha-liquido-topo {
+  width: 100%;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.7);
+  flex-shrink: 0;
+  border-radius: 50% 50% 0 0 / 4px 4px 0 0;
+  animation: liquidGlow 2s infinite ease-in-out;
+  transform-origin: 50% 50%;
+  will-change: transform, border-radius;
+}
+
+/* Camada interna de profundidade e refração fluida */
+.combustivel-pilha-liquido-onda-interna {
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.18);
+  flex-shrink: 0;
+  margin-top: -3px;
+  border-radius: 40% 60% 0 0 / 3px 3px 0 0;
+  pointer-events: none;
+}
+
+/* ========================================================
+   FÍSICA DE BALANÇO DO LÍQUIDO AO PASSAR O CURSOR DO MOUSE
+   Oscilação amortecida que se mexe e desacelera aos poucos
+======================================================== */
+
+/* Fallback CSS em :hover caso classes JS ainda não tenham sido disparadas */
+.combustivel-tanque-card:hover .combustivel-pilha-liquido:not([class*="balancando-"]) {
+  animation: balancarLiquidoDireita 2.4s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+}
+
+.combustivel-tanque-card:hover .combustivel-pilha-liquido:not([class*="balancando-"]) .combustivel-pilha-liquido-topo {
+  animation: ondaSuperficieDireita 2.4s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+}
+
+.combustivel-tanque-card:hover .combustivel-pilha-liquido:not([class*="balancando-"]) .combustivel-pilha-liquido-onda-interna {
+  animation: ondaInternaDireita 2.4s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+}
+
+/* Classes dinâmicas ativadas pelo cursor com direção inteligente */
+.combustivel-pilha-liquido.balancando-direita {
+  animation: balancarLiquidoDireita 2.4s cubic-bezier(0.25, 1, 0.5, 1) forwards !important;
+}
+
+.combustivel-pilha-liquido.balancando-direita .combustivel-pilha-liquido-topo {
+  animation: ondaSuperficieDireita 2.4s cubic-bezier(0.25, 1, 0.5, 1) forwards !important;
+}
+
+.combustivel-pilha-liquido.balancando-direita .combustivel-pilha-liquido-onda-interna {
+  animation: ondaInternaDireita 2.4s cubic-bezier(0.25, 1, 0.5, 1) forwards !important;
+}
+
+.combustivel-pilha-liquido.balancando-esquerda {
+  animation: balancarLiquidoEsquerda 2.4s cubic-bezier(0.25, 1, 0.5, 1) forwards !important;
+}
+
+.combustivel-pilha-liquido.balancando-esquerda .combustivel-pilha-liquido-topo {
+  animation: ondaSuperficieEsquerda 2.4s cubic-bezier(0.25, 1, 0.5, 1) forwards !important;
+}
+
+.combustivel-pilha-liquido.balancando-esquerda .combustivel-pilha-liquido-onda-interna {
+  animation: ondaInternaEsquerda 2.4s cubic-bezier(0.25, 1, 0.5, 1) forwards !important;
+}
+
+@keyframes balancarLiquidoDireita {
+  0% {
+    transform: rotate(0deg) skewX(0deg);
+  }
+  10% {
+    transform: rotate(6.8deg) skewX(4.5deg) scaleY(1.02);
+  }
+  24% {
+    transform: rotate(-5.2deg) skewX(-3.6deg) scaleY(0.985);
+  }
+  38% {
+    transform: rotate(3.8deg) skewX(2.6deg) scaleY(1.012);
+  }
+  51% {
+    transform: rotate(-2.5deg) skewX(-1.8deg) scaleY(0.992);
+  }
+  64% {
+    transform: rotate(1.6deg) skewX(1.1deg) scaleY(1.006);
+  }
+  76% {
+    transform: rotate(-0.9deg) skewX(-0.6deg) scaleY(0.996);
+  }
+  86% {
+    transform: rotate(0.4deg) skewX(0.25deg) scaleY(1.002);
+  }
+  94% {
+    transform: rotate(-0.15deg) skewX(-0.1deg) scaleY(1);
+  }
+  100% {
+    transform: rotate(0deg) skewX(0deg) scaleY(1);
+  }
+}
+
+@keyframes balancarLiquidoEsquerda {
+  0% {
+    transform: rotate(0deg) skewX(0deg);
+  }
+  10% {
+    transform: rotate(-6.8deg) skewX(-4.5deg) scaleY(1.02);
+  }
+  24% {
+    transform: rotate(5.2deg) skewX(3.6deg) scaleY(0.985);
+  }
+  38% {
+    transform: rotate(-3.8deg) skewX(-2.6deg) scaleY(1.012);
+  }
+  51% {
+    transform: rotate(2.5deg) skewX(1.8deg) scaleY(0.992);
+  }
+  64% {
+    transform: rotate(-1.6deg) skewX(-1.1deg) scaleY(1.006);
+  }
+  76% {
+    transform: rotate(0.9deg) skewX(0.6deg) scaleY(0.996);
+  }
+  86% {
+    transform: rotate(-0.4deg) skewX(-0.25deg) scaleY(1.002);
+  }
+  94% {
+    transform: rotate(0.15deg) skewX(0.1deg) scaleY(1);
+  }
+  100% {
+    transform: rotate(0deg) skewX(0deg) scaleY(1);
+  }
+}
+
+@keyframes ondaSuperficieDireita {
+  0% {
+    transform: scaleY(1) translateY(0);
+    border-radius: 50% 50% 0 0 / 4px 4px 0 0;
+  }
+  10% {
+    transform: scaleY(1.5) translateY(-2px);
+    border-radius: 20% 60% 0 0 / 6px 3px 0 0;
+  }
+  24% {
+    transform: scaleY(1.35) translateY(-1.5px);
+    border-radius: 60% 20% 0 0 / 3px 6px 0 0;
+  }
+  38% {
+    transform: scaleY(1.22) translateY(-1px);
+    border-radius: 30% 50% 0 0 / 5px 3px 0 0;
+  }
+  51% {
+    transform: scaleY(1.14) translateY(-0.5px);
+    border-radius: 50% 30% 0 0 / 3px 5px 0 0;
+  }
+  64% {
+    transform: scaleY(1.08) translateY(0);
+    border-radius: 40% 50% 0 0 / 4px 3px 0 0;
+  }
+  76% {
+    transform: scaleY(1.04) translateY(0);
+    border-radius: 50% 40% 0 0 / 3px 4px 0 0;
+  }
+  86% {
+    transform: scaleY(1.01) translateY(0);
+    border-radius: 50% 50% 0 0 / 4px 4px 0 0;
+  }
+  100% {
+    transform: scaleY(1) translateY(0);
+    border-radius: 50% 50% 0 0 / 4px 4px 0 0;
+  }
+}
+
+@keyframes ondaSuperficieEsquerda {
+  0% {
+    transform: scaleY(1) translateY(0);
+    border-radius: 50% 50% 0 0 / 4px 4px 0 0;
+  }
+  10% {
+    transform: scaleY(1.5) translateY(-2px);
+    border-radius: 60% 20% 0 0 / 3px 6px 0 0;
+  }
+  24% {
+    transform: scaleY(1.35) translateY(-1.5px);
+    border-radius: 20% 60% 0 0 / 6px 3px 0 0;
+  }
+  38% {
+    transform: scaleY(1.22) translateY(-1px);
+    border-radius: 50% 30% 0 0 / 3px 5px 0 0;
+  }
+  51% {
+    transform: scaleY(1.14) translateY(-0.5px);
+    border-radius: 30% 50% 0 0 / 5px 3px 0 0;
+  }
+  64% {
+    transform: scaleY(1.08) translateY(0);
+    border-radius: 50% 40% 0 0 / 3px 4px 0 0;
+  }
+  76% {
+    transform: scaleY(1.04) translateY(0);
+    border-radius: 40% 50% 0 0 / 4px 3px 0 0;
+  }
+  86% {
+    transform: scaleY(1.01) translateY(0);
+    border-radius: 50% 50% 0 0 / 4px 4px 0 0;
+  }
+  100% {
+    transform: scaleY(1) translateY(0);
+    border-radius: 50% 50% 0 0 / 4px 4px 0 0;
+  }
+}
+
+@keyframes ondaInternaDireita {
+  0%, 100% {
+    transform: translateX(0) scaleY(1);
+    opacity: 0.18;
+  }
+  10% {
+    transform: translateX(5px) scaleY(1.3);
+    opacity: 0.35;
+  }
+  24% {
+    transform: translateX(-4px) scaleY(1.2);
+    opacity: 0.3;
+  }
+  38% {
+    transform: translateX(3px) scaleY(1.12);
+    opacity: 0.25;
+  }
+  51% {
+    transform: translateX(-2px) scaleY(1.07);
+    opacity: 0.22;
+  }
+  64% {
+    transform: translateX(1px) scaleY(1.03);
+    opacity: 0.2;
+  }
+  76% {
+    transform: translateX(-0.5px) scaleY(1.01);
+    opacity: 0.19;
+  }
+}
+
+@keyframes ondaInternaEsquerda {
+  0%, 100% {
+    transform: translateX(0) scaleY(1);
+    opacity: 0.18;
+  }
+  10% {
+    transform: translateX(-5px) scaleY(1.3);
+    opacity: 0.35;
+  }
+  24% {
+    transform: translateX(4px) scaleY(1.2);
+    opacity: 0.3;
+  }
+  38% {
+    transform: translateX(-3px) scaleY(1.12);
+    opacity: 0.25;
+  }
+  51% {
+    transform: translateX(2px) scaleY(1.07);
+    opacity: 0.22;
+  }
+  64% {
+    transform: translateX(-1px) scaleY(1.03);
+    opacity: 0.2;
+  }
+  76% {
+    transform: translateX(0.5px) scaleY(1.01);
+    opacity: 0.19;
+  }
+}
+
+@keyframes liquidGlow {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+
+/* Brilho e Reflexo de Vidro Frontal da Pilha */
+.combustivel-pilha-reflexo {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  width: 16px;
+  height: 100%;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0) 100%);
+  pointer-events: none;
+  z-index: 6;
+  border-radius: 6px;
+}
+
+/* Textos e Métricas ao Lado da Pilha */
+.combustivel-tanque-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.combustivel-tanque-nome {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.combustivel-tanque-desc {
+  margin: 0;
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+
+.combustivel-saldo-destaque {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  margin: 6px 0 2px 0;
+}
+
+.combustivel-capacidade-texto {
+  font-size: 12px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.combustivel-progresso-barra {
+  width: 100%;
+  height: 6px;
+  background: #1e293b;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.combustivel-progresso-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.9s cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+/* Abas */
+.combustivel-tabs {
+  display: flex;
+  gap: 10px;
+  border-bottom: 1px solid #1e293b;
+  padding-bottom: 12px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.combustivel-tab-btn {
+  background: #1e293b;
+  color: #94a3b8;
+  border: 1px solid #334155;
+  padding: 9px 18px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  transition: all 0.2s ease;
+}
+
+.combustivel-tab-btn.active {
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  border-color: #38bdf8;
+  box-shadow: 0 4px 14px rgba(2, 132, 199, 0.4);
+}
+
+.combustivel-tab-btn:hover:not(.active) {
+  background: #334155;
+  color: #f8fafc;
+}
+
+/* Responsividade */
+@media (max-width: 768px) {
+  .combustivel-container {
+    padding: 16px 14px;
+  }
+  .combustivel-tanques-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Animação da Ampulheta para Carregamento e Prévia do PDF */
+@keyframes ampulhetaGirar {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.18);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes fadeInPdf {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ========================================================
+   ESTILOS DE IMPRESSÃO LIMPA DO COMPROVANTE
+======================================================== */
+@media print {
+  @page {
+    size: auto;
+    margin: 8mm 10mm;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .no-print,
+  .sidebar,
+  .combustivel-header,
+  .combustivel-tabs,
+  .combustivel-grid,
+  .app-header {
+    display: none !important;
+  }
+
+  .jsa-comprovante-overlay {
+    background: transparent !important;
+    position: static !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: auto !important;
+    overflow: visible !important;
+  }
+
+  .jsa-comprovante-modal-card {
+    border: none !important;
+    box-shadow: none !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    max-height: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+
+  #comprovante-imprimir {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding: 10px 14px !important;
+    box-shadow: none !important;
+    border: 1.5px solid #000000 !important;
+    border-radius: 8px !important;
+    page-break-inside: avoid !important;
+  }
+
+  #comprovante-imprimir div,
+  #comprovante-imprimir span,
+  #comprovante-imprimir h2,
+  #comprovante-imprimir h3,
+  #comprovante-imprimir strong,
+  #comprovante-imprimir p,
+  #comprovante-imprimir td,
+  #comprovante-imprimir th {
+    color: #000000 !important;
+  }
+
+  #comprovante-imprimir [style*="background"] {
+    background: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+  }
+}

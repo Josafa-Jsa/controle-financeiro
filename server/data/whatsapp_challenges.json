@@ -1,0 +1,37 @@
+{
+  "3": {
+    "id": "ch_1795276764712_7nc1",
+    "userKey": "3",
+    "userId": 3,
+    "username": "viniciuslemesdasilva",
+    "email": "intelbraslemes@gmail.com",
+    "nomeUsuario": "intelbraslemes",
+    "numero": "556599078885",
+    "criadoEm": 1795276764712,
+    "tempoLimiteSegundos": 30,
+    "status": "wpp_desconectado",
+    "etapa": 2,
+    "mensagem": "Você ainda está conectado ao sistema?",
+    "respondidoEm": null,
+    "resposta": null,
+    "wppDesconectadoEm": 1795276772453
+  },
+  "6": {
+    "id": "ch_1794669654278_f7x8",
+    "userKey": "6",
+    "userId": 6,
+    "username": "bigalexgustavo",
+    "email": "bigalexgustavo@gmail.com",
+    "nomeUsuario": "bigalexgustavo",
+    "numero": "",
+    "criadoEm": 1794669654278,
+    "tempoLimiteSegundos": 30,
+    "status": "sistema_desconectado",
+    "etapa": 3,
+    "mensagem": "Você ainda está conectado ao sistema?",
+    "respondidoEm": 1794669711389,
+    "resposta": "sim",
+    "wppDesconectadoEm": 1794669683479,
+    "sistemaDesconectadoEm": 1794669713474
+  }
+}

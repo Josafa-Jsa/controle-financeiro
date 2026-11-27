@@ -118,6 +118,17 @@ export default defineConfig({
     port: 5173,
     cors: true,
     allowedHosts: true, // Permite qualquer host/IP de VPN como 26.118.72.235
+    watch: {
+      usePolling: true,
+      interval: 1000,
+      ignored: [
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/.git/**",
+        "**/server/data/**",
+        "**/data/**",
+      ],
+    },
     proxy: {
       "/api": {
         target: "http://127.0.0.1:4000",

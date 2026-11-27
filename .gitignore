@@ -22,3 +22,23 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# WhatsApp Web & Chromium Sessions
+server/data/whatsapp_auth/
+server/data/whatsapp_auth_users/
+server/data/whatsapp_test_qr/
+server/data/.wwebjs_*
+.wwebjs_*
+chrome_out.txt
+*.session
+
+# Android & Native Builds
+android/.gradle/
+android/app/build/
+android/build/
+dist_apk/
+
+# Uploads & Local Scratch
+server/uploads/
+scratch/
+

@@ -1,6 +1,6 @@
 import React from 'react';
 import { formatCurrencyBRL } from '../../utils/telegram';
-import '../../components/Visual/Maquininha.css';
+import './Maquininha.css';
 
 /**
  * Componente Visual e Interativo da Maquininha de Cartão (Moderninha Pro)

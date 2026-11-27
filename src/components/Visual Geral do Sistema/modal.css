@@ -1,0 +1,753 @@
+/* =========================================================
+   ESTILIZAÇÃO GLOBAL DE TODOS OS MODAIS DO SISTEMA
+   (ALINHADOS NO TOPO, ADAPTADOS À TELA E TOTALMENTE SEM BARRA DE ROLAGEM)
+   ========================================================= */
+
+/* 1. FUNDO ESCURECIDO (OVERLAYS) - TODOS ALINHADOS RIGOROSAMENTE NO TOPO */
+.modal-overlay,
+.modal-backdrop,
+.submodal-overlay,
+.modal-relatorio-overlay,
+.chamados-modal-overlay,
+.chamados-detail-modal-overlay,
+.chamados-chat-modal-overlay,
+.chamados-lightbox-overlay,
+.filial-modal-overlay,
+.logs-modal-overlay,
+.agd-modal-backdrop,
+.jsa-modal-busca-overlay,
+.jsa-tema-modal-overlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  max-height: 100dvh !important;
+  background: rgba(0, 0, 0, 0.78) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  display: flex !important;
+  align-items: flex-start !important; /* Posicionado na parte superior da tela */
+  justify-content: center !important;
+  z-index: 999999 !important;
+  padding-top: clamp(24px, 4vh, 44px) !important; /* Margem superior segura para não cortar o topo */
+  padding-bottom: clamp(24px, 4vh, 44px) !important;
+  padding-left: clamp(12px, 2.5vw, 24px) !important;
+  padding-right: clamp(12px, 2.5vw, 24px) !important;
+  box-sizing: border-box !important;
+  overflow-y: auto !important; /* Permite rolagem do overlay caso o conteúdo exceda a tela */
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+  animation: modalFadeInOverlay 0.18s ease-out forwards;
+}
+
+/* Submodais e Diálogos Secundários/Confirmações: Prioridade máxima de empilhamento absoluto */
+.submodal-overlay,
+.modal-overlay.submodal,
+.modal-overlay.submodal-overlay,
+.modal-overlay[data-submodal="true"],
+.modal-confirmacao-overlay {
+  z-index: 1000005 !important;
+  background: rgba(0, 0, 0, 0.82) !important;
+}
+
+.modal-confirmacao-overlay {
+  z-index: 1000010 !important;
+}
+
+/* Modal de Reprodução de Vídeo em Alta Fidelidade (Sempre Acima de Todos os Modais e Submodais) */
+.modal-video-preview-overlay {
+  z-index: 10000020 !important;
+}
+
+/* =========================================================
+   PRIORIDADE SUPREMA PARA NOTIFICAÇÕES (REACT-TOASTIFY)
+   Garante que mensagens de aviso, erro e sucesso do Toast fiquem
+   SEMPRE 100% visíveis sobre TODOS os modais, submodais, confirmações e overlays.
+   ========================================================= */
+.Toastify,
+.Toastify__toast-container,
+.Toastify__toast-container--top-left,
+.Toastify__toast-container--top-center,
+.Toastify__toast-container--top-right,
+.Toastify__toast-container--bottom-left,
+.Toastify__toast-container--bottom-center,
+.Toastify__toast-container--bottom-right {
+  z-index: 2147483647 !important;
+  position: fixed !important;
+  pointer-events: auto !important;
+}
+
+.Toastify__toast {
+  z-index: 2147483647 !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+  font-family: inherit !important;
+}
+
+.Toastify__toast-body {
+  font-family: inherit !important;
+}
+
+@keyframes modalFadeInOverlay {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Trava scroll do body com qualquer modal aberto */
+body:has(.modal-overlay),
+body:has(.modal-backdrop),
+body:has(.modal-relatorio-overlay),
+body:has(.chamados-modal-overlay),
+body:has(.chamados-detail-modal-overlay),
+body:has(.chamados-chat-modal-overlay),
+body:has(.chamados-lightbox-overlay),
+body:has(.filial-modal-overlay),
+body:has(.logs-modal-overlay),
+body:has(.agd-modal-backdrop),
+body:has(.jsa-modal-busca-overlay),
+body:has(.jsa-tema-modal-overlay) {
+  overflow: hidden !important;
+}
+
+/* 2. CAIXAS E CARDS PRINCIPAIS - ADAPTADOS À TELA, NO TOPO, SEM BARRA DE ROLAGEM */
+.modal-box,
+.modal-card,
+.modal-content,
+.modal-pix-content,
+.modal-boleto-container,
+.modal-danfe-container,
+.modal-relatorio-box,
+.modal-relatorio-content,
+.modal-relatorio-simulacoes,
+.chamados-modal-content,
+.chamados-detail-modal-card,
+.chamados-chat-modal-card,
+.filial-modal-card,
+.logs-modal-content,
+.agd-modal-container,
+.jsa-modal-busca-card,
+.jsa-tema-modal-card,
+.loading-card {
+  background: #18191d !important;
+  border: 1px solid #2b2c32 !important;
+  border-radius: 14px !important;
+  width: min(920px, 96vw) !important;
+  max-width: min(920px, 96vw) !important;
+  margin: 0 auto !important;
+  margin-top: 0 !important;
+  margin-bottom: auto !important;
+  padding: 18px 24px !important;
+  color: #f8fafc !important;
+  box-shadow: 0 16px 45px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4) !important;
+  position: relative !important;
+  max-height: min(calc(100vh - clamp(48px, 8.5vh, 88px)), calc(100dvh - clamp(48px, 8.5vh, 88px))) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  scrollbar-width: none !important; /* Sem barra de rolagem (Firefox) */
+  -ms-overflow-style: none !important; /* Sem barra de rolagem (IE/Edge) */
+  animation: modalTopSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Ocultar barra de rolagem no WebKit (Chrome, Safari, Edge, Capacitor/Android) */
+.modal-box::-webkit-scrollbar,
+.modal-card::-webkit-scrollbar,
+.modal-content::-webkit-scrollbar,
+.modal-pix-content::-webkit-scrollbar,
+.modal-boleto-container::-webkit-scrollbar,
+.modal-danfe-container::-webkit-scrollbar,
+.modal-relatorio-box::-webkit-scrollbar,
+.modal-relatorio-content::-webkit-scrollbar,
+.modal-relatorio-simulacoes::-webkit-scrollbar,
+.chamados-modal-content::-webkit-scrollbar,
+.chamados-detail-modal-card::-webkit-scrollbar,
+.chamados-chat-modal-card::-webkit-scrollbar,
+.filial-modal-card::-webkit-scrollbar,
+.logs-modal-content::-webkit-scrollbar,
+.agd-modal-container::-webkit-scrollbar,
+.jsa-modal-busca-card::-webkit-scrollbar,
+.jsa-tema-modal-card::-webkit-scrollbar,
+.loading-card::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+/* Animação suave com entrada sem corte superior */
+@keyframes modalTopSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 3. REGRAS GLOBAIS: NENHUM ELEMENTO DENTRO DOS MODAIS EXIBE BARRA DE ROLAGEM */
+.modal-overlay *,
+.modal-backdrop *,
+.submodal-overlay *,
+.modal-relatorio-overlay *,
+.chamados-modal-overlay *,
+.chamados-detail-modal-overlay *,
+.chamados-chat-modal-overlay *,
+.chamados-lightbox-overlay *,
+.filial-modal-overlay *,
+.logs-modal-overlay *,
+.agd-modal-backdrop *,
+.jsa-modal-busca-overlay *,
+.jsa-tema-modal-overlay *,
+.modal-box *,
+.modal-card *,
+.modal-content *,
+.modal-relatorio-box *,
+.agd-modal-container *,
+.chamados-modal-content *,
+.chamados-detail-modal-card *,
+.chamados-chat-modal-card *,
+.filial-modal-card *,
+.logs-modal-content * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+.modal-overlay *::-webkit-scrollbar,
+.modal-backdrop *::-webkit-scrollbar,
+.submodal-overlay *::-webkit-scrollbar,
+.modal-relatorio-overlay *::-webkit-scrollbar,
+.chamados-modal-overlay *::-webkit-scrollbar,
+.chamados-detail-modal-overlay *::-webkit-scrollbar,
+.chamados-chat-modal-overlay *::-webkit-scrollbar,
+.chamados-lightbox-overlay *::-webkit-scrollbar,
+.filial-modal-overlay *::-webkit-scrollbar,
+.logs-modal-overlay *::-webkit-scrollbar,
+.agd-modal-backdrop *::-webkit-scrollbar,
+.jsa-modal-busca-overlay *::-webkit-scrollbar,
+.jsa-tema-modal-overlay *::-webkit-scrollbar,
+.modal-box *::-webkit-scrollbar,
+.modal-card *::-webkit-scrollbar,
+.modal-content *::-webkit-scrollbar,
+.modal-relatorio-box *::-webkit-scrollbar,
+.agd-modal-container *::-webkit-scrollbar,
+.chamados-modal-content *::-webkit-scrollbar,
+.chamados-detail-modal-card *::-webkit-scrollbar,
+.chamados-chat-modal-card *::-webkit-scrollbar,
+.filial-modal-card *::-webkit-scrollbar,
+.logs-modal-content *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  background: transparent !important;
+}
+
+/* 4. MODIFICADORES DE TAMANHO DE MODAL COM PROTEÇÃO DE LARGURA DE TELA */
+.modal-card.modal-sm,
+.modal-box.modal-sm {
+  width: min(560px, 96vw) !important;
+  max-width: 560px !important;
+}
+
+.modal-card.modal-md,
+.modal-box.modal-md {
+  width: min(840px, 96vw) !important;
+  max-width: 840px !important;
+}
+
+.modal-card.modal-lg,
+.modal-box.modal-lg {
+  width: min(1080px, 96vw) !important;
+  max-width: 1080px !important;
+}
+
+.modal-card.modal-xl,
+.modal-box.modal-xl {
+  width: min(1280px, 97vw) !important;
+  max-width: 1280px !important;
+}
+
+.modal-card.modal-2xl,
+.modal-box.modal-2xl,
+.modal-relatorio-box,
+.filial-modal-card {
+  width: min(1480px, 98vw) !important;
+  max-width: 1480px !important;
+}
+
+.modal-box.modal-compact,
+.modal-card.modal-compact {
+  padding: 10px 14px !important;
+}
+
+/* 5. TÍTULOS E CABEÇALHOS DOS MODAIS */
+.modal-box h2,
+.modal-card h2,
+.modal-content h2,
+.modal-header h2,
+.chamados-modal-header h2,
+.agd-modal-header h2 {
+  margin: 0 0 10px 0 !important;
+  font-size: 1.2rem !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+  color: #ffffff; /* Branco puro de alto contraste, sem ofuscamento ou encadeamento */
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+/* Modais sem override inline garantem texto branco nítido */
+.modal-box h2:not([style*="color"]),
+.modal-card h2:not([style*="color"]),
+.modal-content h2:not([style*="color"]),
+.modal-header h2:not([style*="color"]),
+.chamados-modal-header h2:not([style*="color"]),
+.agd-modal-header h2:not([style*="color"]) {
+  color: #ffffff !important;
+}
+
+.modal-header {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  margin-bottom: 10px !important;
+  padding-bottom: 6px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+/* 6. FORMULÁRIOS E ESTRUTURA DE GRIDS OTIMIZADA PARA A TELA */
+.modal-form {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.form-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px 10px !important;
+}
+
+.form-grid-3 {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px 10px !important;
+}
+
+.form-grid-4 {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px 10px !important;
+}
+
+.form-row {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+}
+
+.form-row label {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #cbd5e1 !important;
+}
+
+.form-row input[type="text"],
+.form-row input[type="email"],
+.form-row input[type="tel"],
+.form-row input[type="password"],
+.form-row input[type="number"],
+.form-row input[type="date"],
+.form-row select,
+.modal-box select,
+.modal-card select,
+.modal-content select,
+.modal-input {
+  width: 100% !important;
+  height: 36px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid #334155 !important;
+  background: #111827 !important;
+  background-color: #111827 !important;
+  color: #f8fafc !important;
+  outline: none !important;
+  box-sizing: border-box !important;
+  font-size: 13px !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.form-row select option,
+.modal-box select option,
+.modal-card select option,
+select option {
+  background: #111827 !important;
+  background-color: #111827 !important;
+  color: #f8fafc !important;
+  padding: 8px 12px !important;
+  font-size: 13px !important;
+}
+
+.form-row input:focus,
+.form-row select:focus,
+.modal-input:focus,
+select:focus {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.25) !important;
+}
+
+.form-row textarea,
+.modal-box textarea,
+.modal-card textarea,
+.modal-content textarea {
+  width: 100% !important;
+  padding: 8px 10px !important;
+  border-radius: 8px !important;
+  border: 1px solid #334155 !important;
+  background: #111827 !important;
+  background-color: #111827 !important;
+  color: #f8fafc !important;
+  outline: none !important;
+  box-sizing: border-box !important;
+  font-size: 13px !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.modal-box input::placeholder,
+.modal-card input::placeholder,
+.modal-content input::placeholder,
+.modal-box textarea::placeholder,
+.form-row input::placeholder,
+.form-row textarea::placeholder {
+  color: #64748b !important;
+  opacity: 1 !important;
+}
+
+.modal-hint {
+  font-size: 11px !important;
+  color: #94a3b8 !important;
+  margin-top: 2px !important;
+}
+
+.modal-hint b {
+  color: #cbd5e1 !important;
+}
+
+/* Linha Divisória */
+.modal-divider {
+  border: 0 !important;
+  height: 1px !important;
+  background: #2b2b2e !important;
+  margin: 6px 0 !important;
+}
+
+/* Checkbox estilizado */
+.checkbox-label {
+  display: flex !important;
+  gap: 8px !important;
+  align-items: center !important;
+  cursor: pointer !important;
+  color: #cbd5e1 !important;
+  font-size: 12.5px !important;
+}
+
+.checkbox-label input[type="checkbox"] {
+  width: 15px !important;
+  height: 15px !important;
+  accent-color: var(--ub-500, #38bdf8) !important;
+  cursor: pointer !important;
+}
+
+/* Botões de Ação no Rodapé */
+.modal-buttons,
+.modal-actions {
+  display: flex !important;
+  justify-content: flex-end !important;
+  align-items: center !important;
+  gap: 10px !important;
+  margin-top: 10px !important;
+  padding-top: 6px !important;
+}
+
+.salve,
+.modal-btn-confirm {
+  background: var(--ub-500, #38bdf8) !important;
+  color: #0b1120 !important;
+  font-weight: 700 !important;
+  padding: 8px 18px !important;
+  border-radius: 8px !important;
+  border: none !important;
+  cursor: pointer !important;
+  font-size: 13px !important;
+  transition: background 0.15s ease, transform 0.1s ease !important;
+}
+
+.salve:hover,
+.modal-btn-confirm:hover {
+  background: var(--ub-400, #60a5fa) !important;
+  transform: translateY(-1px) !important;
+}
+
+.cancela,
+.modal-btn-cancel {
+  background: #2b2b2e !important;
+  color: #cbd5e1 !important;
+  font-weight: 600 !important;
+  padding: 8px 18px !important;
+  border-radius: 8px !important;
+  border: none !important;
+  cursor: pointer !important;
+  font-size: 13px !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
+}
+
+.cancela:hover,
+.modal-btn-cancel:hover {
+  background: #3f3f46 !important;
+  color: #ffffff !important;
+}
+
+/* Botão Fechar (X) Superior */
+.close-btn,
+.modal-close-btn,
+.jsa-modal-busca-btn-close {
+  background: transparent !important;
+  border: none !important;
+  color: #94a3b8 !important;
+  font-size: 18px !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 4px !important;
+  border-radius: 6px !important;
+  transition: all 0.15s ease !important;
+}
+
+.close-btn:hover,
+.modal-close-btn:hover,
+.jsa-modal-busca-btn-close:hover {
+  color: #ef4444 !important;
+  background: rgba(239, 68, 68, 0.12) !important;
+}
+
+/* 7. RESPONSIVIDADE E ADAPTAÇÃO PARA TELAS MENORES */
+@media (max-width: 768px) {
+  .modal-overlay,
+  .modal-backdrop,
+  .submodal-overlay,
+  .modal-relatorio-overlay,
+  .chamados-modal-overlay,
+  .chamados-detail-modal-overlay,
+  .filial-modal-overlay,
+  .logs-modal-overlay,
+  .agd-modal-backdrop {
+    padding: 16px 10px 20px 10px !important;
+  }
+
+  .modal-box,
+  .modal-card,
+  .modal-content,
+  .modal-pix-content,
+  .modal-boleto-container,
+  .modal-relatorio-box,
+  .chamados-modal-content,
+  .chamados-detail-modal-card,
+  .filial-modal-card,
+  .logs-modal-content,
+  .agd-modal-container {
+    width: 98vw !important;
+    max-width: 98vw !important;
+    max-height: calc(100vh - 36px) !important;
+    max-height: calc(100dvh - 36px) !important;
+    padding: 12px 14px !important;
+    border-radius: 12px !important;
+  }
+
+  .form-grid-3,
+  .form-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 520px) {
+  .form-grid,
+  .form-grid-3,
+  .form-grid-4 {
+    grid-template-columns: 1fr !important;
+  }
+
+  .modal-buttons,
+  .modal-actions {
+    flex-direction: column-reverse !important;
+    gap: 8px !important;
+  }
+
+  .modal-buttons button,
+  .modal-actions button,
+  .salve,
+  .cancela {
+    width: 100% !important;
+    height: 40px !important;
+  }
+}
+
+/* =========================================================
+   ESTILOS EXCLUSIVOS: MODAIS WHATSAPP WEB & ATENDIMENTO
+   (Elimina conflito de padding/largura global de formulários)
+   ========================================================= */
+
+.wpp-modal-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  background: rgba(0, 0, 0, 0.88) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  z-index: 9999999 !important;
+  padding: 12px !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+.wpp-central-modal-card {
+  width: 96vw !important;
+  max-width: 1400px !important;
+  height: 92vh !important;
+  max-height: 94vh !important;
+  background: #0c1317 !important;
+  border: 1px solid #222d34 !important;
+  border-radius: 14px !important;
+  padding: 0 !important;
+  margin: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85), 0 0 40px rgba(0, 168, 132, 0.25) !important;
+  box-sizing: border-box !important;
+}
+
+.wpp-chat-candidato-modal-card {
+  width: 100% !important;
+  max-width: 900px !important;
+  height: min(780px, 94vh) !important;
+  max-height: 94vh !important;
+  background: #0b141a !important;
+  border: 1px solid #1f2c34 !important;
+  border-radius: 14px !important;
+  padding: 0 !important;
+  margin: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85), 0 0 40px rgba(37, 211, 102, 0.2) !important;
+  box-sizing: border-box !important;
+}
+
+.wpp-qr-modal-card,
+.wpp-portal-modal-card {
+  width: 100% !important;
+  max-width: 860px !important;
+  max-height: 92vh !important;
+  background: #111b21 !important;
+  border: 1px solid #222d34 !important;
+  border-radius: 14px !important;
+  padding: 0 !important;
+  margin: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.85), 0 0 35px rgba(0, 168, 132, 0.2) !important;
+  box-sizing: border-box !important;
+}
+
+/* =========================================================
+   MODAL DE STATUS & MANUTENÇÃO DO SISTEMA (PRIORIDADE SUPREMA)
+   Centralizado, com z-index acima de banners e tarjas superiores,
+   adaptado para caber 100% de todas as 23 telas sem cortes.
+   ========================================================= */
+.modal-status-manutencao-overlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  max-height: 100dvh !important;
+  background: rgba(0, 0, 0, 0.84) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  z-index: 10000005 !important;
+  padding: clamp(12px, 3vh, 24px) 14px !important;
+  box-sizing: border-box !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+}
+
+.modal-status-manutencao-box {
+  width: 95vw !important;
+  max-width: 920px !important;
+  max-height: min(92vh, 740px) !important;
+  background: #0f141f !important;
+  border: 1.5px solid #1e293b !important;
+  border-radius: 12px !important;
+  box-shadow: 0 25px 60px -10px rgba(0, 0, 0, 0.95), 0 0 25px rgba(245, 158, 11, 0.12) !important;
+  padding: 14px 18px !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  overflow: hidden !important;
+}
+
+/* =========================================================
+   ANIMAÇÃO DA AMPULHETA (1.5 SEGUNDOS) PARA RELATÓRIOS E DOCUMENTOS
+   ========================================================= */
+@keyframes ampulhetaGirar {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(180deg) scale(1.18);
+  }
+  100% {
+    transform: rotate(360deg) scale(1);
+  }
+}
+
+@keyframes fadeInPdf {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}

@@ -10,10 +10,12 @@
 // src/components/ProtectedRoute.jsx
 import React from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
-import { getUser, isAdmin, isLoggedIn } from "../auth/auth";
-import TelaEmManutencaoView, { AdminMaintenanceNoticeBanner } from "./Visual/TelaEmManutencaoView";
-import TelaSemAcessoView from "./Visual/TelaSemAcessoView";
+import { toast } from "react-toastify";
+import { getUser, isAdmin, isLoggedIn, logout } from "../auth/auth";
+import TelaEmManutencaoView, { AdminMaintenanceNoticeBanner } from "./Visual Geral do Sistema/TelaEmManutencaoView";
+import TelaSemAcessoView from "./Visual Geral do Sistema/TelaSemAcessoView";
 import { useSystemStatus, verificarManutencaoTela } from "../services/systemStatusService";
+import { canUserAccessScreen, syncUserPermissionsWithLocal } from "../services/permissionService";
 
 export default function ProtectedRoute({ children, requiredPermission }) {
   const location = useLocation();
@@ -24,10 +26,33 @@ export default function ProtectedRoute({ children, requiredPermission }) {
     return <Navigate to="/login" replace />;
   }
 
+  // LIBERAR O SISTEMA APENAS PARA USUÁRIOS COM WHATSAPP CADASTRADO
+  const digitsZap = String(user?.whatsapp || user?.telefone || "").replace(/\D/g, "");
+  const hasValidWhatsApp = digitsZap.length >= 10;
+  const isCompletarCadastro = location.pathname === "/completar-cadastro";
+
+  if (!hasValidWhatsApp) {
+    if (!isCompletarCadastro) {
+      return <Navigate to="/completar-cadastro" replace />;
+    }
+    return children ? children : <Outlet />;
+  }
+
+  // Se o usuário estiver inativo ou bloqueado, bloqueia acesso e desconecta
+  const isUserBlocked = user?.status === "inativo" || user?.ativo === false || user?.blocked;
+  if (isUserBlocked && !isAdmin(user)) {
+    const nomeAlvo = user.name || user.username || "Usuário";
+    toast.error(`${nomeAlvo} bloqueado ou Inativo!`, {
+      toastId: "blocked-user-protection",
+    });
+    logout("Usuário bloqueado ou Inativo");
+    return <Navigate to="/login" replace />;
+  }
+
   const isUserAdmin = isAdmin(user) || (Array.isArray(user.permissions) && user.permissions.includes("*"));
   const manutencaoAtiva = verificarManutencaoTela(location.pathname, systemStatus);
 
-  // Se estiver em manutenção e não for admin: bloqueia exibindo [Nome da Tela] Em Manutenção... ou Sistema em Manutenção em Múltiplas Telas!
+  // Se estiver em manutenção e não for admin: bloqueia exibindo [Nome da Tela] Em Manutenção...
   if (manutencaoAtiva && !isUserAdmin) {
     return (
       <TelaEmManutencaoView
@@ -56,27 +81,11 @@ export default function ProtectedRoute({ children, requiredPermission }) {
     return children ? children : <Outlet />;
   }
 
-  // Se não foi exigida permissão específica ou for Atendimentos & Chamados (padrão liberado), acesso liberado
-  if (!requiredPermission || requiredPermission === "chamados" || requiredPermission === "atendimento") {
-    return children ? children : <Outlet />;
-  }
+  // Sincroniza permissões com o armazenamento local mais recente
+  const perms = syncUserPermissionsWithLocal(user);
 
-  // Verifica se o usuário possui a permissão liberada pelo ADMIN
-  const perms = Array.isArray(user.permissions || user.permissoes)
-    ? (user.permissions || user.permissoes)
-    : [];
-
-  let hasAccess = false;
-
-  if (perms.includes("*") || perms.includes("admin")) {
-    hasAccess = true;
-  } else if (requiredPermission === "ordem-servico" || requiredPermission === "os") {
-    hasAccess = perms.includes("ordem-servico") || perms.includes("os");
-  } else if (requiredPermission === "uniformes" || requiredPermission === "controle-uniformes") {
-    hasAccess = perms.includes("uniformes") || perms.includes("controle-uniformes");
-  } else {
-    hasAccess = perms.includes(requiredPermission);
-  }
+  // Validação estrita de acesso: SÓ libera se estiver marcado nas permissões
+  const hasAccess = canUserAccessScreen(perms, requiredPermission, isUserAdmin);
 
   if (!hasAccess) {
     return (
@@ -88,4 +97,4 @@ export default function ProtectedRoute({ children, requiredPermission }) {
   }
 
   return children ? children : <Outlet />;
-}
+}

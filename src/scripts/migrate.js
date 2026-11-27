@@ -284,6 +284,94 @@ CREATE TABLE IF NOT EXISTS \`fornecedores\` (
   INDEX \`idx_fornecedores_cnpj\` (\`cnpj_raw\`),
   INDEX \`idx_fornecedores_nome\` (\`nome\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 13. Tabela de Agendamentos (agendamentos)
+CREATE TABLE IF NOT EXISTS \`agendamentos\` (
+  \`id\` INT AUTO_INCREMENT PRIMARY KEY,
+  \`protocolo\` VARCHAR(50) UNIQUE,
+  \`cliente_nome\` VARCHAR(255) NOT NULL,
+  \`cliente_documento\` VARCHAR(50) NULL,
+  \`cliente_telefone\` VARCHAR(50) NULL,
+  \`servico_tipo\` VARCHAR(100) NOT NULL,
+  \`tecnico_responsavel\` VARCHAR(100) NULL,
+  \`filial\` VARCHAR(100) DEFAULT 'Filial 1',
+  \`data_agendamento\` DATE NOT NULL,
+  \`horario\` VARCHAR(20) DEFAULT '09:00',
+  \`turno\` VARCHAR(30) DEFAULT 'Manhã',
+  \`endereco\` VARCHAR(255) NULL,
+  \`status\` VARCHAR(50) DEFAULT 'Agendado',
+  \`observacoes\` TEXT NULL,
+  \`prazo_estimado\` DATETIME NULL,
+  \`relato_resolucao\` TEXT NULL,
+  \`foto_antes\` LONGTEXT NULL,
+  \`foto_depois\` LONGTEXT NULL,
+  \`concluido_em\` TIMESTAMP NULL,
+  \`tecnico_finalizador\` VARCHAR(100) NULL,
+  \`criado_por\` VARCHAR(100) NULL,
+  \`created_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  \`updated_at\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX \`idx_agendamentos_data\` (\`data_agendamento\`),
+  INDEX \`idx_agendamentos_status\` (\`status\`),
+  INDEX \`idx_agendamentos_filial\` (\`filial\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 14. Tabela de Técnicos (tecnicos)
+CREATE TABLE IF NOT EXISTS \`tecnicos\` (
+  \`id\` VARCHAR(60) PRIMARY KEY,
+  \`nome\` VARCHAR(150) NOT NULL,
+  \`especialidade\` VARCHAR(150) NULL,
+  \`telefone\` VARCHAR(50) NULL,
+  \`email\` VARCHAR(150) NULL,
+  \`cpf\` VARCHAR(30) NULL,
+  \`status\` VARCHAR(50) DEFAULT 'Ativo',
+  \`filial\` VARCHAR(100) NULL,
+  \`observacoes\` TEXT NULL,
+  \`foto\` LONGTEXT NULL,
+  \`criado_em\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  \`atualizado_em\` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX \`idx_tec_nome\` (\`nome\`),
+  INDEX \`idx_tec_status\` (\`status\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 15. Tabela de Folhas de Ponto por Fazenda (folhas_ponto)
+CREATE TABLE IF NOT EXISTS \`folhas_ponto\` (
+  \`id\` BIGINT AUTO_INCREMENT PRIMARY KEY,
+  \`codigo_folha\` VARCHAR(60) NULL,
+  \`colaborador_id\` VARCHAR(100) NOT NULL,
+  \`colaborador_nome\` VARCHAR(255) NOT NULL,
+  \`colaborador_cpf\` VARCHAR(30) NULL,
+  \`colaborador_matricula\` VARCHAR(50) NULL,
+  \`fazenda\` VARCHAR(150) NOT NULL DEFAULT 'Fazenda Triunfo',
+  \`filial\` VARCHAR(150) NULL,
+  \`setor\` VARCHAR(150) NULL,
+  \`cargo\` VARCHAR(150) NULL,
+  \`funcao\` VARCHAR(150) NULL,
+  \`mes_ano\` VARCHAR(10) NOT NULL,
+  \`total_dias_trabalhados\` INT DEFAULT 0,
+  \`total_horas_trabalhadas\` VARCHAR(20) DEFAULT '00:00',
+  \`total_horas_extras_60\` VARCHAR(20) DEFAULT '00:00',
+  \`total_horas_extras_110\` VARCHAR(20) DEFAULT '00:00',
+  \`total_horas_extras_geral\` VARCHAR(20) DEFAULT '00:00',
+  \`valor_he_60\` DECIMAL(12, 2) DEFAULT 0.00,
+  \`valor_he_110\` DECIMAL(12, 2) DEFAULT 0.00,
+  \`valor_total_he\` DECIMAL(12, 2) DEFAULT 0.00,
+  \`salario_base\` DECIMAL(12, 2) DEFAULT 0.00,
+  \`turno\` VARCHAR(100) NULL,
+  \`carga_horaria\` VARCHAR(50) NULL,
+  \`linhas_registros_json\` LONGTEXT NULL,
+  \`totais_json\` LONGTEXT NULL,
+  \`dados_fazenda_json\` TEXT NULL,
+  \`assinatura_base64\` LONGTEXT NULL,
+  \`status\` VARCHAR(50) DEFAULT 'Gerada',
+  \`gerado_por\` VARCHAR(150) NULL,
+  \`pdf_nome\` VARCHAR(255) NULL,
+  \`created_at\` DATETIME DEFAULT CURRENT_TIMESTAMP,
+  \`updated_at\` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX \`idx_fp_colaborador\` (\`colaborador_id\`),
+  INDEX \`idx_fp_fazenda\` (\`fazenda\`),
+  INDEX \`idx_fp_mes_ano\` (\`mes_ano\`),
+  INDEX \`idx_fp_status\` (\`status\`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 `;
 
 export async function runMigration(options = {}) {

@@ -1,5 +1,5 @@
 // src/pages/ControleNotas/ControleNotasPage.jsx
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { toast } from 'react-toastify';
 import {
   listarControleNotas,
@@ -11,15 +11,17 @@ import {
 import { formatCurrencyBRL, formatDateBR } from '../../utils/telegram';
 import { getUser, isAdmin } from '../../auth/auth';
 import { normalizarNomeFilial } from '../../utils/filialUtils';
-import ModalInserirControleNota from '../../components/Modais/ModalInserirControleNota';
-import ModalCadastrarFornecedor from '../../components/Modais/ModalCadastrarFornecedor';
-import ModalAnexarDanfe from '../../components/Modais/ModalAnexarDanfe';
-import ModalVisualizadorDocumento from '../../components/Modais/ModalVisualizadorDocumento';
-import ModalExcluirControleNota from '../../components/Modais/ModalExcluirControleNota';
-import ModalAlertaNotaExcluida from '../../components/Modais/ModalAlertaNotaExcluida';
-import ModalRelatorioControleNotas from '../../components/Modais/ModalRelatorioControleNotas';
-import ModalSelecionarDataRelatorio from '../../components/Modais/ModalSelecionarDataRelatorio';
+import ModalInserirControleNota from './ModalInserirControleNota';
+import ModalCadastrarFornecedor from './ModalCadastrarFornecedor';
+import ModalAnexarDanfe from './ModalAnexarDanfe';
+import ModalVisualizadorDocumento from './ModalVisualizadorDocumento';
+import ModalExcluirControleNota from './ModalExcluirControleNota';
+import ModalAlertaNotaExcluida from './ModalAlertaNotaExcluida';
+import ModalRelatorioControleNotas from './ModalRelatorioControleNotas';
+import ModalSelecionarDataRelatorio from './ModalSelecionarDataRelatorio';
+import BannerPlantonistaTI from '../../components/BannerPlantonista/BannerPlantonistaTI';
 import { sincronizarFornecedoresDoServidor } from '../../services/fornecedoresService';
+import '../../components/Visual/filtrosPesquisaGlobal.css';
 import './controleNotas.css';
 
 export default function ControleNotasPage() {
@@ -51,7 +53,25 @@ export default function ControleNotasPage() {
 
   const [notas, setNotas] = useState([]);
   const [filtroFilialAdmin, setFiltroFilialAdmin] = useState('Todas');
-  const [buscaChaveOuNumero, setBuscaChaveOuNumero] = useState('');
+  const [appliedFilialAdmin, setAppliedFilialAdmin] = useState('Todas');
+  const [buscaInput, setBuscaInput] = useState('');
+  const [appliedBusca, setAppliedBusca] = useState('');
+  const [filtroSituacaoDraft, setFiltroSituacaoDraft] = useState('Todas');
+  const [appliedSituacao, setAppliedSituacao] = useState('Todas');
+  const [filtroDanfeDraft, setFiltroDanfeDraft] = useState('Todas');
+  const [appliedDanfe, setAppliedDanfe] = useState('Todas');
+  const [dataInicioDraft, setDataInicioDraft] = useState('');
+  const [dataFimDraft, setDataFimDraft] = useState('');
+  const [appliedDataInicio, setAppliedDataInicio] = useState('');
+  const [appliedDataFim, setAppliedDataFim] = useState('');
+  const [mostrarFiltros, setMostrarFiltros] = useState(false);
+  const [filtrando, setFiltrando] = useState(false);
+  const [progressoFiltro, setProgressoFiltro] = useState(0);
+
+  const timerFiltroRef = useRef(null);
+  const intervalFiltroRef = useRef(null);
+  const inputBuscaRef = useRef(null);
+
   const [notaDestacada, setNotaDestacada] = useState(null);
   const [modalInserirAberto, setModalInserirAberto] = useState(false);
   const [modalCadastrarFornecedorAberto, setModalCadastrarFornecedorAberto] = useState(false);
@@ -85,11 +105,112 @@ export default function ControleNotasPage() {
 
   useEffect(() => {
     carregarNotas();
+
+    const aplicarContexto = (termo) => {
+      if (!termo) return;
+      const t = String(termo).trim();
+      setBuscaInput(t);
+      setAppliedBusca(t);
+    };
+
+    const ctxSalvo = sessionStorage.getItem("jsa_busca_contexto");
+    if (ctxSalvo) {
+      aplicarContexto(ctxSalvo);
+      sessionStorage.removeItem("jsa_busca_contexto");
+    }
+
+    const handleContexto = (e) => {
+      if (e?.detail?.termo) {
+        aplicarContexto(e.detail.termo);
+      }
+    };
+
+    window.addEventListener("jsa_navegacao_contexto", handleContexto);
+
     sincronizarControleNotasDoServidor(usuarioLogado).then((res) => {
       if (Array.isArray(res)) setNotas(res);
     });
     sincronizarFornecedoresDoServidor();
+
+    return () => {
+      window.removeEventListener("jsa_navegacao_contexto", handleContexto);
+      if (timerFiltroRef.current) clearTimeout(timerFiltroRef.current);
+      if (intervalFiltroRef.current) clearInterval(intervalFiltroRef.current);
+    };
   }, []);
+
+  const dispararAnimacaoAmpulheta = (callback) => {
+    if (timerFiltroRef.current) clearTimeout(timerFiltroRef.current);
+    if (intervalFiltroRef.current) clearInterval(intervalFiltroRef.current);
+    setFiltrando(true);
+    setProgressoFiltro(0);
+    const startTime = Date.now();
+    const duration = 1200;
+    intervalFiltroRef.current = setInterval(() => {
+      const elapsed = Date.now() - startTime;
+      const pct = Math.min(100, Math.round((elapsed / duration) * 100));
+      setProgressoFiltro(pct);
+      if (elapsed >= duration) {
+        clearInterval(intervalFiltroRef.current);
+      }
+    }, 40);
+    timerFiltroRef.current = setTimeout(() => {
+      setFiltrando(false);
+      setProgressoFiltro(100);
+      if (callback) callback();
+    }, duration);
+  };
+
+  const handleAplicarFiltro = (e) => {
+    if (e) e.preventDefault();
+    dispararAnimacaoAmpulheta(() => {
+      setAppliedBusca(buscaInput.trim());
+      setAppliedFilialAdmin(filtroFilialAdmin);
+      setAppliedSituacao(filtroSituacaoDraft);
+      setAppliedDanfe(filtroDanfeDraft);
+      setAppliedDataInicio(dataInicioDraft);
+      setAppliedDataFim(dataFimDraft);
+    });
+  };
+
+  const handleLimparFiltros = () => {
+    setBuscaInput('');
+    setFiltroFilialAdmin('Todas');
+    setFiltroSituacaoDraft('Todas');
+    setFiltroDanfeDraft('Todas');
+    setDataInicioDraft('');
+    setDataFimDraft('');
+    setNotaDestacada(null);
+    dispararAnimacaoAmpulheta(() => {
+      setAppliedBusca('');
+      setAppliedFilialAdmin('Todas');
+      setAppliedSituacao('Todas');
+      setAppliedDanfe('Todas');
+      setAppliedDataInicio('');
+      setAppliedDataFim('');
+    });
+  };
+
+  const setQuickDate = (dias) => {
+    const hoje = new Date();
+    const dataFimStr = hoje.toISOString().slice(0, 10);
+    let dataIniStr = '';
+    if (dias === 0) {
+      dataIniStr = dataFimStr;
+    } else if (dias === -1) {
+      const primeiroDia = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+      dataIniStr = primeiroDia.toISOString().slice(0, 10);
+    } else {
+      const dataIni = new Date(hoje.getTime() - dias * 24 * 60 * 60 * 1000);
+      dataIniStr = dataIni.toISOString().slice(0, 10);
+    }
+    setDataInicioDraft(dataIniStr);
+    setDataFimDraft(dataFimStr);
+    dispararAnimacaoAmpulheta(() => {
+      setAppliedDataInicio(dataIniStr);
+      setAppliedDataFim(dataFimStr);
+    });
+  };
 
   const handleSalvarNota = (notaPayload) => {
     try {
@@ -154,11 +275,14 @@ export default function ControleNotasPage() {
 
   const handleBuscarNotaRapida = (e) => {
     if (e) e.preventDefault();
-    const termo = buscaChaveOuNumero.trim();
+    const termo = buscaInput.trim();
     if (!termo) {
-      toast.info('Digite o número da nota ou a chave de acesso para filtrar.');
+      toast.info('Digite o número da nota, chave ou fornecedor para pesquisar.');
+      handleAplicarFiltro();
       return;
     }
+
+    handleAplicarFiltro();
 
     const termoLimpo = termo.replace(/\D+/g, '');
     const termoLower = termo.toLowerCase();
@@ -183,8 +307,6 @@ export default function ControleNotasPage() {
     if (encontrada) {
       setNotaDestacada(encontrada);
       toast.success(`Nota #${encontrada.numero || encontrada.id} carregada no container!`);
-    } else {
-      toast.warning('Nenhuma nota encontrada com esse número ou chave no Controle de Notas.');
     }
   };
 
@@ -322,12 +444,12 @@ export default function ControleNotasPage() {
       const userFilialNorm = normalizarNomeFilial(filialUsuario || 'Filial 1').toLowerCase();
       return notas.filter((n) => normalizarNomeFilial(n.filial || 'Filial 1').toLowerCase() === userFilialNorm);
     }
-    if (filtroFilialAdmin && filtroFilialAdmin !== 'Todas') {
-      const filialFiltroNorm = normalizarNomeFilial(filtroFilialAdmin).toLowerCase();
+    if (appliedFilialAdmin && appliedFilialAdmin !== 'Todas') {
+      const filialFiltroNorm = normalizarNomeFilial(appliedFilialAdmin).toLowerCase();
       return notas.filter((n) => normalizarNomeFilial(n.filial || 'Filial 1').toLowerCase() === filialFiltroNorm);
     }
     return notas;
-  }, [notas, isUserAdmin, filialUsuario, filtroFilialAdmin]);
+  }, [notas, isUserAdmin, filialUsuario, appliedFilialAdmin]);
 
   const metricas = useMemo(() => {
     const totalNotas = notasPorFilial.length;
@@ -344,31 +466,65 @@ export default function ControleNotasPage() {
     };
   }, [notasPorFilial]);
 
+  const totalFiltrosAtivos = useMemo(() => {
+    let count = 0;
+    if (appliedBusca) count++;
+    if (appliedFilialAdmin !== 'Todas') count++;
+    if (appliedSituacao !== 'Todas') count++;
+    if (appliedDanfe !== 'Todas') count++;
+    if (appliedDataInicio || appliedDataFim) count++;
+    return count;
+  }, [appliedBusca, appliedFilialAdmin, appliedSituacao, appliedDanfe, appliedDataInicio, appliedDataFim]);
+
   const notasFiltradas = useMemo(() => {
-    const termo = buscaChaveOuNumero.trim();
-    if (!termo) return notasPorFilial;
-    const termoLower = termo.toLowerCase();
-    const termoLimpo = termo.replace(/\D+/g, '');
-
     return notasPorFilial.filter((n) => {
-      const chaveLimpa = (n.chavedeacesso || '').replace(/\D+/g, '');
-      const numLimpo = (n.numero || '').replace(/\D+/g, '');
-      const cnpjLimpo = (n.cnpj || '').replace(/\D+/g, '');
+      // Situação
+      if (appliedSituacao !== 'Todas') {
+        if (n.situacaoNota !== appliedSituacao) return false;
+      }
+      // Danfe
+      if (appliedDanfe === 'Com DANFE' && !n.anexoDanfe) return false;
+      if (appliedDanfe === 'Sem DANFE' && n.anexoDanfe) return false;
 
-      return (
-        (termoLimpo && chaveLimpa.includes(termoLimpo)) ||
-        (termoLimpo && numLimpo.includes(termoLimpo)) ||
-        (termoLimpo && cnpjLimpo.includes(termoLimpo)) ||
-        String(n.numero || '').toLowerCase().includes(termoLower) ||
-        String(n.fornecedor || '').toLowerCase().includes(termoLower) ||
-        String(n.quemRecebeu || '').toLowerCase().includes(termoLower) ||
-        String(n.chavedeacesso || '').toLowerCase().includes(termoLower)
-      );
+      // Data de Entrega ou Emissão
+      if (appliedDataInicio) {
+        const dItem = (n.dataHoraEntrega || n.dataEmissao || '').slice(0, 10);
+        if (dItem && dItem < appliedDataInicio) return false;
+      }
+      if (appliedDataFim) {
+        const dItem = (n.dataHoraEntrega || n.dataEmissao || '').slice(0, 10);
+        if (dItem && dItem > appliedDataFim) return false;
+      }
+
+      // Busca textual
+      if (appliedBusca) {
+        const termoLower = appliedBusca.toLowerCase();
+        const termoLimpo = appliedBusca.replace(/\D+/g, '');
+        const chaveLimpa = (n.chavedeacesso || '').replace(/\D+/g, '');
+        const numLimpo = (n.numero || '').replace(/\D+/g, '');
+        const cnpjLimpo = (n.cnpj || '').replace(/\D+/g, '');
+
+        const match =
+          (termoLimpo && chaveLimpa.includes(termoLimpo)) ||
+          (termoLimpo && numLimpo.includes(termoLimpo)) ||
+          (termoLimpo && cnpjLimpo.includes(termoLimpo)) ||
+          String(n.numero || '').toLowerCase().includes(termoLower) ||
+          String(n.fornecedor || '').toLowerCase().includes(termoLower) ||
+          String(n.quemRecebeu || '').toLowerCase().includes(termoLower) ||
+          String(n.chavedeacesso || '').toLowerCase().includes(termoLower);
+
+        if (!match) return false;
+      }
+
+      return true;
     });
-  }, [notasPorFilial, buscaChaveOuNumero]);
+  }, [notasPorFilial, appliedBusca, appliedSituacao, appliedDanfe, appliedDataInicio, appliedDataFim]);
 
   return (
     <div className="controle-notas-page">
+      {/* Banner de Plantonista T.I Ativo aos fins de semana e feriados */}
+      <BannerPlantonistaTI />
+
       {/* Cabeçalho */}
       <div className="controle-header">
         <div className="controle-title-box">
@@ -466,29 +622,100 @@ export default function ControleNotasPage() {
         </div>
       </div>
 
-      {/* Barra de Pesquisa e Filtro */}
-      <div className="controle-search-container" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-          {isUserAdmin && (
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#fbbf24', whiteSpace: 'nowrap' }}>🏢 Filial:</span>
+      {/* TOOLBAR PADRONIZADA DE FILTROS & AÇÕES */}
+      <div className="prevencao-filter-toolbar" style={{ marginTop: '16px' }}>
+        <button
+          type="button"
+          className={`prevencao-filter-toggle-btn ${mostrarFiltros ? 'active' : ''}`}
+          onClick={() => setMostrarFiltros(!mostrarFiltros)}
+          title="Clique para abrir ou recolher os filtros de pesquisa"
+        >
+          <span>🔍</span>
+          <span>{mostrarFiltros ? 'Ocultar Filtros' : 'Buscar'}</span>
+          {totalFiltrosAtivos > 0 && (
+            <span className="prevencao-filter-badge-pill" style={{ marginLeft: '4px' }}>
+              ● {totalFiltrosAtivos} {totalFiltrosAtivos === 1 ? 'ativo' : 'ativos'}
+            </span>
+          )}
+        </button>
+
+        {totalFiltrosAtivos > 0 && (
+          <button
+            type="button"
+            className="prevencao-filter-quick-clear-btn"
+            onClick={handleLimparFiltros}
+            title="Limpar todos os filtros aplicados"
+          >
+            🧹 Limpar Filtros
+          </button>
+        )}
+
+        <div className="prevencao-filter-count-badge">
+          📊 Mostrando <strong>{notasFiltradas.length}</strong> de <strong>{notasPorFilial.length}</strong> notas
+        </div>
+      </div>
+
+      {/* PAINEL EXPANSÍVEL DE FILTROS */}
+      {mostrarFiltros && (
+        <div className="prevencao-filter-panel">
+          {/* Linha 1: Input de Busca, Botão PESQUISAR e Seletores */}
+          <div className="prevencao-filter-row-top">
+            <div className="prevencao-search-wrapper" style={{ flex: '1 1 240px', minWidth: '220px' }}>
+              <span className="prevencao-search-icon">🔍</span>
+              <input
+                ref={inputBuscaRef}
+                type="text"
+                placeholder={
+                  isUserAdmin
+                    ? 'Nº da Nota, Chave (44 dígitos), Fornecedor, CNPJ ou Quem Recebeu...'
+                    : `Notas da ${filialUsuario} por Nº, Chave, Fornecedor ou Recebedor...`
+                }
+                value={buscaInput}
+                onChange={(e) => setBuscaInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleBuscarNotaRapida();
+                  }
+                }}
+                className="prevencao-search-input"
+                title="Digite o número da nota, fornecedor ou chave e clique em PESQUISAR (ou pressione Enter)"
+              />
+              {(buscaInput || appliedBusca) && (
+                <button
+                  type="button"
+                  className="prevencao-search-clear"
+                  onClick={() => {
+                    setBuscaInput('');
+                    if (inputBuscaRef.current) inputBuscaRef.current.focus();
+                  }}
+                  title="Limpar busca"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {/* Botão PESQUISAR à frente da caixa de busca */}
+            <button
+              type="button"
+              className="prevencao-btn-pesquisar"
+              onClick={handleBuscarNotaRapida}
+              title="Pesquisar notas fiscais e aplicar filtros (ou pressione Enter)"
+            >
+              <span>🔍</span>
+              <span>PESQUISAR</span>
+            </button>
+
+            {/* Filtro de Filial */}
+            {isUserAdmin ? (
               <select
                 value={filtroFilialAdmin}
                 onChange={(e) => setFiltroFilialAdmin(e.target.value)}
-                style={{
-                  height: '38px',
-                  padding: '0 12px',
-                  borderRadius: '8px',
-                  border: '1px solid #d97706',
-                  backgroundColor: '#18181c',
-                  color: '#fbbf24',
-                  fontWeight: 700,
-                  fontSize: '0.82rem',
-                  outline: 'none',
-                  cursor: 'pointer',
-                }}
+                className="prevencao-filter-select"
+                title="Filtrar por Filial (ADMIN)"
               >
-                <option value="Todas">🌐 Todas as Filiais</option>
+                <option value="Todas">🏢 Todas as Filiais</option>
                 <option value="Filial 1">Filial 1</option>
                 <option value="Filial 2">Filial 2</option>
                 <option value="Filial 3">Filial 3</option>
@@ -498,53 +725,163 @@ export default function ControleNotasPage() {
                 <option value="Filial 7">Filial 7</option>
                 <option value="Filial Particular">Filial Particular</option>
               </select>
-            </div>
-          )}
+            ) : (
+              <select
+                value={filialUsuario}
+                disabled
+                className="prevencao-filter-select prevencao-select-locked"
+                title={`🔒 Filtro fixado na sua filial de cadastro (${filialUsuario})`}
+              >
+                <option value={filialUsuario}>🔒 {filialUsuario} (Sua Filial)</option>
+              </select>
+            )}
 
-          <form onSubmit={handleBuscarNotaRapida} className="controle-search-form" style={{ flex: 1 }}>
-            <div className="controle-search-input-wrapper">
-              <span className="controle-search-icon">🔍</span>
+            {/* Filtro de Situação */}
+            <select
+              value={filtroSituacaoDraft}
+              onChange={(e) => setFiltroSituacaoDraft(e.target.value)}
+              className="prevencao-filter-select"
+              title="Filtrar por Situação da Nota"
+            >
+              <option value="Todas">📋 Todas as Situações</option>
+              <option value="Liberada">🟢 Liberada</option>
+              <option value="Liberar">🔵 Liberar</option>
+              <option value="Fornecedor bloqueado">🔴 Fornecedor bloqueado</option>
+              <option value="Divergente">🔴 Divergente</option>
+              <option value="Tributação">🟣 Tributação</option>
+              <option value="Tributação comercial">🟣 Tributação comercial</option>
+              <option value="Vincular pedido">🟡 Vincular pedido</option>
+              <option value="Sem pedido">🟡 Sem pedido</option>
+              <option value="Item sem pedido">🟡 Item sem pedido</option>
+              <option value="Custo">🟡 Custo</option>
+              <option value="Quantidade">🟡 Quantidade</option>
+              <option value="Cadastro">🟢 Cadastro</option>
+              <option value="Em lançamento">🟢 Em lançamento</option>
+              <option value="Guia">🟢 Guia</option>
+            </select>
+
+            {/* Filtro de DANFE */}
+            <select
+              value={filtroDanfeDraft}
+              onChange={(e) => setFiltroDanfeDraft(e.target.value)}
+              className="prevencao-filter-select"
+              title="Filtrar por DANFE anexada do FSIST"
+            >
+              <option value="Todas">📑 Status DANFE</option>
+              <option value="Com DANFE">📄 Com DANFE Anexada</option>
+              <option value="Sem DANFE">⚠️ Sem DANFE</option>
+            </select>
+          </div>
+
+          {/* Linha 2: Datas & Ações */}
+          <div className="prevencao-filter-row-bottom">
+            <div className="prevencao-date-group">
+              <span style={{ color: '#94a3b8', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                📅 Período:
+              </span>
               <input
-                type="text"
-                className="controle-search-input"
-                placeholder={
-                  isUserAdmin
-                    ? 'Pesquisar por Nº da Nota, Chave de Acesso (44 dígitos), Fornecedor, CNPJ ou Quem Recebeu...'
-                    : `Pesquisar notas da ${filialUsuario} por Nº, Chave (44 dígitos), Fornecedor, CNPJ ou Quem Recebeu...`
-                }
-                value={buscaChaveOuNumero}
-                onChange={(e) => setBuscaChaveOuNumero(e.target.value)}
+                type="date"
+                value={dataInicioDraft}
+                onChange={(e) => setDataInicioDraft(e.target.value)}
+                className="prevencao-date-input"
+                title="Data Início"
               />
-              {buscaChaveOuNumero && (
+              <span style={{ color: '#64748b', fontSize: '12px' }}>até</span>
+              <input
+                type="date"
+                value={dataFimDraft}
+                onChange={(e) => setDataFimDraft(e.target.value)}
+                className="prevencao-date-input"
+                title="Data Fim"
+              />
+
+              <button
+                type="button"
+                className={`prevencao-quick-date-btn ${dataInicioDraft && dataInicioDraft === dataFimDraft && dataInicioDraft === new Date().toISOString().slice(0, 10) ? 'active' : ''}`}
+                onClick={() => setQuickDate(0)}
+                title="Notas de hoje"
+              >
+                Hoje
+              </button>
+              <button
+                type="button"
+                className="prevencao-quick-date-btn"
+                onClick={() => setQuickDate(7)}
+                title="Últimos 7 dias"
+              >
+                7 Dias
+              </button>
+              <button
+                type="button"
+                className="prevencao-quick-date-btn"
+                onClick={() => setQuickDate(30)}
+                title="Últimos 30 dias"
+              >
+                30 Dias
+              </button>
+              <button
+                type="button"
+                className="prevencao-quick-date-btn"
+                onClick={() => setQuickDate(-1)}
+                title="Mês atual"
+              >
+                Este Mês
+              </button>
+
+              {(dataInicioDraft || dataFimDraft) && (
                 <button
                   type="button"
-                  className="btn-limpar-busca-controle"
+                  className="prevencao-quick-date-btn"
+                  style={{ color: '#f87171' }}
                   onClick={() => {
-                    setBuscaChaveOuNumero('');
-                    setNotaDestacada(null);
+                    setDataInicioDraft('');
+                    setDataFimDraft('');
+                    dispararAnimacaoAmpulheta(() => {
+                      setAppliedDataInicio('');
+                      setAppliedDataFim('');
+                    });
                   }}
-                  title="Limpar pesquisa"
+                  title="Limpar período de datas"
                 >
-                  ✕
+                  ✕ Limpar Datas
                 </button>
               )}
             </div>
-            <button
-              type="submit"
-              className="btn-buscar-nota-controle"
-              title="Buscar e carregar nota específica no container de destaque"
-            >
-              🔍 Buscar / Destacar
-            </button>
-          </form>
-        </div>
 
-        {buscaChaveOuNumero && (
-          <div className="controle-search-badge">
-            <span>Resultados: <strong>{notasFiltradas.length}</strong> de {notasPorFilial.length} notas</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="prevencao-btn-pesquisar"
+                onClick={handleBuscarNotaRapida}
+                style={{ height: '34px', fontSize: '12px', padding: '0 14px' }}
+                title="Executar pesquisa e aplicar filtros"
+              >
+                🔍 PESQUISAR
+              </button>
+
+              {totalFiltrosAtivos > 0 && (
+                <button
+                  type="button"
+                  className="prevencao-filter-clear-btn"
+                  onClick={handleLimparFiltros}
+                  title="Limpar todos os filtros aplicados"
+                >
+                  🧹 Limpar Filtros
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="prevencao-fechar-painel-btn"
+                onClick={() => setMostrarFiltros(false)}
+                title="Fechar painel de filtros"
+              >
+                ✕ Fechar
+              </button>
+            </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Container de Destaque da Nota Filtrada/Buscada */}
       {notaDestacada && (
@@ -837,7 +1174,19 @@ export default function ControleNotasPage() {
       </div>
 
       {/* Grid de Cards de Todas as Notas Inseridas (Estrutura idêntica às Notas Fiscais) */}
-      {notas.length === 0 ? (
+      {filtrando ? (
+        <div className="prevencao-hourglass-loading-container" style={{ margin: '30px auto', padding: '30px 20px' }}>
+          <div className="prevencao-hourglass-icon">⏳</div>
+          <h3 className="prevencao-hourglass-title">Filtrando Notas Fiscais...</h3>
+          <p className="prevencao-hourglass-subtitle">Pesquisando e correlacionando notas na base do controle...</p>
+          <div className="prevencao-hourglass-progress-track">
+            <div className="prevencao-hourglass-progress-bar" style={{ width: `${progressoFiltro}%` }} />
+          </div>
+          <span className="prevencao-hourglass-pct-badge">
+            CARREGANDO RESULTADO ({progressoFiltro}%)
+          </span>
+        </div>
+      ) : notas.length === 0 ? (
         <div className="controle-empty-state">
           <div className="controle-empty-icon">📄</div>
           <h3 style={{ margin: 0, color: '#f1f5f9', fontSize: '1.15rem' }}>Nenhuma nota fiscal cadastrada</h3>
@@ -859,20 +1208,17 @@ export default function ControleNotasPage() {
       ) : notasFiltradas.length === 0 ? (
         <div className="controle-empty-state">
           <div className="controle-empty-icon">🔍</div>
-          <h3 style={{ margin: 0, color: '#f1f5f9', fontSize: '1.15rem' }}>Nenhuma nota encontrada para a busca</h3>
+          <h3 style={{ margin: 0, color: '#f1f5f9', fontSize: '1.15rem' }}>Nenhuma nota encontrada com os filtros</h3>
           <p style={{ margin: 0, maxWidth: '450px', fontSize: '0.88rem' }}>
-            Não encontramos nenhuma nota correspondente a "{buscaChaveOuNumero}". Verifique o termo ou limpe a pesquisa.
+            Não encontramos nenhuma nota correspondente aos filtros de pesquisa aplicados.
           </p>
           <button
             type="button"
             className="btn-buscar-nota-controle"
-            onClick={() => {
-              setBuscaChaveOuNumero('');
-              setNotaDestacada(null);
-            }}
+            onClick={handleLimparFiltros}
             style={{ marginTop: '8px' }}
           >
-            ✕ Limpar Pesquisa
+            ✕ Limpar Filtros
           </button>
         </div>
       ) : (
@@ -918,7 +1264,7 @@ export default function ControleNotasPage() {
                         ...getSituacaoBadgeStyle(nota.situacaoNota),
                       }}
                     >
-                      {nota.situacaoNota === 'Liberada' ? '🟢 LIBERADA' : nota.situacaoNota.toUpperCase()}
+                      {nota.situacaoNota === 'Liberada' ? '🟢 LIBERADA' : String(nota.situacaoNota || '').toUpperCase()}
                     </span>
                   )}
                   {nota.anexoDanfe ? (

@@ -3,17 +3,17 @@
 export const DADOS_JSA_PADRAO = {
   razaoSocial: 'JSA Soluções Tecnológicas',
   cnpj: '63.061.124/0001-05',
-  endereco: 'Rua Benedito Pereira de Oliveira, n. 3879-W Jd. Monte Líbano, Tangará da Serra - MT',
+  endereco: 'Rua Benedito Pereira de Oliveira, n. 3879-W Jd. Monte Líbano, Tangará da Serra - MT, Brasil',
   telefone: '(65) 98402-7342',
   email: 'jsa.tech.jsa@gmail.com',
-  representanteNome: 'Josafá Santos',
+  representanteNome: 'Josafá da Silva Santos',
   representanteNacionalidade: 'brasileiro',
-  representanteEstadoCivil: 'casado',
+  representanteEstadoCivil: 'solteiro',
   representanteProfissao: 'Especialista em TI / Empresário',
-  representanteRG: '1699793-2',
+  representanteRG: '2466520-7',
   representanteOrgaoRG: 'SSP/MT',
   representanteCPF: '049.032.411-81',
-  representanteEndereco: 'Rua Benedito Pereira de Oliveira, n. 3879-W Jd. Monte Líbano, Tangará da Serra - MT',
+  representanteEndereco: 'Rua Benedito Pereira de Oliveira, n. 3879-W Jd. Monte Líbano, Tangará da Serra - MT, Brasil',
   cargoRepresentante: 'Sócio Administrador',
   foroCidade: 'Tangará da Serra',
   foroUF: 'MT',
@@ -56,8 +56,10 @@ export function montarTextoContrato(dados = {}) {
 
     contratanteBloco = `CONTRATANTE: ${contratanteRazao}, pessoa jurídica de direito privado, inscrita no CNPJ/MF sob o nº ${contratanteDoc}, com sede em ${contratanteEndereco}, neste ato representada na forma de seus atos constitutivos por seu representante legal, ${repNome}, ${repNac}, ${repEstCivil}, ${repProf}, portador do RG nº ${repRG} ${repOrgao} e inscrito no CPF/MF sob o nº ${repCPF}, residente e domiciliado em ${repEnd}.`;
   } else {
-    const rg = cli.representanteRG || cli.rg || '[________]';
-    contratanteBloco = `CONTRATANTE: ${contratanteRazao}, pessoa física de direito civil, inscrita no CPF/MF sob o nº ${contratanteDoc}, portador(a) do RG nº ${rg}, residente e domiciliado(a) em ${contratanteEndereco}.`;
+    const rgVal = cli.rg || cli.representanteRG || '';
+    const orgaoVal = cli.orgaoRG || cli.representanteOrgaoRG || 'SSP/MT';
+    const rgCompleto = rgVal ? `${rgVal} ${orgaoVal}`.trim() : '[________]';
+    contratanteBloco = `CONTRATANTE: ${contratanteRazao}, pessoa física de direito civil, inscrita no CPF/MF sob o nº ${contratanteDoc}, portador(a) do RG nº ${rgCompleto}, residente e domiciliado(a) em ${contratanteEndereco}.`;
   }
 
   // Cláusula 4 - Vigência
@@ -188,5 +190,8 @@ CPF: ${dados.testemunha1CPF || '________________________'}
 2. ______________________________________
 Nome: ${dados.testemunha2Nome || '______________________________________'}
 CPF: ${dados.testemunha2CPF || '________________________'}
+
+
+Copyright © 2026 JSA Soluções Tecnológicas. All rights reserved.
 `.trim();
 }

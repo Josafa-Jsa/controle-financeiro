@@ -114,10 +114,24 @@ export async function updateSystemStatus(req, res) {
 
     // Salva no MySQL
     try {
-      await pool.query(
+      const [resUpdate] = await pool.query(
         'UPDATE `system_status` SET em_manutencao = ?, tela = ?, mensagem = ?, tipo = ?, updated_by = ?, updated_at = NOW() WHERE id = 1',
         [payload.emManutencao ? 1 : 0, payload.tela, payload.mensagem, payload.tipo, payload.updatedBy]
       );
+      if (!resUpdate || resUpdate.affectedRows === 0) {
+        const [rows] = await pool.query('SELECT id FROM `system_status` ORDER BY id DESC LIMIT 1');
+        if (rows && rows.length > 0) {
+          await pool.query(
+            'UPDATE `system_status` SET em_manutencao = ?, tela = ?, mensagem = ?, tipo = ?, updated_by = ?, updated_at = NOW() WHERE id = ?',
+            [payload.emManutencao ? 1 : 0, payload.tela, payload.mensagem, payload.tipo, payload.updatedBy, rows[0].id]
+          );
+        } else {
+          await pool.query(
+            'INSERT INTO `system_status` (id, em_manutencao, tela, mensagem, tipo, updated_by, updated_at) VALUES (1, ?, ?, ?, ?, ?, NOW())',
+            [payload.emManutencao ? 1 : 0, payload.tela, payload.mensagem, payload.tipo, payload.updatedBy]
+          );
+        }
+      }
     } catch (dbErr) {
       console.warn('[SystemStatus DB UPDATE error]', dbErr.message);
     }

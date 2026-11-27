@@ -1,15 +1,18 @@
-// src/pages/Contas/ContasPage.jsx
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FaEdit, FaTrash, FaFileAlt, FaPrint } from 'react-icons/fa';
+import { FaEdit, FaTrash, FaFileAlt, FaPrint, FaHistory } from 'react-icons/fa';
 import { AiOutlineQrcode } from 'react-icons/ai';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
-import ModalConta from '../../components/Modais/ModalConta';
-import ModalFiltroCobranca from '../../components/Modais/ModalFiltroCobranca';
-import ModalBoleto from '../../components/Modais/ModalBoleto';
-import ModalConfirmarPagamento from '../../components/Modais/ModalConfirmarPagamento';
-import ModalExcluirConta from '../../components/Modais/ModalExcluirConta';
+import ModalPortal from '../../components/Visual Geral do Sistema/ModalPortal.jsx';
+import ModalConta from './ModalConta';
+import ModalFiltroCobranca from './ModalFiltroCobranca';
+import ModalBoleto from './ModalBoleto';
+import ModalConfirmarPagamento from './ModalConfirmarPagamento';
+import ModalExcluirConta from './ModalExcluirConta';
+import ModalHistoricoTransacoesConta from './ModalHistoricoTransacoesConta';
+import ModalVisualizadorDocumento from '../../components/Modais/ModalVisualizadorDocumento';
+import { aprovarFaturaSalao, verificarEGerarFaturasMensaisSaloes } from '../../services/salaoBelezaService';
 import qrCodeImg from '../../assets/QrCode.png';
 
 import {
@@ -42,15 +45,18 @@ import {
 
 import { logEvent } from '../../utils/logger';
 import { getCurrentUser, isAdmin } from '../../auth/auth';
+import BannerPlantonistaTI from '../../components/BannerPlantonista/BannerPlantonistaTI';
 
-import '../../components/Visual/contas.css';
-import '../../components/Visual/styles.css';
-import '../../components/Visual/modal.css';
+import './contas.css';
+import '../../components/Visual Geral do Sistema/styles.css';
+import '../../components/Visual Geral do Sistema/modal.css';
 
 const NOME_CONTA_SYS = "SYS_Liberação e Manutenção";
 const VALOR_PADRAO_SYS = 10.00;
 const POLL_INTERVAL_MS = 4000;
 const POLL_MAX_ATTEMPTS = 45;
+
+const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 const ContasPage = () => {
   const [contas, setContas] = useState([]);
@@ -68,17 +74,157 @@ const ContasPage = () => {
   const [contaParaEditar, setContaParaEditar] = useState(null);
   const [modalExcluirOpen, setModalExcluirOpen] = useState(false);
   const [contaParaExcluir, setContaParaExcluir] = useState(null);
+  const [modalHistoricoOpen, setModalHistoricoOpen] = useState(false);
+  const [contaParaHistorico, setContaParaHistorico] = useState(null);
+  const [comprovanteVisualizar, setComprovanteVisualizar] = useState(null);
+  const [aprovandoFaturaId, setAprovandoFaturaId] = useState(null);
 
   const [faturaSysSelecionada, setFaturaSysSelecionada] = useState(null);
   const [verificandoPagamento, setVerificandoPagamento] = useState(false);
 
-  const [filtroTipo, setFiltroTipo] = useState("Todos");
-  const [filtroStatus, setFiltroStatus] = useState("Todos");
-
-  const lastUpdateIdRef = useRef(0);
+  const [mostrarFiltros, setMostrarFiltros] = useState(false);
+  const searchInputRef = useRef(null);
 
   const isUserAdmin = isAdmin();
-  const usuarioLogado = getCurrentUser()?.nome || getCurrentUser()?.name || "Usuário do Sistema";
+  const curUser = getCurrentUser() || {};
+  const filialUsuario = String(curUser.filial || localStorage.getItem("usuario_filial") || "Filial 1").trim();
+  const usuarioLogado = curUser?.nome || curUser?.name || "Usuário do Sistema";
+
+  // Estados DRAFT (alterados no formulário)
+  const [termoBuscaInput, setTermoBuscaInput] = useState("");
+  const [filtroTipo, setFiltroTipo] = useState("Todos");
+  const [filtroStatus, setFiltroStatus] = useState("Todos");
+  const [filtroFilial, setFiltroFilial] = useState(isUserAdmin ? "" : filialUsuario);
+  const [filtroDataInicio, setFiltroDataInicio] = useState("");
+  const [filtroDataFim, setFiltroDataFim] = useState("");
+
+  // Estados APLICADOS (apenas após clicar em PESQUISAR ou pressionar Enter)
+  const [appliedBusca, setAppliedBusca] = useState("");
+  const [appliedTipo, setAppliedTipo] = useState("Todos");
+  const [appliedStatus, setAppliedStatus] = useState("Todos");
+  const [appliedFilial, setAppliedFilial] = useState(isUserAdmin ? "" : filialUsuario);
+  const [appliedDataInicio, setAppliedDataInicio] = useState("");
+  const [appliedDataFim, setAppliedDataFim] = useState("");
+
+  // Animação da ampulheta com progresso síncrono de 0% a 100%
+  const [filtrando, setFiltrando] = useState(false);
+  const [progressoFiltro, setProgressoFiltro] = useState(0);
+  const timerFiltroRef = useRef(null);
+  const intervalFiltroRef = useRef(null);
+
+  const dispararAnimacaoAmpulheta = () => {
+    if (timerFiltroRef.current) clearTimeout(timerFiltroRef.current);
+    if (intervalFiltroRef.current) clearInterval(intervalFiltroRef.current);
+
+    setFiltrando(true);
+    setProgressoFiltro(0);
+
+    const duracaoMs = 1500;
+    const inicioTs = Date.now();
+
+    intervalFiltroRef.current = setInterval(() => {
+      const decorrido = Date.now() - inicioTs;
+      const porcentagem = Math.min(100, Math.floor((decorrido / duracaoMs) * 100));
+      setProgressoFiltro(porcentagem);
+
+      if (decorrido >= duracaoMs) {
+        clearInterval(intervalFiltroRef.current);
+        intervalFiltroRef.current = null;
+        setFiltrando(false);
+      }
+    }, 30);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (timerFiltroRef.current) clearTimeout(timerFiltroRef.current);
+      if (intervalFiltroRef.current) clearInterval(intervalFiltroRef.current);
+    };
+  }, []);
+
+  const handleExecutarPesquisa = () => {
+    setAppliedBusca(termoBuscaInput);
+    setAppliedTipo(filtroTipo);
+    setAppliedStatus(filtroStatus);
+    setAppliedFilial(isUserAdmin ? filtroFilial : filialUsuario);
+    setAppliedDataInicio(filtroDataInicio);
+    setAppliedDataFim(filtroDataFim);
+    dispararAnimacaoAmpulheta();
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleExecutarPesquisa();
+    }
+  };
+
+  const handleSearchClear = () => {
+    setTermoBuscaInput("");
+    if (appliedBusca) {
+      setAppliedBusca("");
+      dispararAnimacaoAmpulheta();
+    }
+  };
+
+  const handleDefinirPeriodo = (tipo) => {
+    const hoje = new Date();
+    const pad = (n) => String(n).padStart(2, "0");
+    const formatYMD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const hojeStr = formatYMD(hoje);
+
+    if (tipo === "hoje") {
+      setFiltroDataInicio(hojeStr);
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === "7dias") {
+      const d7 = new Date();
+      d7.setDate(d7.getDate() - 7);
+      setFiltroDataInicio(formatYMD(d7));
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === "30dias") {
+      const d30 = new Date();
+      d30.setDate(d30.getDate() - 30);
+      setFiltroDataInicio(formatYMD(d30));
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === "mes") {
+      const primeiroDiaMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+      setFiltroDataInicio(formatYMD(primeiroDiaMes));
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === "limpar") {
+      setFiltroDataInicio("");
+      setFiltroDataFim("");
+    }
+  };
+
+  const handleLimparTodosFiltros = () => {
+    const fPadrao = isUserAdmin ? "" : filialUsuario;
+    setTermoBuscaInput("");
+    setFiltroTipo("Todos");
+    setFiltroStatus("Todos");
+    setFiltroFilial(fPadrao);
+    setFiltroDataInicio("");
+    setFiltroDataFim("");
+
+    setAppliedBusca("");
+    setAppliedTipo("Todos");
+    setAppliedStatus("Todos");
+    setAppliedFilial(fPadrao);
+    setAppliedDataInicio("");
+    setAppliedDataFim("");
+
+    dispararAnimacaoAmpulheta();
+  };
+
+  const temFiltroAtivo = Boolean(
+    appliedBusca ||
+    appliedTipo !== "Todos" ||
+    appliedStatus !== "Todos" ||
+    (isUserAdmin ? Boolean(appliedFilial) : false) ||
+    appliedDataInicio ||
+    appliedDataFim
+  );
+
+  const lastUpdateIdRef = useRef(0);
 
   const getVencimentoPadraoSys = (dataBase = new Date()) => {
     return calcularVencimentoMesAtual(dataBase);
@@ -90,6 +236,13 @@ const ContasPage = () => {
       const data = await sincronizarContasDoServidor();
       let lista = Array.isArray(data) ? data : [];
 
+      // GERAÇÃO DE FATURA PARA PAGAMENTOS MENSAIS DA MANUTENÇÃO DO SISTEMA JSA
+      // =========================================================================
+      // [PAUSADO TEMPORARIAMENTE] Cobrança / Geração de fatura SYS_Liberação e Manutenção
+      // Não apagar: mantido comentado para permitir reativação futura.
+      // Para reativar: remova os marcadores de comentário /* e */ e a linha de filtro.
+      // =========================================================================
+      /*
       // Geração e cobrança de fatura SYS_Liberação e Manutenção automática
       // aplicada EXCLUSIVAMENTE aos usuários cadastrados na "Filial Particular" e ao ADMIN.
       // Usuários das filiais de 1 a 7 (atuais e futuros) não geram nem visualizam essa cobrança.
@@ -158,6 +311,13 @@ const ContasPage = () => {
         }
       }
 
+      */
+
+
+      // Oculta/pausa faturas de SYS_Liberação e Manutenção enquanto a cobrança estiver pausada:
+      lista = lista.filter((c) => c.descricao !== NOME_CONTA_SYS);
+
+      try { await verificarEGerarFaturasMensaisSaloes(); } catch (eF) { console.warn("Aviso faturas salao:", eF); }
       setContas(lista);
     } catch (error) {
       toast.error("Erro ao carregar a lista de contas.");
@@ -169,6 +329,44 @@ const ContasPage = () => {
 
   useEffect(() => {
     fetchContas();
+
+    const aplicarContexto = (termo) => {
+      if (!termo) return;
+      const t = String(termo).trim();
+      if (t.toLowerCase() === "pagar" || t.toLowerCase() === "a pagar") {
+        setFiltroTipo("Pagar");
+        setAppliedTipo("Pagar");
+      } else if (t.toLowerCase() === "receber" || t.toLowerCase() === "a receber") {
+        setFiltroTipo("Receber");
+        setAppliedTipo("Receber");
+      } else if (t.toLowerCase() === "pendente" || t.toLowerCase() === "pendentes") {
+        setFiltroStatus("Pendente");
+        setAppliedStatus("Pendente");
+      } else if (t.toLowerCase() === "pago" || t.toLowerCase() === "pagas" || t.toLowerCase() === "pagos") {
+        setFiltroStatus("Pago");
+        setAppliedStatus("Pago");
+      } else {
+        setTermoBuscaInput(t);
+        setAppliedBusca(t);
+      }
+    };
+
+    const ctxSalvo = sessionStorage.getItem("jsa_busca_contexto");
+    if (ctxSalvo) {
+      aplicarContexto(ctxSalvo);
+      sessionStorage.removeItem("jsa_busca_contexto");
+    }
+
+    const handleContexto = (e) => {
+      if (e?.detail?.termo) {
+        aplicarContexto(e.detail.termo);
+      }
+    };
+
+    window.addEventListener("jsa_navegacao_contexto", handleContexto);
+    return () => {
+      window.removeEventListener("jsa_navegacao_contexto", handleContexto);
+    };
   }, []);
 
   useEffect(() => {
@@ -181,11 +379,12 @@ const ContasPage = () => {
         if (modalOpen) setModalOpen(false);
         if (modalFiltroOpen) setModalFiltroOpen(false);
         if (modalExcluirOpen) setModalExcluirOpen(false);
+        if (modalHistoricoOpen) setModalHistoricoOpen(false);
       }
     };
     window.addEventListener("keydown", handleEsc);
     return () => window.removeEventListener("keydown", handleEsc);
-  }, [modalPixOpen, verificandoPagamento, modalRelatorioOpen, modalBoletoOpen, modalPagamentoOpen, modalOpen, modalFiltroOpen, modalExcluirOpen]);
+  }, [modalPixOpen, verificandoPagamento, modalRelatorioOpen, modalBoletoOpen, modalPagamentoOpen, modalOpen, modalFiltroOpen, modalExcluirOpen, modalHistoricoOpen]);
 
   const tgBase = () => {
     const token = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
@@ -300,6 +499,15 @@ const ContasPage = () => {
     );
   };
 
+  const listaFiliais = useMemo(() => {
+    const padrao = ["Filial 1", "Filial 2", "Filial 3", "Filial 4", "Filial 5", "Filial 6", "Filial 7", "Filial Particular"];
+    const setFil = new Set(padrao);
+    contas.forEach((c) => {
+      if (c.filial && String(c.filial).trim()) setFil.add(String(c.filial).trim());
+    });
+    return Array.from(setFil);
+  }, [contas]);
+
   const contasFiltradas = useMemo(() => {
     const curUser = getCurrentUser() || {};
     const userFilial = String(curUser.filial || localStorage.getItem("usuario_filial") || "").trim();
@@ -311,11 +519,43 @@ const ContasPage = () => {
       if (!isAdminUser && !isFilialParticular && c.descricao === NOME_CONTA_SYS) {
         return false;
       }
-      if (filtroTipo !== "Todos" && c.tipo !== filtroTipo) return false;
-      if (filtroStatus !== "Todos" && c.status !== filtroStatus) return false;
+      if (appliedTipo !== "Todos" && c.tipo !== appliedTipo) return false;
+      if (appliedStatus !== "Todos" && c.status !== appliedStatus) return false;
+
+      // Filtro de filial (travado para não-admin)
+      if (!isAdminUser) {
+        const cFilial = String(c.filial || "").toLowerCase().trim();
+        const uFilial = filialUsuario.toLowerCase().trim();
+        if (cFilial && uFilial && cFilial !== uFilial) return false;
+      } else if (appliedFilial) {
+        const cFilial = String(c.filial || "").toLowerCase().trim();
+        const aFilial = appliedFilial.toLowerCase().trim();
+        if (cFilial && aFilial && cFilial !== aFilial) return false;
+      }
+
+      // Filtro por Data de Vencimento
+      if (appliedDataInicio || appliedDataFim) {
+        const vRaw = c.vencimento ? String(c.vencimento).slice(0, 10) : "";
+        if (appliedDataInicio && vRaw && vRaw < appliedDataInicio) return false;
+        if (appliedDataFim && vRaw && vRaw > appliedDataFim) return false;
+      }
+
+      if (appliedBusca && appliedBusca.trim().length > 0) {
+        const tb = appliedBusca.toLowerCase().trim();
+        const match =
+          (c.descricao && c.descricao.toLowerCase().includes(tb)) ||
+          (c.fornecedor && c.fornecedor.toLowerCase().includes(tb)) ||
+          (c.cliente && c.cliente.toLowerCase().includes(tb)) ||
+          (c.categoria && c.categoria.toLowerCase().includes(tb)) ||
+          (c.codigo && String(c.codigo).toLowerCase().includes(tb)) ||
+          String(c.id).includes(tb) ||
+          String(c.valor).includes(tb);
+        if (!match) return false;
+      }
+
       return true;
     });
-  }, [contas, filtroTipo, filtroStatus, isUserAdmin]);
+  }, [contas, appliedTipo, appliedStatus, appliedBusca, appliedFilial, appliedDataInicio, appliedDataFim, isUserAdmin, filialUsuario]);
 
   const resumoFinanceiro = useMemo(() => {
     let totalPagar = 0;
@@ -331,7 +571,7 @@ const ContasPage = () => {
       if (!isAdminUser && !isFilialParticular && c.descricao === NOME_CONTA_SYS) {
         return;
       }
-      const val = Number(c.valor) || 0;
+      const val = Number(c.valorOriginal ?? c.valor) || 0;
       if (c.tipo === "Pagar") {
         totalPagar += val;
       } else if (c.tipo === "Receber") {
@@ -363,6 +603,11 @@ const ContasPage = () => {
   const handleEditarConta = (conta) => {
     setContaParaEditar(conta);
     setModalOpen(true);
+  };
+
+  const handleVisualizarTransacoes = (conta) => {
+    setContaParaHistorico(conta);
+    setModalHistoricoOpen(true);
   };
 
   const abrirModalPix = (conta) => {
@@ -510,6 +755,36 @@ const ContasPage = () => {
         });
 
       } else {
+        // Se for uma aplicação de baixa em uma conta existente, aplica o abatimento direto na conta alvo sem criar um card duplicado
+        if (payload.applyBaixa && payload.baixaTargetId) {
+          const resBaixa = await registrarBaixaParcialPorId(payload.baixaTargetId, {
+            valor: payload.valor,
+            observacao: payload.baixaObs || payload.observacao || payload.descricao || "Baixa / Pagamento Parcial",
+          });
+
+          if (resBaixa?.aplicado) {
+            await sendTelegramEvent({
+              title: resBaixa.zerado ? "Conta Totalmente Baixada / Quitada" : "Baixa Parcial / Pagamento Registrado",
+              emoji: "🔵",
+              screen: "Gestão de Contas",
+              lines: [
+                `📄 Conta Destino ID: #${payload.baixaTargetId}`,
+                payload.descricao ? `📝 Descrição: ${payload.descricao}` : null,
+                payload.observacao ? `📝 Obs: ${payload.observacao}` : null,
+                `💰 Valor da Baixa: ${formatCurrencyBRL(payload.valor)}`,
+                `📊 Saldo Restante: ${formatCurrencyBRL(resBaixa.saldoAtual)}`,
+                `📅 Vencimento: ${formatDateBR(payload.vencimento)}`,
+                `📌 Status: ${resBaixa.zerado ? "Pago" : "Pendente"}`,
+              ].filter(Boolean),
+            });
+          }
+
+          setModalOpen(false);
+          setContaParaEditar(null);
+          await fetchContas();
+          return;
+        }
+
         const curUser = getCurrentUser() || {};
         const activeEmail = String(curUser.email || localStorage.getItem("usuario_email") || "").toLowerCase().trim();
         const activeId = String(curUser.id || localStorage.getItem("usuario_id") || "").trim();
@@ -527,30 +802,7 @@ const ContasPage = () => {
         const novaConta = await salvarConta(payloadFinal);
         const novoId = novaConta?.id || Date.now();
 
-        if (payload.applyBaixa && payload.baixaTargetId) {
-          await registrarBaixaParcialPorId(payload.baixaTargetId, {
-            valor: payload.valor,
-            observacao: payload.baixaObs || `Vinculado à conta #${novoId}`,
-          });
-
-          toast.success(
-            `Baixa registrada com sucesso no valor de ${formatCurrencyBRL(payload.valor)}!`
-          );
-
-          await sendTelegramEvent({
-            title: "Baixa Parcial / Total Registrada",
-            emoji: "🔵",
-            screen: "Gestão de Contas",
-            lines: [
-              `📄 Origem/Descrição: ${payload.descricao}`,
-              payload.observacao ? `📝 Obs: ${payload.observacao}` : null,
-              `💰 Valor da Baixa: ${formatCurrencyBRL(payload.valor)}`,
-              `📅 Vencimento: ${formatDateBR(payload.vencimento)}`,
-              `📌 Status: ${payload.status}`,
-              `🆔 ID da Conta: #${novoId}`,
-            ].filter(Boolean),
-          });
-        } else if (payload.tipo === "Pagar") {
+        if (payload.tipo === "Pagar") {
           toast.warning(
             `Conta A PAGAR registrada com sucesso! Valor: ${formatCurrencyBRL(payload.valor)}`
           );
@@ -649,6 +901,9 @@ const ContasPage = () => {
 
   return (
     <div className="contas-page-container fade-in-page">
+      {/* Banner de Plantonista T.I Ativo aos fins de semana e feriados */}
+      <BannerPlantonistaTI />
+
       <header className="contas-header no-print">
         <h1>Gestão de Contas</h1>
         <div className="header-actions">
@@ -700,86 +955,292 @@ const ContasPage = () => {
         </div>
       </header>
 
-      {/* Filtros */}
-      <div className="contas-filtros no-print">
-        <div className="filtro-grupo">
-          <span className="filtro-titulo">Tipo:</span>
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={filtroTipo === "Todos"}
-              onChange={() => handleSelectTipo("Todos")}
-            />
-            Todos
-          </label>
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={filtroTipo === "Pagar"}
-              onChange={() => handleSelectTipo("Pagar")}
-            />
-            A Pagar
-          </label>
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={filtroTipo === "Receber"}
-              onChange={() => handleSelectTipo("Receber")}
-            />
-            A Receber
-          </label>
+      {/* Barra de Ações: Botão Buscar, Limpar Filtros e Contador */}
+      <div className="prevencao-filter-toolbar no-print">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`prevencao-btn-buscar-toggle ${mostrarFiltros ? 'aberto' : ''} ${temFiltroAtivo ? 'filtro-ativo' : ''}`}
+            onClick={() => setMostrarFiltros((prev) => !prev)}
+            title="Clique para abrir ou fechar o painel de filtros e pesquisa inteligente"
+          >
+            <span style={{ fontSize: '15px' }}>🔍</span>
+            <span>Buscar</span>
+            <span className="prevencao-btn-toggle-arrow">{mostrarFiltros ? '▲' : '▼'}</span>
+            {temFiltroAtivo && (
+              <span className="prevencao-active-filter-pill" title="Filtros ativos no momento">
+                ● Ativo
+              </span>
+            )}
+          </button>
+
+          {temFiltroAtivo && (
+            <button
+              type="button"
+              className="prevencao-filter-clear-btn"
+              onClick={handleLimparTodosFiltros}
+              title="Limpar todos os filtros aplicados"
+            >
+              🧹 Limpar Filtros
+            </button>
+          )}
         </div>
 
-        {filtroTipo !== "Todos" && (
-          <div className="filtro-grupo">
-            <span className="filtro-titulo">Status:</span>
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={filtroStatus === "Todos"}
-                onChange={() => handleSelectStatus("Todos")}
-              />
-              Todos
-            </label>
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={filtroStatus === "Pendente"}
-                onChange={() => handleSelectStatus("Pendente")}
-              />
-              Pendente
-            </label>
-            <label className="checkbox-label">
-              <input
-                type="checkbox"
-                checked={filtroStatus === "Pago"}
-                onChange={() => handleSelectStatus("Pago")}
-              />
-              Pago
-            </label>
-          </div>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <span className="prevencao-filter-badge-info">
+            📊 <strong>{contasFiltradas.length}</strong> de <strong>{contas.length}</strong> contas
+          </span>
+        </div>
       </div>
 
-      {/* Lista */}
-      <div className="contas-lista no-print">
-        {loading ? (
-          <p className="no-data">Carregando contas...</p>
-        ) : contasFiltradas.length === 0 ? (
-          <p className="no-data">Nenhuma conta encontrada com os filtros selecionados.</p>
+      {/* Painel Expansível de Filtros & Busca Inteligente */}
+      {mostrarFiltros && (
+        <div className="prevencao-filter-panel no-print">
+          {/* Linha 1: Input de Busca, Botão PESQUISAR e Seletores */}
+          <div className="prevencao-filter-row-top">
+            <div className="prevencao-search-wrapper" style={{ flex: '1 1 240px', minWidth: '220px' }}>
+              <span className="prevencao-search-icon">🔍</span>
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Busca por descrição, fornecedor, cliente, código..."
+                value={termoBuscaInput}
+                onChange={(e) => setTermoBuscaInput(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                className="prevencao-search-input"
+                title="Digite termos de busca e clique em PESQUISAR (ou pressione Enter)"
+              />
+              {(termoBuscaInput || appliedBusca) && (
+                <button
+                  type="button"
+                  className="prevencao-search-clear"
+                  onClick={handleSearchClear}
+                  title="Limpar busca"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {/* Botão PESQUISAR à frente da caixa de busca */}
+            <button
+              type="button"
+              className="prevencao-btn-pesquisar"
+              onClick={handleExecutarPesquisa}
+              title="Pesquisar contas e aplicar os filtros selecionados (ou pressione Enter)"
+            >
+              <span>🔍</span>
+              <span>PESQUISAR</span>
+            </button>
+
+            {/* Filtro por Filial (Exclusivo ADMIN para alternar; travado na filial para usuário comum) */}
+            {isUserAdmin ? (
+              <select
+                value={filtroFilial}
+                onChange={(e) => setFiltroFilial(e.target.value)}
+                className="prevencao-filter-select"
+                title="Filtrar por Filial (Privilégio ADMIN)"
+              >
+                <option value="">🏢 Todas as Filiais</option>
+                {listaFiliais.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                value={filialUsuario}
+                disabled
+                className="prevencao-filter-select prevencao-select-locked"
+                title={`🔒 Filtro fixado na sua filial de cadastro (${filialUsuario}). Somente Administradores têm privilégio para alternar filiais.`}
+              >
+                <option value={filialUsuario}>
+                  🔒 {filialUsuario} (Sua Filial)
+                </option>
+              </select>
+            )}
+
+            {/* Filtro por Tipo */}
+            <select
+              value={filtroTipo}
+              onChange={(e) => setFiltroTipo(e.target.value)}
+              className="prevencao-filter-select"
+              title="Filtrar por Tipo"
+            >
+              <option value="Todos">🏷️ Todos os Tipos</option>
+              <option value="Pagar">🔴 A Pagar</option>
+              <option value="Receber">🟢 A Receber</option>
+            </select>
+
+            {/* Filtro por Status */}
+            <select
+              value={filtroStatus}
+              onChange={(e) => setFiltroStatus(e.target.value)}
+              className="prevencao-filter-select"
+              title="Filtrar por Status"
+            >
+              <option value="Todos">📋 Todos os Status</option>
+              <option value="Pendente">⏳ Pendente</option>
+              <option value="Pago">✅ Pago</option>
+            </select>
+          </div>
+
+          {/* Linha 2: Filtros por Data / Período e Ações */}
+          <div className="prevencao-filter-row-bottom">
+            <div className="prevencao-date-group">
+              <span style={{ color: '#94a3b8', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                📅 Vencimento:
+              </span>
+              <input
+                type="date"
+                value={filtroDataInicio}
+                onChange={(e) => setFiltroDataInicio(e.target.value)}
+                className="prevencao-date-input"
+                title="Data Início"
+              />
+              <span style={{ color: '#64748b', fontSize: '12px' }}>até</span>
+              <input
+                type="date"
+                value={filtroDataFim}
+                onChange={(e) => setFiltroDataFim(e.target.value)}
+                className="prevencao-date-input"
+                title="Data Fim"
+              />
+
+              <button
+                type="button"
+                className={`prevencao-quick-date-btn ${filtroDataInicio && filtroDataInicio === filtroDataFim && filtroDataInicio === new Date().toISOString().slice(0, 10) ? 'active' : ''}`}
+                onClick={() => handleDefinirPeriodo('hoje')}
+                title="Vencimento hoje"
+              >
+                Hoje
+              </button>
+              <button
+                type="button"
+                className="prevencao-quick-date-btn"
+                onClick={() => handleDefinirPeriodo('7dias')}
+                title="Últimos 7 dias"
+              >
+                7 Dias
+              </button>
+              <button
+                type="button"
+                className="prevencao-quick-date-btn"
+                onClick={() => handleDefinirPeriodo('30dias')}
+                title="Últimos 30 dias"
+              >
+                30 Dias
+              </button>
+              <button
+                type="button"
+                className="prevencao-quick-date-btn"
+                onClick={() => handleDefinirPeriodo('mes')}
+                title="Mês atual"
+              >
+                Este Mês
+              </button>
+
+              {(filtroDataInicio || filtroDataFim) && (
+                <button
+                  type="button"
+                  className="prevencao-quick-date-btn"
+                  style={{ color: '#f87171' }}
+                  onClick={() => handleDefinirPeriodo('limpar')}
+                  title="Limpar datas selecionadas"
+                >
+                  ✕ Limpar Datas
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="prevencao-btn-pesquisar"
+                onClick={handleExecutarPesquisa}
+                style={{ height: '34px', fontSize: '12px', padding: '0 14px' }}
+                title="Executar pesquisa e aplicar filtros selecionados"
+              >
+                🔍 PESQUISAR
+              </button>
+
+              {temFiltroAtivo && (
+                <button
+                  type="button"
+                  className="prevencao-filter-clear-btn"
+                  onClick={handleLimparTodosFiltros}
+                  title="Limpar todos os filtros aplicados"
+                >
+                  🧹 Limpar Filtros
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="prevencao-fechar-painel-btn"
+                onClick={() => setMostrarFiltros(false)}
+                title="Fechar painel de busca"
+              >
+                ✕ Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Animação da Ampulheta de 0% a 100% durante a filtragem */}
+      {filtrando ? (
+        <div className="prevencao-hourglass-loading-container no-print">
+          <div className="prevencao-hourglass-card">
+            <div className="prevencao-hourglass-icon-wrapper">
+              <div className="prevencao-hourglass-glow" />
+              <div className="prevencao-hourglass-icon">⏳</div>
+            </div>
+            <h3 className="prevencao-hourglass-title">
+              Filtrando Contas...
+            </h3>
+            <p className="prevencao-hourglass-subtitle">
+              Pesquisando e atualizando registros financeiros com base nos filtros...
+            </p>
+            <div className="prevencao-hourglass-progress-track">
+              <div
+                className="prevencao-hourglass-progress-bar"
+                style={{
+                  width: `${progressoFiltro}%`,
+                  transition: 'width 0.03s linear',
+                }}
+              />
+            </div>
+            <span className="prevencao-hourglass-timer">Carregando resultado ({progressoFiltro}%)</span>
+          </div>
+        </div>
+      ) : (
+        /* Lista */
+        <div className="contas-lista no-print">
+          {loading ? (
+            <p className="no-data">Carregando contas...</p>
+          ) : contasFiltradas.length === 0 ? (
+            <p className="no-data">Nenhuma conta encontrada com os filtros selecionados.</p>
         ) : (
           contasFiltradas.map((conta, index) => {
             const totalBaixado = calcularTotalBaixado(conta);
-            const saldoPendente = (Number(conta.valor) || 0) - totalBaixado;
+            const valorOriginalCalculado = round2(
+              Number(conta.valorOriginal) > Number(conta.valor)
+                ? Number(conta.valorOriginal)
+                : Number(conta.valor || 0) + totalBaixado
+            );
+            const saldoPendente = Math.max(0, valorOriginalCalculado - totalBaixado);
 
             const isSysManutencao = conta.descricao === NOME_CONTA_SYS && conta.tipo === "Pagar";
+            const temComprovanteParaValidar = conta.tipo === "Receber" && (conta.comprovanteUrl || conta.aguardandoValidacao || conta.status === "Aguardando Validação") && conta.status !== "Pago";
             const jaEditada = conta.editada === true;
 
             return (
               <div
                 key={conta.id}
-                className={`conta-card card-slide-in ${conta.tipo?.toLowerCase()} ${conta.status?.toLowerCase()}`}
-                style={{ animationDelay: `${index * 0.04}s` }}
+                className={`conta-card card-slide-in ${conta.tipo?.toLowerCase()} ${conta.status?.toLowerCase()} ${temComprovanteParaValidar ? 'alerta-validacao-comprovante' : ''}`}
+                style={{ animationDelay: `${index * 0.04}s`, ...(temComprovanteParaValidar ? { border: '2px solid #eab308', boxShadow: '0 0 25px rgba(234, 179, 8, 0.45)' } : {}) }}
               >
                 <div className="conta-card-header">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -803,9 +1264,28 @@ const ContasPage = () => {
                       #{conta.codigo || conta.id}
                     </span>
                   </div>
-                  <span className={`badge-status ${conta.status?.toLowerCase()}`}>
-                    {conta.status}
-                  </span>
+                  {temComprovanteParaValidar ? (
+                    <span
+                      style={{
+                        background: 'rgba(234, 179, 8, 0.2)',
+                        border: '1px solid #eab308',
+                        color: '#facc15',
+                        padding: '3px 8px',
+                        borderRadius: '4px',
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      ⚠️ Aguardando Validação
+                    </span>
+                  ) : (
+                    <span className={`badge-status ${conta.status?.toLowerCase()}`}>
+                      {conta.status}
+                    </span>
+                  )}
                 </div>
 
                 <div className="conta-card-body">
@@ -818,18 +1298,107 @@ const ContasPage = () => {
                   <p>
                     <strong>Vencimento:</strong> {formatDateBR(conta.vencimento)}
                   </p>
-                  <p>
-                    <strong>Valor Total:</strong> {formatCurrencyBRL(conta.valor)}
-                  </p>
 
-                  {conta.tipo === "Receber" && conta.baixas?.length > 0 && (
-                    <div className="conta-baixas-info">
-                      <p className="txt-sucesso">
-                        <strong>Já Recebido:</strong> {formatCurrencyBRL(totalBaixado)}
+                  {totalBaixado > 0 ? (
+                    <div
+                      className="conta-baixas-info"
+                      style={{
+                        marginTop: '8px',
+                        padding: '10px',
+                        background: 'rgba(255, 255, 255, 0.04)',
+                        borderRadius: '8px',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                      }}
+                    >
+                      <p
+                        style={{
+                          margin: '0 0 6px 0',
+                          fontSize: '1.05rem',
+                          fontWeight: 700,
+                          color: conta.tipo === 'Pagar' ? '#f87171' : '#34d399',
+                        }}
+                      >
+                        <strong>{conta.tipo === 'Pagar' ? 'Saldo a Pagar:' : 'Saldo a Receber:'}</strong>{' '}
+                        {formatCurrencyBRL(saldoPendente)}
                       </p>
-                      <p className="txt-alerta">
-                        <strong>Saldo Pendente:</strong> {formatCurrencyBRL(saldoPendente)}
-                      </p>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          fontSize: '0.8rem',
+                          color: '#a1a1aa',
+                        }}
+                      >
+                        <span>
+                          Total Inicial: <strong>{formatCurrencyBRL(valorOriginalCalculado)}</strong>
+                        </span>
+                        <span style={{ color: '#38bdf8' }}>
+                          {conta.tipo === 'Pagar' ? 'Já Pago:' : 'Já Recebido:'}{' '}
+                          <strong>{formatCurrencyBRL(totalBaixado)}</strong>
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <p>
+                      <strong>Valor Total:</strong> {formatCurrencyBRL(Number(conta.valor) || valorOriginalCalculado)}
+                    </p>
+                  )}
+
+                  {temComprovanteParaValidar && (
+                    <div
+                      style={{
+                        marginTop: '10px',
+                        padding: '10px 14px',
+                        borderRadius: '8px',
+                        background: 'linear-gradient(135deg, rgba(234, 179, 8, 0.15) 0%, rgba(245, 158, 11, 0.22) 100%)',
+                        border: '1.5px solid #eab308',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '10px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span style={{ fontSize: '18px' }}>🟡</span>
+                          <strong style={{ color: '#fef08a', fontSize: '0.88rem' }}>
+                            Comprovante Anexado pelo Salão!
+                          </strong>
+                        </div>
+                        <small style={{ color: '#fef9c3', display: 'block', marginTop: '3px', fontSize: '0.78rem' }}>
+                          O pagamento foi informado via PIX. Analise o documento anexado e aprove para liberar o sistema.
+                        </small>
+                      </div>
+                      {conta.comprovanteUrl && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setComprovanteVisualizar({
+                              url: conta.comprovanteUrl,
+                              nome: conta.comprovanteNome || 'comprovante_pagamento.png',
+                              descricao: `${conta.descricao} • R$ ${Number(conta.valor || 0).toFixed(2).replace('.', ',')}`,
+                            });
+                          }}
+                          style={{
+                            background: 'rgba(56, 189, 248, 0.2)',
+                            border: '1px solid #38bdf8',
+                            color: '#38bdf8',
+                            padding: '6px 12px',
+                            borderRadius: '6px',
+                            fontSize: '0.8rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            boxShadow: '0 2px 8px rgba(56, 189, 248, 0.25)',
+                          }}
+                        >
+                          👁️ Ver Comprovante
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -851,9 +1420,9 @@ const ContasPage = () => {
                         setModalPagamentoOpen(true);
                       }}
                       style={{
-                        background: 'rgba(16, 185, 129, 0.15)',
-                        color: '#34d399',
-                        border: '1px solid rgba(16, 185, 129, 0.4)',
+                        background: conta.tipo === "Pagar" ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)',
+                        color: conta.tipo === "Pagar" ? '#f87171' : '#34d399',
+                        border: `1px solid ${conta.tipo === "Pagar" ? 'rgba(239, 68, 68, 0.4)' : 'rgba(16, 185, 129, 0.4)'}`,
                         padding: '6px 12px',
                         borderRadius: '6px',
                         fontWeight: '700',
@@ -864,9 +1433,83 @@ const ContasPage = () => {
                         gap: '5px',
                         transition: 'all 0.2s',
                       }}
-                      title="Confirmar pagamento parcial ou total nesta conta"
+                      title={conta.tipo === "Pagar" ? "Registrar pagamento parcial ou quitação" : "Registrar recebimento parcial ou quitação"}
                     >
-                      <span>💳</span> Baixar / Pagar
+                      <span>{conta.tipo === "Pagar" ? "💳" : "💰"}</span> {conta.tipo === "Pagar" ? "Baixar / Pagar" : "Baixar / Receber"}
+                    </button>
+                  )}
+
+                  {/* Botão Visualizar Transações e Baixas */}
+                  <button
+                    type="button"
+                    className="btn-transacoes-card"
+                    onClick={() => handleVisualizarTransacoes(conta)}
+                    title="Visualizar histórico de baixas e pagamentos realizados nesta conta"
+                  >
+                    <FaHistory /> Transações
+                  </button>
+
+                  {temComprovanteParaValidar && isUserAdmin && (
+                    <button
+                      type="button"
+                      className="btn-aprovar-pagamento-admin"
+                      disabled={aprovandoFaturaId === conta.id}
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        setAprovandoFaturaId(conta.id);
+                        try {
+                          if (conta.salaoId && conta.faturaSalaoId) {
+                            aprovarFaturaSalao(conta.salaoId, conta.faturaSalaoId);
+                          } else if (conta.salaoId) {
+                            aprovarFaturaSalao(conta.salaoId, null);
+                          }
+
+                          const contaAtualizada = {
+                            ...conta,
+                            status: 'Pago',
+                            aguardandoValidacao: false,
+                            dataPagamento: new Date().toISOString(),
+                          };
+                          await atualizarConta(conta.id, contaAtualizada);
+                          setContas((prev) => prev.map((c) => (c.id === conta.id ? contaAtualizada : c)));
+
+                          toast.success(
+                            `✅ Pagamento de R$ ${Number(conta.valor || 0).toFixed(2).replace('.', ',')} aprovado! O sistema foi 100% liberado para o salão.`
+                          );
+
+                          sendTelegramEvent({
+                            title: 'Pagamento de Fatura Aprovado pelo Admin',
+                            emoji: '✅',
+                            lines: [
+                              `Salão / Cliente: ${conta.cliente || conta.descricao}`,
+                              `Valor: R$ ${Number(conta.valor || 0).toFixed(2).replace('.', ',')}`,
+                              `Status: Quitado e Sistema Liberado`,
+                            ],
+                          });
+                        } catch (errAprov) {
+                          console.error('Erro ao aprovar fatura:', errAprov);
+                          toast.error('Erro ao aprovar pagamento: ' + (errAprov.message || 'Tente novamente.'));
+                        } finally {
+                          setAprovandoFaturaId(null);
+                        }
+                      }}
+                      style={{
+                        background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                        border: '1px solid #10b981',
+                        color: '#ffffff',
+                        padding: '6px 14px',
+                        borderRadius: '6px',
+                        fontWeight: '800',
+                        fontSize: '0.82rem',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        boxShadow: '0 2px 10px rgba(16, 185, 129, 0.45)',
+                      }}
+                      title="Validar comprovante, quitar conta a receber e liberar o sistema"
+                    >
+                      <span>✅</span> {aprovandoFaturaId === conta.id ? 'Liberando...' : 'Validar & Liberar Sistema'}
                     </button>
                   )}
 
@@ -937,78 +1580,81 @@ const ContasPage = () => {
           })
         )}
       </div>
+      )}
 
       {/* Modal Pix */}
       {modalPixOpen && (
-        <div className="modal-overlay" onClick={() => !verificandoPagamento && setModalPixOpen(false)}>
-          <div className="modal-content modal-pix-content" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-pix-header">
-              <h2>Pagamento via Pix / Banco</h2>
-              <p className="modal-pix-subtitle">{NOME_CONTA_SYS}</p>
-              {faturaSysSelecionada && (
-                <div className="pix-valor-badge">
-                  {formatCurrencyBRL(faturaSysSelecionada.valor || 10)}
-                </div>
-              )}
-            </div>
-
-            <div className="modal-pix-body-grid">
-              <div className="modal-pix-qr-col">
-                <div className="qrcode-container">
-                  <img src={qrCodeImg} alt="QR Code Pix" className="qrcode-img" />
-                </div>
-                <span className="qrcode-instruction">Aponte a câmera do seu banco</span>
+        <ModalPortal>
+          <div className="modal-overlay" onClick={() => !verificandoPagamento && setModalPixOpen(false)}>
+            <div className="modal-content modal-pix-content" onClick={(e) => e.stopPropagation()}>
+              <div className="modal-pix-header">
+                <h2>Pagamento via Pix / Banco</h2>
+                <p className="modal-pix-subtitle">{NOME_CONTA_SYS}</p>
+                {faturaSysSelecionada && (
+                  <div className="pix-valor-badge">
+                    {formatCurrencyBRL(faturaSysSelecionada.valor || 10)}
+                  </div>
+                )}
               </div>
 
-              <div className="modal-pix-info-col">
-                <div className="chave-pix-container">
-                  <span>Chave Pix (E-mail):</span>
-                  <div className="chave-pix-row">
-                    <strong className="chave-pix-code">{getBankConfig().pixKey}</strong>
-                    <button
-                      type="button"
-                      className="btn-copiar-pix"
-                      onClick={handleCopiarChavePix}
-                      title="Copiar Chave Pix"
-                    >
-                      📋 Copiar
-                    </button>
+              <div className="modal-pix-body-grid">
+                <div className="modal-pix-qr-col">
+                  <div className="qrcode-container">
+                    <img src={qrCodeImg} alt="QR Code Pix" className="qrcode-img" />
                   </div>
+                  <span className="qrcode-instruction">Aponte a câmera do seu banco</span>
                 </div>
 
-                <div className="pix-acoes-container">
-                  <button
-                    type="button"
-                    className="btn-opcao-boleto"
-                    onClick={() => handleEmitirBoleto(faturaSysSelecionada)}
-                    disabled={emitindoBoleto}
-                    title="Emitir Boleto Bancário pelo Banco Cora"
-                  >
-                    📄 {emitindoBoleto ? "Emitindo..." : "Preferir Boleto Bancário"}
-                  </button>
+                <div className="modal-pix-info-col">
+                  <div className="chave-pix-container">
+                    <span>Chave Pix (E-mail):</span>
+                    <div className="chave-pix-row">
+                      <strong className="chave-pix-code">{getBankConfig().pixKey}</strong>
+                      <button
+                        type="button"
+                        className="btn-copiar-pix"
+                        onClick={handleCopiarChavePix}
+                        title="Copiar Chave Pix"
+                      >
+                        📋 Copiar
+                      </button>
+                    </div>
+                  </div>
 
-                  <button
-                    type="button"
-                    className="btn-confirmar-banco"
-                    onClick={handleConfirmarPagamentoBanco}
-                    disabled={verificandoPagamento}
-                  >
-                    {verificandoPagamento ? "⏳ Verificando..." : "✅ Confirmar Pagamento"}
-                  </button>
+                  <div className="pix-acoes-container">
+                    <button
+                      type="button"
+                      className="btn-opcao-boleto"
+                      onClick={() => handleEmitirBoleto(faturaSysSelecionada)}
+                      disabled={emitindoBoleto}
+                      title="Emitir Boleto Bancário pelo Banco Cora"
+                    >
+                      📄 {emitindoBoleto ? "Emitindo..." : "Preferir Boleto Bancário"}
+                    </button>
 
-                  <button
-                    type="button"
-                    className="btn-fechar-modal"
-                    onClick={() => setModalPixOpen(false)}
-                    disabled={verificandoPagamento}
-                  >
-                    Fechar
-                  </button>
+                    <button
+                      type="button"
+                      className="btn-confirmar-banco"
+                      onClick={handleConfirmarPagamentoBanco}
+                      disabled={verificandoPagamento}
+                    >
+                      {verificandoPagamento ? "⏳ Verificando..." : "✅ Confirmar Pagamento"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn-fechar-modal"
+                      onClick={() => setModalPixOpen(false)}
+                      disabled={verificandoPagamento}
+                    >
+                      Fechar
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Modal de Boleto Bancário Cora */}
@@ -1022,108 +1668,110 @@ const ContasPage = () => {
 
       {/* Modal de Relatório Financeiro */}
       {modalRelatorioOpen && (
-        <div className="modal-overlay modal-relatorio-overlay" onClick={() => setModalRelatorioOpen(false)}>
-          <div
-            className="modal-box modal-relatorio-box relatorio-print-area"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="relatorio-header">
-              <div>
-                <h2>Relatório de Gestão Financeira</h2>
-                <p>
-                  Usuário: <strong>{usuarioLogado}</strong>
-                </p>
-              </div>
-
-              <button
-                type="button"
-                className="btn-imprimir no-print"
-                onClick={handleImprimirRelatorio}
-              >
-                <FaPrint /> Imprimir
-              </button>
-            </div>
-
-            <div className="relatorio-tabela-container">
-              <table className="relatorio-tabela">
-                <thead>
-                  <tr>
-                    <th>ID</th>
-                    <th>Tipo</th>
-                    <th>Origem/Descrição</th>
-                    <th>Vencimento</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Valor Total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {contas.map((c) => (
-                    <tr key={c.id}>
-                      <td style={{ fontWeight: 700, color: '#ff5252' }}>#{c.id}</td>
-                      <td>{c.tipo}</td>
-                      <td style={{ fontWeight: 600 }}>{c.descricao}</td>
-                      <td>{formatDateBR(c.vencimento)}</td>
-                      <td>
-                        <span style={{
-                          padding: '3px 8px',
-                          borderRadius: '12px',
-                          fontSize: '0.75rem',
-                          fontWeight: 700,
-                          backgroundColor: c.status === 'Pago' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(245, 158, 11, 0.15)',
-                          color: c.status === 'Pago' ? '#4ade80' : '#fbbf24',
-                          border: `1px solid ${c.status === 'Pago' ? 'rgba(34, 197, 94, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`
-                        }}>
-                          {c.status}
-                        </span>
-                      </td>
-                      <td style={{ textAlign: 'right', fontWeight: 700, color: c.tipo === 'Pagar' ? '#ef4444' : '#22c55e' }}>
-                        {formatCurrencyBRL(c.valor)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="relatorio-resumo">
-              <h3>Resumo de Cálculos</h3>
-              <div className="relatorio-resumo-grid">
-                <div className="kpi-box kpi-pagar">
-                  <small>Total A Pagar:</small>
-                  <p className="txt-pagar">{formatCurrencyBRL(resumoFinanceiro.totalPagar)}</p>
-                </div>
-                <div className="kpi-box kpi-receber">
-                  <small>Total A Receber:</small>
-                  <p className="txt-receber">{formatCurrencyBRL(resumoFinanceiro.totalReceber)}</p>
-                </div>
-                <div className="kpi-box kpi-baixas">
-                  <small>Total de Baixas (Recebido):</small>
-                  <p className="txt-baixas">{formatCurrencyBRL(resumoFinanceiro.totalBaixas)}</p>
-                </div>
-                <div className="kpi-box kpi-saldo">
-                  <small>Saldo Previsto:</small>
-                  <p className={resumoFinanceiro.saldoPreviso >= 0 ? "txt-receber" : "txt-pagar"}>
-                    {formatCurrencyBRL(resumoFinanceiro.saldoPreviso)}
+        <ModalPortal>
+          <div className="modal-overlay modal-relatorio-overlay" onClick={() => setModalRelatorioOpen(false)}>
+            <div
+              className="modal-box modal-relatorio-box relatorio-print-area"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="relatorio-header">
+                <div>
+                  <h2>Relatório de Gestão Financeira</h2>
+                  <p>
+                    Usuário: <strong>{usuarioLogado}</strong>
                   </p>
                 </div>
+
+                <button
+                  type="button"
+                  className="btn-imprimir no-print"
+                  onClick={handleImprimirRelatorio}
+                >
+                  <FaPrint /> Imprimir
+                </button>
+              </div>
+
+              <div className="relatorio-tabela-container">
+                <table className="relatorio-tabela">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Tipo</th>
+                      <th>Origem/Descrição</th>
+                      <th>Vencimento</th>
+                      <th>Status</th>
+                      <th style={{ textAlign: 'right' }}>Valor Total</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {contas.map((c) => (
+                      <tr key={c.id}>
+                        <td style={{ fontWeight: 700, color: '#ff5252' }}>#{c.id}</td>
+                        <td>{c.tipo}</td>
+                        <td style={{ fontWeight: 600 }}>{c.descricao}</td>
+                        <td>{formatDateBR(c.vencimento)}</td>
+                        <td>
+                          <span style={{
+                            padding: '3px 8px',
+                            borderRadius: '12px',
+                            fontSize: '0.75rem',
+                            fontWeight: 700,
+                            backgroundColor: c.status === 'Pago' ? 'rgba(34, 197, 94, 0.15)' : 'rgba(245, 158, 11, 0.15)',
+                            color: c.status === 'Pago' ? '#4ade80' : '#fbbf24',
+                            border: `1px solid ${c.status === 'Pago' ? 'rgba(34, 197, 94, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`
+                          }}>
+                            {c.status}
+                          </span>
+                        </td>
+                        <td style={{ textAlign: 'right', fontWeight: 700, color: c.tipo === 'Pagar' ? '#ef4444' : '#22c55e' }}>
+                          {formatCurrencyBRL(c.valor)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="relatorio-resumo">
+                <h3>Resumo de Cálculos</h3>
+                <div className="relatorio-resumo-grid">
+                  <div className="kpi-box kpi-pagar">
+                    <small>Total A Pagar:</small>
+                    <p className="txt-pagar">{formatCurrencyBRL(resumoFinanceiro.totalPagar)}</p>
+                  </div>
+                  <div className="kpi-box kpi-receber">
+                    <small>Total A Receber:</small>
+                    <p className="txt-receber">{formatCurrencyBRL(resumoFinanceiro.totalReceber)}</p>
+                  </div>
+                  <div className="kpi-box kpi-baixas">
+                    <small>Total de Baixas (Recebido):</small>
+                    <p className="txt-baixas">{formatCurrencyBRL(resumoFinanceiro.totalBaixas)}</p>
+                  </div>
+                  <div className="kpi-box kpi-saldo">
+                    <small>Saldo Previsto:</small>
+                    <p className={resumoFinanceiro.saldoPreviso >= 0 ? "txt-receber" : "txt-pagar"}>
+                      {formatCurrencyBRL(resumoFinanceiro.saldoPreviso)}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="relatorio-footer">
+                Copyright © 2026 <b>JSA Soluções Tecnológicas</b>. All rights reserved.
+              </div>
+
+              <div className="relatorio-acoes-bottom no-print">
+                <button
+                  className="cancela"
+                  type="button"
+                  onClick={() => setModalRelatorioOpen(false)}
+                >
+                  Fechar
+                </button>
               </div>
             </div>
-
-            <div className="relatorio-footer">
-              Copyright © 2026 <b>JSA Soluções Tecnológicas</b>. All rights reserved.
-            </div>
-
-            <div className="relatorio-acoes-bottom no-print">
-              <button
-                className="cancela"
-                type="button"
-                onClick={() => setModalRelatorioOpen(false)}
-              >
-                Fechar
-              </button>
-            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
 
       {/* Modal Conta */}
@@ -1166,6 +1814,30 @@ const ContasPage = () => {
         }}
         onConfirm={handleConfirmarExclusaoConta}
         conta={contaParaExcluir}
+      />
+
+      {/* Modal de Histórico de Transações e Baixas da Conta */}
+      <ModalHistoricoTransacoesConta
+        isOpen={modalHistoricoOpen}
+        onClose={() => {
+          setModalHistoricoOpen(false);
+          setContaParaHistorico(null);
+        }}
+        conta={contaParaHistorico}
+        onAbrirBaixa={(c) => {
+          setContaParaPagamento(c);
+          setModalPagamentoOpen(true);
+        }}
+      />
+
+      {/* Modal de Visualização do Comprovante de Pagamento */}
+      <ModalVisualizadorDocumento
+        isOpen={Boolean(comprovanteVisualizar)}
+        onClose={() => setComprovanteVisualizar(null)}
+        titulo="Comprovante de Pagamento do Salão"
+        subtitulo={comprovanteVisualizar?.descricao || "Análise do Administrador"}
+        dataUrl={comprovanteVisualizar?.url || ""}
+        nomeArquivo={comprovanteVisualizar?.nome || "comprovante_pagamento.png"}
       />
     </div>
   );

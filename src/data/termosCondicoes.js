@@ -41,12 +41,40 @@ Orçamentos são válidos por 3 dias a partir da data de emissão.`.trim(),
     },
 ];
 
+export const MODELO_PERSONALIZADO_PADRAO = {
+    id: 'personalizado',
+    titulo: 'Personalizado',
+    subtitulo: 'Termos, garantias e prazos customizados pelo usuário',
+    icone: '✍️',
+    badge: '30 Dias',
+    badgeCor: '#a855f7',
+    prazo: '30 Dias',
+    texto: `Garantia de 30 dias para os serviços e peças discriminados nesta Ordem de Serviço.
+A garantia não cobre danos decorrentes de mau uso, quedas, descargas elétricas ou intervenção de terceiros.
+O cliente declara estar ciente e de acordo com os termos e condições acordados.`.trim(),
+};
+
 export const obterTermoPorId = (id) => {
+    if (id === 'personalizado') {
+        const salvo = localStorage.getItem('os_termo_personalizado_texto');
+        return salvo || MODELO_PERSONALIZADO_PADRAO.texto;
+    }
     const modelo = MODELOS_TERMOS.find((m) => m.id === id);
     return modelo ? modelo.texto : MODELOS_TERMOS[0].texto;
 };
 
 export const obterModeloTermo = (id) => {
+    if (id === 'personalizado') {
+        const prazo = localStorage.getItem('os_termo_personalizado_prazo') || MODELO_PERSONALIZADO_PADRAO.prazo;
+        const texto = localStorage.getItem('os_termo_personalizado_texto') || MODELO_PERSONALIZADO_PADRAO.texto;
+        return {
+            ...MODELO_PERSONALIZADO_PADRAO,
+            badge: prazo || 'Personalizado',
+            subtitulo: `Prazo: ${prazo || 'Personalizado'} • Termos customizados`,
+            texto,
+            prazo,
+        };
+    }
     return MODELOS_TERMOS.find((m) => m.id === id) || MODELOS_TERMOS[0];
 };
 

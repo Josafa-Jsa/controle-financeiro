@@ -1,53 +1,314 @@
 // src/pages/Uniformes/ControleUniformesPage.jsx
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
   listarEstoqueUniformes,
   listarMovimentacoesUniformes,
   cadastrarEntradaUniforme,
   cadastrarSaidaUniforme,
   cadastrarEnvioEmMassaUniforme,
+  listarEnviosUniformes,
+  listarEnviosPendentes,
   getListaDepartamentos,
   TAMANHOS_PADRAO,
   FABRICANTES_PADRAO,
   getTamanhosPorDepartamento,
+  listarTodosRascunhosUniformes,
+  excluirRascunhoUniforme,
+  obterFichasColaboradoresUniformes,
+  sincronizarFichasComBanco,
 } from '../../services/uniformesService';
-import ModalEntradaUniforme from '../../components/Modais/ModalEntradaUniforme';
-import ModalDepartamentosUniformes from '../../components/Modais/ModalDepartamentosUniformes';
-import ModalEntregaUniforme from '../../components/Modais/ModalEntregaUniforme';
-import ModalEnvioEmMassa from '../../components/Modais/ModalEnvioEmMassa';
-import ModalSaidaUniformeDescarte from '../../components/Modais/ModalSaidaUniformeDescarte';
-import ModalRelatorioUniformes from '../../components/Modais/ModalRelatorioUniformes';
+import ModalEntradaUniforme from './ModalEntradaUniforme';
+import ModalDepartamentosUniformes from './ModalDepartamentosUniformes';
+import ModalEntregaUniforme from './ModalEntregaUniforme';
+import ModalFichasColaboradores from './ModalFichasColaboradores';
+import ModalFichaIndividualColaborador from './ModalFichaIndividualColaborador';
+import ModalEnvioEmMassa from './ModalEnvioEmMassa';
+import ModalReceberEnvioUniforme from './ModalReceberEnvioUniforme';
+import ModalSaidaUniformeDescarte from './ModalSaidaUniformeDescarte';
+import ModalRelatorioUniformes from './ModalRelatorioUniformes';
+import ModalConfirmacaoSistema from './ModalConfirmacaoSistema';
+import ModalAlertaEstoqueBaixo from './ModalAlertaEstoqueBaixo';
+import { verificarEstoqueBaixoUniformes } from '../../services/uniformesAlertaService';
+import ModalLeitorQRCode from '../../components/QRCode/ModalLeitorQRCode';
+import {
+  LISTA_FILIAIS_SISTEMA,
+  normalizarNomeFilial,
+  ehFilialCompartilhadaUniformes,
+  FILIAIS_COMPARTILHADAS_UNIFORMES,
+  ROTULO_FILIAIS_COMPARTILHADAS,
+} from '../../utils/filialUtils';
 import { getUser, isAdmin } from '../../auth/auth';
+import { useNavigate } from 'react-router-dom';
+import { toast } from 'react-toastify';
+import BannerPlantonistaTI from '../../components/BannerPlantonista/BannerPlantonistaTI';
 import './uniformes.css';
 
 export default function ControleUniformesPage() {
+  const navigate = useNavigate();
+  const usuario = getUser();
+  const isUserAdmin = isAdmin(usuario);
+  const filialUsuario = normalizarNomeFilial(usuario?.filial || 'Filial 1');
+
+  // Salvaguarda: se a página foi aberta com parâmetro de ocorrência na URL, redireciona para Prevenção
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      let hp = new URLSearchParams();
+      if (window.location.hash.includes('?')) {
+        hp = new URLSearchParams(window.location.hash.substring(window.location.hash.indexOf('?')));
+      }
+      const doc = (sp.get('consultaDoc') || hp.get('consultaDoc') || sp.get('abrirOc') || hp.get('abrirOc') || '').trim();
+      const mod = (sp.get('modulo') || hp.get('modulo') || '').trim().toLowerCase();
+
+      if (mod === 'prevencao' || String(doc || '').toUpperCase().startsWith('OC-') || String(doc || '').toUpperCase().startsWith('OC_')) {
+        navigate(`/prevencao${window.location.search || ''}${window.location.hash || ''}`, { replace: true });
+      }
+    } catch (_) { }
+  }, [navigate]);
+
   const [estoque, setEstoque] = useState([]);
   const [movimentacoes, setMovimentacoes] = useState([]);
+  const [rascunhos, setRascunhos] = useState([]);
+  const [rascunhoAtivo, setRascunhoAtivo] = useState(null);
+  const [filtroTipoRascunho, setFiltroTipoRascunho] = useState('TODOS');
+  const [modalDescarteRascunho, setModalDescarteRascunho] = useState({
+    isOpen: false,
+    rascunho: null,
+  });
+
   const [modalEntradaAberto, setModalEntradaAberto] = useState(false);
   const [modalEntregaAberto, setModalEntregaAberto] = useState(false);
+  const [modalFichasAberto, setModalFichasAberto] = useState(false);
+  const [colaboradorSelecionadoFicha, setColaboradorSelecionadoFicha] = useState(null);
+  const [modalFichaIndividualAberto, setModalFichaIndividualAberto] = useState(false);
   const [modalSaidaDescarteAberto, setModalSaidaDescarteAberto] = useState(false);
   const [modalEnvioEmMassaAberto, setModalEnvioEmMassaAberto] = useState(false);
   const [modalDepartamentosAberto, setModalDepartamentosAberto] = useState(false);
   const [modalRelatorioUniformesAberto, setModalRelatorioUniformesAberto] = useState(false);
+  const [modalLeitorQRAberto, setModalLeitorQRAberto] = useState(false);
+  const [enviosPendentes, setEnviosPendentes] = useState([]);
+  const [envioSelecionadoParaReceber, setEnvioSelecionadoParaReceber] = useState(null);
+  const [modalReceberEnvioAberto, setModalReceberEnvioAberto] = useState(false);
+  const [modalEstoqueBaixoAberto, setModalEstoqueBaixoAberto] = useState(false);
+  const [departamentosCriticosAlerta, setDepartamentosCriticosAlerta] = useState([]);
   const [abaAtiva, setAbaAtiva] = useState('consolidado'); // 'consolidado', 'novos', 'usados', 'movimentacoes'
   const [modoVisual, setModoVisual] = useState('dashboard'); // 'dashboard' (grade de containers) ou 'tabela'
 
-  const [busca, setBusca] = useState('');
+  const [mostrarFiltros, setMostrarFiltros] = useState(false);
+  const searchInputRef = useRef(null);
+  const alertouNaAberturaTelaRef = useRef(false);
+
+  // Identifica se o usuário pertence ao cluster com estoque compartilhado de uniformes (Filiais 1, 4, 6 e 7)
+  const ehCompartilhadaUsuario = ehFilialCompartilhadaUniformes(filialUsuario);
+
+  // Estados DRAFT (alterados no formulário)
+  const [buscaInput, setBuscaInput] = useState('');
+  const [filtroFilial, setFiltroFilial] = useState(isUserAdmin ? '' : filialUsuario);
   const [filtroDepartamento, setFiltroDepartamento] = useState('');
   const [filtroTamanho, setFiltroTamanho] = useState('');
   const [filtroFabricante, setFiltroFabricante] = useState('');
+  const [filtroDataInicio, setFiltroDataInicio] = useState('');
+  const [filtroDataFim, setFiltroDataFim] = useState('');
 
-  const usuario = getUser();
-  const isUserAdmin = isAdmin(usuario);
+  // Estados APLICADOS (apenas após clicar em PESQUISAR ou pressionar Enter)
+  const [appliedBusca, setAppliedBusca] = useState('');
+  const [appliedFilial, setAppliedFilial] = useState(isUserAdmin ? '' : filialUsuario);
+  const [appliedDepartamento, setAppliedDepartamento] = useState('');
+  const [appliedTamanho, setAppliedTamanho] = useState('');
+  const [appliedFabricante, setAppliedFabricante] = useState('');
+  const [appliedDataInicio, setAppliedDataInicio] = useState('');
+  const [appliedDataFim, setAppliedDataFim] = useState('');
+
+  // Filial efetiva para consultas e filtragens
+  const filialEfetiva = isUserAdmin ? appliedFilial : filialUsuario;
+
+  // Animação da ampulheta com progresso síncrono de 0% a 100%
+  const [filtrando, setFiltrando] = useState(false);
+  const [progressoFiltro, setProgressoFiltro] = useState(0);
+  const timerFiltroRef = useRef(null);
+  const intervalFiltroRef = useRef(null);
+
+  const dispararAnimacaoAmpulheta = () => {
+    if (timerFiltroRef.current) clearTimeout(timerFiltroRef.current);
+    if (intervalFiltroRef.current) clearInterval(intervalFiltroRef.current);
+
+    setFiltrando(true);
+    setProgressoFiltro(0);
+
+    const duracaoMs = 1500;
+    const inicioTs = Date.now();
+
+    intervalFiltroRef.current = setInterval(() => {
+      const decorrido = Date.now() - inicioTs;
+      const porcentagem = Math.min(100, Math.floor((decorrido / duracaoMs) * 100));
+      setProgressoFiltro(porcentagem);
+
+      if (decorrido >= duracaoMs) {
+        clearInterval(intervalFiltroRef.current);
+        intervalFiltroRef.current = null;
+        setFiltrando(false);
+      }
+    }, 30);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (timerFiltroRef.current) clearTimeout(timerFiltroRef.current);
+      if (intervalFiltroRef.current) clearInterval(intervalFiltroRef.current);
+    };
+  }, []);
+
+  const handleExecutarPesquisa = () => {
+    setAppliedBusca(buscaInput);
+    setAppliedFilial(isUserAdmin ? filtroFilial : filialUsuario);
+    setAppliedDepartamento(filtroDepartamento);
+    setAppliedTamanho(filtroTamanho);
+    setAppliedFabricante(filtroFabricante);
+    setAppliedDataInicio(filtroDataInicio);
+    setAppliedDataFim(filtroDataFim);
+    dispararAnimacaoAmpulheta();
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleExecutarPesquisa();
+    }
+  };
+
+  const handleSearchClear = () => {
+    setBuscaInput('');
+    if (appliedBusca) {
+      setAppliedBusca('');
+      dispararAnimacaoAmpulheta();
+    }
+  };
+
+  const handleDefinirPeriodo = (tipo) => {
+    const hoje = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const formatYMD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const hojeStr = formatYMD(hoje);
+
+    if (tipo === 'hoje') {
+      setFiltroDataInicio(hojeStr);
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === '7dias') {
+      const d7 = new Date();
+      d7.setDate(d7.getDate() - 7);
+      setFiltroDataInicio(formatYMD(d7));
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === '30dias') {
+      const d30 = new Date();
+      d30.setDate(d30.getDate() - 30);
+      setFiltroDataInicio(formatYMD(d30));
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === 'mes') {
+      const primeiroDiaMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+      setFiltroDataInicio(formatYMD(primeiroDiaMes));
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === 'limpar') {
+      setFiltroDataInicio('');
+      setFiltroDataFim('');
+    }
+  };
+
+  const handleLimparTodosFiltros = () => {
+    const fPadrao = isUserAdmin ? '' : filialUsuario;
+    setBuscaInput('');
+    setFiltroFilial(fPadrao);
+    setFiltroDepartamento('');
+    setFiltroTamanho('');
+    setFiltroFabricante('');
+    setFiltroDataInicio('');
+    setFiltroDataFim('');
+
+    setAppliedBusca('');
+    setAppliedFilial(fPadrao);
+    setAppliedDepartamento('');
+    setAppliedTamanho('');
+    setAppliedFabricante('');
+    setAppliedDataInicio('');
+    setAppliedDataFim('');
+
+    dispararAnimacaoAmpulheta();
+  };
+
+  const temFiltroAtivo = Boolean(
+    appliedBusca ||
+    (isUserAdmin ? Boolean(appliedFilial) : false) ||
+    appliedDepartamento ||
+    appliedTamanho ||
+    appliedFabricante ||
+    appliedDataInicio ||
+    appliedDataFim
+  );
+
+  useEffect(() => {
+    if (!isUserAdmin) {
+      setFiltroFilial(filialUsuario);
+    }
+  }, [isUserAdmin, filialUsuario]);
+
+  const carregarRascunhos = () => {
+    const lista = listarTodosRascunhosUniformes();
+    if (!isUserAdmin) {
+      const daFilial = (lista || []).filter((r) => {
+        const rf = normalizarNomeFilial(r.dados?.filial || r.filial || '');
+        if (!rf) return true;
+        if (ehCompartilhadaUsuario) {
+          return ehFilialCompartilhadaUniformes(rf);
+        }
+        return rf === filialUsuario;
+      });
+      setRascunhos(daFilial);
+    } else {
+      setRascunhos(lista || []);
+    }
+  };
+
+  const rascunhosEntrada = useMemo(() => rascunhos.filter((r) => r.tipo === 'ENTRADA'), [rascunhos]);
+  const rascunhosEntrega = useMemo(() => rascunhos.filter((r) => r.tipo === 'ENTREGA'), [rascunhos]);
+  const rascunhosBaixa = useMemo(() => rascunhos.filter((r) => r.tipo === 'BAIXA'), [rascunhos]);
+  const rascunhosEnvio = useMemo(() => rascunhos.filter((r) => r.tipo === 'ENVIO_MASSA'), [rascunhos]);
+
+  const rascunhosFiltrados = useMemo(() => {
+    if (filtroTipoRascunho === 'TODOS') return rascunhos;
+    return rascunhos.filter((r) => r.tipo === filtroTipoRascunho);
+  }, [rascunhos, filtroTipoRascunho]);
+
+  const carregarEnvios = async () => {
+    try {
+      const lista = await listarEnviosUniformes();
+      const pendentes = (lista || []).filter((e) => {
+        if (e.status !== 'A_CAMINHO') return false;
+        if (isUserAdmin && (!filialEfetiva || filialEfetiva === 'Todas')) return true;
+        const dest = normalizarNomeFilial(e.filialDestino || '');
+        const alvo = normalizarNomeFilial(filialEfetiva || filialUsuario || '');
+        if (ehFilialCompartilhadaUniformes(alvo) && ehFilialCompartilhadaUniformes(dest)) return true;
+        return dest === alvo || dest === 'todas';
+      });
+      setEnviosPendentes(pendentes);
+    } catch (err) {
+      console.warn('Erro ao carregar envios pendentes:', err);
+    }
+  };
 
   const carregarDados = async () => {
     try {
+      // Para usuários das Filiais 1, 4, 6 e 7, consulta o estoque unificado do cluster compartilhado
+      const filialParam = isUserAdmin
+        ? (filtroFilial || undefined)
+        : (ehCompartilhadaUsuario ? 'Filiais 1, 4, 6 e 7' : filialUsuario);
+
       const [dadosEstoque, dadosMovs] = await Promise.all([
-        listarEstoqueUniformes(),
-        listarMovimentacoesUniformes(),
+        listarEstoqueUniformes(filialParam),
+        listarMovimentacoesUniformes(filialParam),
       ]);
       setEstoque(dadosEstoque || []);
       setMovimentacoes(dadosMovs || []);
+      carregarRascunhos();
+      await carregarEnvios();
     } catch (e) {
       console.error('Erro ao carregar dados de uniformes:', e);
     }
@@ -55,9 +316,83 @@ export default function ControleUniformesPage() {
 
   useEffect(() => {
     carregarDados();
-    const interval = setInterval(carregarDados, 10000);
-    return () => clearInterval(interval);
-  }, []);
+    carregarRascunhos();
+    carregarEnvios();
+    const interval = setInterval(() => {
+      carregarDados();
+      carregarRascunhos();
+      carregarEnvios();
+    }, 10000);
+
+    const handleAtualizacaoEnvios = () => {
+      carregarEnvios();
+      carregarDados();
+    };
+
+    window.addEventListener('novo-envio-uniformes', handleAtualizacaoEnvios);
+    window.addEventListener('envio-uniformes-recebido', handleAtualizacaoEnvios);
+    window.addEventListener('mudanca-envios-uniformes', handleAtualizacaoEnvios);
+    window.addEventListener('uniformes_movimentacao_realizada', handleAtualizacaoEnvios);
+    window.addEventListener('storage', handleAtualizacaoEnvios);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('novo-envio-uniformes', handleAtualizacaoEnvios);
+      window.removeEventListener('envio-uniformes-recebido', handleAtualizacaoEnvios);
+      window.removeEventListener('mudanca-envios-uniformes', handleAtualizacaoEnvios);
+      window.removeEventListener('uniformes_movimentacao_realizada', handleAtualizacaoEnvios);
+      window.removeEventListener('storage', handleAtualizacaoEnvios);
+    };
+  }, [isUserAdmin, filialUsuario, filialEfetiva]);
+
+  const handleAbrirEntrada = () => {
+    setRascunhoAtivo(null);
+    setModalEntradaAberto(true);
+  };
+
+  const handleAbrirEntrega = () => {
+    setRascunhoAtivo(null);
+    setModalEntregaAberto(true);
+  };
+
+  const handleAbrirEnvioEmMassa = () => {
+    setRascunhoAtivo(null);
+    setModalEnvioEmMassaAberto(true);
+  };
+
+  const handleAbrirSaidaDescarte = () => {
+    setRascunhoAtivo(null);
+    setModalSaidaDescarteAberto(true);
+  };
+
+  const handleRetomarRascunho = (r) => {
+    setRascunhoAtivo(r);
+    if (r.tipo === 'ENTREGA') {
+      setModalEntregaAberto(true);
+    } else if (r.tipo === 'ENTRADA') {
+      setModalEntradaAberto(true);
+    } else if (r.tipo === 'BAIXA') {
+      setModalSaidaDescarteAberto(true);
+    } else if (r.tipo === 'ENVIO_MASSA') {
+      setModalEnvioEmMassaAberto(true);
+    }
+  };
+
+  const handleSolicitarDescarteRascunho = (e, r) => {
+    e.stopPropagation();
+    setModalDescarteRascunho({
+      isOpen: true,
+      rascunho: r,
+    });
+  };
+
+  const handleConfirmarDescarteRascunho = () => {
+    if (modalDescarteRascunho.rascunho?.id) {
+      excluirRascunhoUniforme(modalDescarteRascunho.rascunho.id);
+      carregarRascunhos();
+    }
+    setModalDescarteRascunho({ isOpen: false, rascunho: null });
+  };
 
   const handleSalvarEntrada = async (dados) => {
     await cadastrarEntradaUniforme(dados);
@@ -77,25 +412,87 @@ export default function ControleUniformesPage() {
   const handleSalvarEnvioEmMassa = async (dados) => {
     await cadastrarEnvioEmMassaUniforme(dados);
     await carregarDados();
+    await carregarEnvios();
   };
+
+  // Estoque base visível respeitando a filial do usuário (ou filtro do Admin)
+  // No cluster compartilhado (Filiais 1, 4, 6 e 7), todos visualizam exatamente o mesmo estoque consolidado
+  const estoqueBaseVisivel = useMemo(() => {
+    if (!filialEfetiva) return estoque;
+    if (ehFilialCompartilhadaUniformes(filialEfetiva)) {
+      return estoque.filter((item) =>
+        ehFilialCompartilhadaUniformes(item.filial || 'Filial 1')
+      );
+    }
+    return estoque.filter(
+      (item) => normalizarNomeFilial(item.filial || 'Filial 1') === filialEfetiva
+    );
+  }, [estoque, filialEfetiva]);
+
+  // Monitoramento e Alertas de Estoque Baixo (<= 10 unidades) com Disparo para Bot WhatsApp
+  useEffect(() => {
+    if (!estoqueBaseVisivel || estoqueBaseVisivel.length === 0) return;
+
+    const mapTotalPorDep = {};
+    const listaDeps = getListaDepartamentos();
+    listaDeps.forEach((dep) => {
+      mapTotalPorDep[dep] = { departamento: dep, totalGeral: 0, totalNovos: 0, totalUsados: 0, tamanhos: {} };
+    });
+
+    estoqueBaseVisivel.forEach((item) => {
+      const dep = item.departamento || 'Outro';
+      if (!mapTotalPorDep[dep]) {
+        mapTotalPorDep[dep] = { departamento: dep, totalGeral: 0, totalNovos: 0, totalUsados: 0, tamanhos: {} };
+      }
+      const n = Number(item.estado_novo_qtd) || 0;
+      const u = Number(item.estado_usado_qtd) || 0;
+      const tot = Number(item.total_qtd) || (n + u);
+      mapTotalPorDep[dep].totalNovos += n;
+      mapTotalPorDep[dep].totalUsados += u;
+      mapTotalPorDep[dep].totalGeral += tot;
+
+      const tam = String(item.tamanho || 'Único').trim();
+      if (!mapTotalPorDep[dep].tamanhos[tam]) {
+        mapTotalPorDep[dep].tamanhos[tam] = { novos: 0, usados: 0, total: 0 };
+      }
+      mapTotalPorDep[dep].tamanhos[tam].novos += n;
+      mapTotalPorDep[dep].tamanhos[tam].usados += u;
+      mapTotalPorDep[dep].tamanhos[tam].total += tot;
+    });
+
+    const listaGeralDeps = Object.values(mapTotalPorDep);
+
+    verificarEstoqueBaixoUniformes(listaGeralDeps, filialEfetiva).then((resultado) => {
+      if (resultado) {
+        const criticos = resultado.departamentosCriticos || [];
+        setDepartamentosCriticosAlerta(criticos);
+
+        // A toda vez que abrir a tela uniformes, se houver departamentos com estoque baixo (<= 10 un), abre o modal de alerta
+        if (criticos.length > 0 && (!alertouNaAberturaTelaRef.current || resultado.disparouAlerta)) {
+          alertouNaAberturaTelaRef.current = true;
+          setModalEstoqueBaixoAberto(true);
+        }
+      }
+    });
+  }, [estoqueBaseVisivel, filialEfetiva]);
 
   // Cálculos de Métricas
   const totalGeral = useMemo(() => {
-    return estoque.reduce((acc, item) => acc + (Number(item.total_qtd) || 0), 0);
-  }, [estoque]);
+    return estoqueBaseVisivel.reduce((acc, item) => acc + (Number(item.total_qtd) || 0), 0);
+  }, [estoqueBaseVisivel]);
 
   const totalNovos = useMemo(() => {
-    return estoque.reduce((acc, item) => acc + (Number(item.estado_novo_qtd) || 0), 0);
-  }, [estoque]);
+    return estoqueBaseVisivel.reduce((acc, item) => acc + (Number(item.estado_novo_qtd) || 0), 0);
+  }, [estoqueBaseVisivel]);
 
   const totalUsados = useMemo(() => {
-    return estoque.reduce((acc, item) => acc + (Number(item.estado_usado_qtd) || 0), 0);
-  }, [estoque]);
+    return estoqueBaseVisivel.reduce((acc, item) => acc + (Number(item.estado_usado_qtd) || 0), 0);
+  }, [estoqueBaseVisivel]);
 
   const totalDepartamentos = useMemo(() => {
-    const deps = new Set(estoque.map((i) => i.departamento).filter(Boolean));
+    const deps = new Set(estoqueBaseVisivel.map((i) => i.departamento).filter(Boolean));
     return deps.size || getListaDepartamentos().length;
-  }, [estoque]);
+  }, [estoqueBaseVisivel]);
 
   // Ícones e cores para cada setor
   const getIconeDepartamento = (dep) => {
@@ -116,10 +513,11 @@ export default function ControleUniformesPage() {
     if (d.includes('administrativo')) return { icon: '💼', color: '#64748b', bg: 'rgba(100, 116, 139, 0.15)' };
     if (d.includes('ti')) return { icon: '💻', color: '#00d2ff', bg: 'rgba(0, 210, 255, 0.15)' };
     if (d.includes('prevenção') || d.includes('prevencao')) return { icon: '🛡️', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.15)' };
+    if (d.includes('limpeza')) return { icon: '🧹', color: '#10b981', bg: 'rgba(16, 185, 129, 0.15)' };
     return { icon: '👔', color: '#94a3b8', bg: 'rgba(148, 163, 184, 0.15)' };
   };
 
-  // Agrupamento em Tempo Real por Departamentos (Dashboard Containers)
+  // Agrupamento em Tempo Real por Departamentos (Dashboard Containers) filtrado pela Filial
   const resumoPorDepartamento = useMemo(() => {
     const map = {};
     const listaDepsOficiais = getListaDepartamentos();
@@ -135,8 +533,8 @@ export default function ControleUniformesPage() {
       };
     });
 
-    // Popula com dados reais do estoque em tempo real
-    estoque.forEach((item) => {
+    // Popula com dados reais do estoque visível para a filial
+    estoqueBaseVisivel.forEach((item) => {
       const dep = item.departamento || 'Outro';
       if (!map[dep]) {
         map[dep] = {
@@ -168,12 +566,12 @@ export default function ControleUniformesPage() {
     let lista = Object.values(map);
 
     // Filtros
-    if (filtroDepartamento) {
-      lista = lista.filter((d) => d.departamento === filtroDepartamento);
+    if (appliedDepartamento) {
+      lista = lista.filter((d) => d.departamento === appliedDepartamento);
     }
 
-    if (busca.trim()) {
-      const term = busca.toLowerCase();
+    if (appliedBusca.trim()) {
+      const term = appliedBusca.toLowerCase();
       lista = lista.filter((d) =>
         d.departamento.toLowerCase().includes(term) ||
         Object.keys(d.tamanhos).some((t) => t.toLowerCase().includes(term))
@@ -186,22 +584,31 @@ export default function ControleUniformesPage() {
       lista = lista.filter((d) => d.totalUsados > 0);
     }
 
+    // Ordenação alfabética dos containers
+    lista.sort((a, b) => a.departamento.localeCompare(b.departamento, 'pt-BR', { sensitivity: 'base' }));
+
     return lista;
-  }, [estoque, filtroDepartamento, busca, abaAtiva]);
+  }, [estoqueBaseVisivel, appliedDepartamento, appliedBusca, abaAtiva]);
 
   // Filtros aplicados no Estoque
   const estoqueFiltrado = useMemo(() => {
     return estoque.filter((item) => {
-      const term = busca.toLowerCase();
+      const term = appliedBusca.toLowerCase();
       const matchBusca =
         !term ||
         item.departamento?.toLowerCase().includes(term) ||
         item.tamanho?.toLowerCase().includes(term) ||
         item.fabricante_principal?.toLowerCase().includes(term);
 
-      const matchDep = !filtroDepartamento || item.departamento === filtroDepartamento;
-      const matchTam = !filtroTamanho || item.tamanho === filtroTamanho;
-      const matchFab = !filtroFabricante || item.fabricante_principal === filtroFabricante;
+      const itemFilial = normalizarNomeFilial(item.filial || 'Filial 1');
+      const matchFilial =
+        !filialEfetiva ||
+        (ehFilialCompartilhadaUniformes(filialEfetiva)
+          ? ehFilialCompartilhadaUniformes(itemFilial)
+          : itemFilial === filialEfetiva);
+      const matchDep = !appliedDepartamento || item.departamento === appliedDepartamento;
+      const matchTam = !appliedTamanho || item.tamanho === appliedTamanho;
+      const matchFab = !appliedFabricante || item.fabricante_principal === appliedFabricante;
 
       if (abaAtiva === 'novos' && (!item.estado_novo_qtd || item.estado_novo_qtd <= 0)) {
         return false;
@@ -210,31 +617,61 @@ export default function ControleUniformesPage() {
         return false;
       }
 
-      return matchBusca && matchDep && matchTam && matchFab;
+      return matchBusca && matchFilial && matchDep && matchTam && matchFab;
     });
-  }, [estoque, busca, filtroDepartamento, filtroTamanho, filtroFabricante, abaAtiva]);
+  }, [estoque, appliedBusca, filialEfetiva, appliedDepartamento, appliedTamanho, appliedFabricante, abaAtiva]);
 
   // Filtros aplicados no Histórico de Movimentações
   const movimentacoesFiltradas = useMemo(() => {
     return movimentacoes.filter((mov) => {
-      const term = busca.toLowerCase();
+      const term = appliedBusca.toLowerCase();
       const matchBusca =
         !term ||
         mov.departamento?.toLowerCase().includes(term) ||
         mov.tamanho?.toLowerCase().includes(term) ||
+        mov.colaborador?.toLowerCase().includes(term) ||
+        mov.funcao?.toLowerCase().includes(term) ||
         mov.fabricante?.toLowerCase().includes(term) ||
         mov.responsavel?.toLowerCase().includes(term);
 
-      const matchDep = !filtroDepartamento || mov.departamento === filtroDepartamento;
-      const matchTam = !filtroTamanho || mov.tamanho === filtroTamanho;
-      const matchFab = !filtroFabricante || mov.fabricante === filtroFabricante;
+      const movFilial = normalizarNomeFilial(mov.filial || 'Filial 1');
+      const matchFilial =
+        !filialEfetiva ||
+        (ehFilialCompartilhadaUniformes(filialEfetiva)
+          ? ehFilialCompartilhadaUniformes(movFilial)
+          : movFilial === filialEfetiva);
+      const matchDep = !appliedDepartamento || mov.departamento === appliedDepartamento;
+      const matchTam = !appliedTamanho || mov.tamanho === appliedTamanho;
+      const matchFab = !appliedFabricante || mov.fabricante === appliedFabricante;
 
-      return matchBusca && matchDep && matchTam && matchFab;
+      let matchData = true;
+      if (appliedDataInicio || appliedDataFim) {
+        const dIso = mov.data ? String(mov.data).slice(0, 10) : '';
+        if (appliedDataInicio && dIso && dIso < appliedDataInicio) matchData = false;
+        if (appliedDataFim && dIso && dIso > appliedDataFim) matchData = false;
+      }
+
+      return matchBusca && matchFilial && matchDep && matchTam && matchFab && matchData;
     });
-  }, [movimentacoes, busca, filtroDepartamento, filtroTamanho, filtroFabricante]);
+  }, [movimentacoes, appliedBusca, filialEfetiva, appliedDepartamento, appliedTamanho, appliedFabricante, appliedDataInicio, appliedDataFim]);
+
+  // Fichas dos Colaboradores que já receberam uniformes (com protocolo oficial FU-YYYY-XXXXX)
+  const fichasColaboradores = useMemo(() => {
+    return obterFichasColaboradoresUniformes('');
+  }, [movimentacoes]);
+
+  // Sincroniza em background as fichas de uniformes diretamente no banco de dados MySQL
+  useEffect(() => {
+    if (fichasColaboradores && fichasColaboradores.length > 0) {
+      sincronizarFichasComBanco(fichasColaboradores).catch(() => {});
+    }
+  }, [fichasColaboradores]);
 
   return (
     <div className="uniformes-container">
+      {/* Banner de Plantonista T.I Ativo aos fins de semana e feriados */}
+      <BannerPlantonistaTI />
+
       {/* Cabeçalho */}
       <div className="uniformes-header">
         <div className="uniformes-header-title">
@@ -246,20 +683,53 @@ export default function ControleUniformesPage() {
         </div>
 
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+          {/* Botão Oficial: Ler QR Code */}
+          <button
+            type="button"
+            className="btn-qrcode-scanner"
+            onClick={() => setModalLeitorQRAberto(true)}
+            style={{
+              background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+              color: '#38bdf8',
+              border: '1px solid #38bdf8',
+              padding: '10px 16px',
+              borderRadius: '8px',
+              fontSize: '13.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              boxShadow: '0 4px 14px rgba(56, 189, 248, 0.25)',
+              transition: 'all 0.2s',
+            }}
+            title="Abrir Leitor de QR Code para ler termos de entrega, transferências ou laudos"
+          >
+            <span>📷</span> Ler QR Code
+          </button>
+
           {/* 1. Cadastrar Entrada de Uniforme */}
           <button
             type="button"
             className="btn-cadastrar-uniforme"
-            onClick={() => setModalEntradaAberto(true)}
+            onClick={handleAbrirEntrada}
           >
             <span>➕</span> Cadastrar Entrada de Uniforme
+            {rascunhosEntrada.length > 0 && (
+              <span
+                className="badge-rascunhos-btn entrada"
+                title={`${rascunhosEntrada.length} rascunho(s) de entrada pendente(s)`}
+              >
+                {rascunhosEntrada.length} {rascunhosEntrada.length === 1 ? 'rascunho' : 'rascunhos'}
+              </span>
+            )}
           </button>
 
           {/* 2. Entrega de Uniforme */}
           <button
             type="button"
             className="btn-entrega-uniforme"
-            onClick={() => setModalEntregaAberto(true)}
+            onClick={handleAbrirEntrega}
             style={{
               background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
               color: '#ffffff',
@@ -277,13 +747,61 @@ export default function ControleUniformesPage() {
             }}
           >
             <span>📦</span> Entrega de Uniforme
+            {rascunhosEntrega.length > 0 && (
+              <span
+                className="badge-rascunhos-btn entrega"
+                title={`${rascunhosEntrega.length} rascunho(s) de entrega pendente(s)`}
+              >
+                {rascunhosEntrega.length} {rascunhosEntrega.length === 1 ? 'rascunho' : 'rascunhos'}
+              </span>
+            )}
+          </button>
+
+          {/* 2.1. Botão Ficha de Uniformes */}
+          <button
+            type="button"
+            className="btn-ficha-uniforme"
+            onClick={() => setModalFichasAberto(true)}
+            style={{
+              background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
+              color: '#ffffff',
+              border: '1px solid #38bdf8',
+              padding: '10px 18px',
+              borderRadius: '8px',
+              fontSize: '13.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              transition: 'all 0.25s ease',
+              boxShadow: '0 4px 14px rgba(2, 132, 199, 0.35)',
+            }}
+            title="Abrir a Ficha de Uniformes dos Colaboradores, registrar entregas adicionais, trocas de peças e termos de responsabilidade"
+          >
+            <span>📋</span> Ficha de Uniformes
+            {fichasColaboradores.length > 0 && (
+              <span
+                style={{
+                  background: 'rgba(255, 255, 255, 0.22)',
+                  color: '#ffffff',
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  padding: '2px 7px',
+                  borderRadius: '10px',
+                }}
+                title={`${fichasColaboradores.length} colaborador(es) com uniforme registrado`}
+              >
+                {fichasColaboradores.length}
+              </span>
+            )}
           </button>
 
           {/* 3. Envio de Uniformes em Massa */}
           <button
             type="button"
             className="btn-envio-massa-uniforme"
-            onClick={() => setModalEnvioEmMassaAberto(true)}
+            onClick={handleAbrirEnvioEmMassa}
             style={{
               background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
               color: '#ffffff',
@@ -301,6 +819,14 @@ export default function ControleUniformesPage() {
             }}
           >
             <span>🚚</span> Envio de Uniformes em Massa
+            {rascunhosEnvio.length > 0 && (
+              <span
+                className="badge-rascunhos-btn envio"
+                title={`${rascunhosEnvio.length} rascunho(s) de envio em massa pendente(s)`}
+              >
+                {rascunhosEnvio.length} {rascunhosEnvio.length === 1 ? 'rascunho' : 'rascunhos'}
+              </span>
+            )}
           </button>
 
           {/* 4. Departamentos */}
@@ -330,7 +856,7 @@ export default function ControleUniformesPage() {
           <button
             type="button"
             className="btn-saida-descarte-uniforme"
-            onClick={() => setModalSaidaDescarteAberto(true)}
+            onClick={handleAbrirSaidaDescarte}
             style={{
               background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
               color: '#ffffff',
@@ -348,6 +874,14 @@ export default function ControleUniformesPage() {
             }}
           >
             <span>🗑️</span> Saída de Uniforme
+            {rascunhosBaixa.length > 0 && (
+              <span
+                className="badge-rascunhos-btn baixa"
+                title={`${rascunhosBaixa.length} rascunho(s) de baixa/descarte pendente(s)`}
+              >
+                {rascunhosBaixa.length} {rascunhosBaixa.length === 1 ? 'rascunho' : 'rascunhos'}
+              </span>
+            )}
           </button>
 
           {/* 6. Relatório de Uniformes */}
@@ -373,8 +907,286 @@ export default function ControleUniformesPage() {
           >
             <span>📋</span> Relatório de Uniformes
           </button>
+
+          {/* 7. Alerta de Estoque Baixo (quando houver departamentos <= 10 un) */}
+          {departamentosCriticosAlerta.length > 0 && (
+            <button
+              type="button"
+              className="btn-alerta-estoque-baixo-uniformes"
+              onClick={() => setModalEstoqueBaixoAberto(true)}
+              style={{
+                background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)',
+                color: '#ffffff',
+                border: '1px solid #f87171',
+                padding: '10px 18px',
+                borderRadius: '8px',
+                fontSize: '13.5px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                transition: 'all 0.25s ease',
+                boxShadow: '0 4px 14px rgba(239, 68, 68, 0.45)',
+              }}
+              title="Clique para ver os departamentos com estoque baixo"
+            >
+              <span>⚠️</span> Estoque Baixo ({departamentosCriticosAlerta.length})
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Alerta de Cargas / Envios de Uniformes a Caminho */}
+      {enviosPendentes.length > 0 && (
+        <div className="alerta-envios-a-caminho-container">
+          {enviosPendentes.map((env) => (
+            <div key={env.id || env.numeroEnvio} className="alerta-envio-card">
+              <div className="alerta-envio-info">
+                <span className="alerta-envio-icone">🚚</span>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '3px', flexWrap: 'wrap' }}>
+                    <span className="alerta-envio-badge">🚨 Carga a Caminho</span>
+                    <span className="alerta-envio-origem">
+                      Remessa de {env.filialOrigem} ➔ {env.filialDestino}
+                    </span>
+                    <span className="alerta-envio-data">
+                      {env.dataEnvio ? new Date(env.dataEnvio).toLocaleString('pt-BR') : ''}
+                    </span>
+                  </div>
+                  <p className="alerta-envio-resumo">
+                    <strong>{env.totalPecas || (env.itens || []).reduce((a, b) => a + Number(b.quantidade || 0), 0)} peças</strong> enviadas por {env.enviadoPor || 'Matriz'}.
+                    {env.motorista && <span> | Motorista / Portador: <strong>{env.motorista}</strong></span>}
+                    {env.quemIraReceber && <span> | Destinado a: <strong>{env.quemIraReceber}</strong></span>}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="btn-confirmar-recebimento-envio"
+                onClick={() => {
+                  setEnvioSelecionadoParaReceber(env);
+                  setModalReceberEnvioAberto(true);
+                }}
+              >
+                <span>📦</span> Receber e Integrar ao Estoque
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Seção / Campo Unificado de Processos e Rascunhos em Andamento (Em Destaque no Topo) */}
+      {rascunhos.length > 0 && (
+        <div className="uniformes-rascunhos-container">
+          <div className="uniformes-rascunhos-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div className="uniformes-rascunhos-icon-wrapper">
+                <span style={{ fontSize: '18px' }}>📝</span>
+              </div>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <h3 style={{ margin: 0, fontSize: '15px', color: '#f8fafc', fontWeight: 700 }}>
+                    Processos & Rascunhos em Andamento
+                  </h3>
+                  <span className="uniformes-rascunho-badge-count">
+                    {rascunhos.length} {rascunhos.length === 1 ? 'pendente' : 'pendentes'}
+                  </span>
+                </div>
+                <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#94a3b8' }}>
+                  Entregas e processos iniciados que ainda não foram finalizados. Clique para retomar e concluir o preenchimento a qualquer momento.
+                </p>
+              </div>
+            </div>
+
+            {/* Abas de Filtro por Tipo de Rascunho */}
+            <div className="uniformes-rascunhos-filtros">
+              <button
+                type="button"
+                className={`rascunho-filtro-btn ${filtroTipoRascunho === 'TODOS' ? 'active' : ''}`}
+                onClick={() => setFiltroTipoRascunho('TODOS')}
+              >
+                Todos ({rascunhos.length})
+              </button>
+              {rascunhosEntrega.length > 0 && (
+                <button
+                  type="button"
+                  className={`rascunho-filtro-btn ${filtroTipoRascunho === 'ENTREGA' ? 'active' : ''}`}
+                  onClick={() => setFiltroTipoRascunho('ENTREGA')}
+                >
+                  📦 Entregas Pendentes ({rascunhosEntrega.length})
+                </button>
+              )}
+              {rascunhosEntrada.length > 0 && (
+                <button
+                  type="button"
+                  className={`rascunho-filtro-btn ${filtroTipoRascunho === 'ENTRADA' ? 'active' : ''}`}
+                  onClick={() => setFiltroTipoRascunho('ENTRADA')}
+                >
+                  ➕ Entradas ({rascunhosEntrada.length})
+                </button>
+              )}
+              {rascunhosBaixa.length > 0 && (
+                <button
+                  type="button"
+                  className={`rascunho-filtro-btn ${filtroTipoRascunho === 'BAIXA' ? 'active' : ''}`}
+                  onClick={() => setFiltroTipoRascunho('BAIXA')}
+                >
+                  🗑️ Baixas ({rascunhosBaixa.length})
+                </button>
+              )}
+              {rascunhosEnvio.length > 0 && (
+                <button
+                  type="button"
+                  className={`rascunho-filtro-btn ${filtroTipoRascunho === 'ENVIO_MASSA' ? 'active' : ''}`}
+                  onClick={() => setFiltroTipoRascunho('ENVIO_MASSA')}
+                >
+                  🚚 Envios ({rascunhosEnvio.length})
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="uniformes-rascunhos-grid">
+            {rascunhosFiltrados.map((r) => {
+              const isEntrega = r.tipo === 'ENTREGA';
+              const isEntrada = r.tipo === 'ENTRADA';
+              const isBaixa = r.tipo === 'BAIXA';
+              const isEnvio = r.tipo === 'ENVIO_MASSA';
+
+              const tipoLabel = isEntrega
+                ? '📦 Entrega Pendente'
+                : isEntrada
+                  ? '➕ Entrada'
+                  : isBaixa
+                    ? '🗑️ Baixa / Avaria'
+                    : '🚚 Envio Filiais';
+
+              const tipoBadgeClass = isEntrega
+                ? 'entrega'
+                : isEntrada
+                  ? 'entrada'
+                  : isBaixa
+                    ? 'baixa'
+                    : 'envio';
+
+              const btnRetomarClass = isEntrega
+                ? ''
+                : isEntrada
+                  ? 'entrada'
+                  : isBaixa
+                    ? 'baixa'
+                    : 'envio';
+
+              const btnRetomarTexto = isEntrega
+                ? '⚡ Continuar & Finalizar'
+                : isEntrada
+                  ? '✏️ Retomar Entrada'
+                  : isBaixa
+                    ? '✏️ Retomar Baixa'
+                    : '✏️ Retomar Envio';
+
+              return (
+                <div
+                  key={r.id}
+                  className={`uniformes-rascunho-card ${tipoBadgeClass}`}
+                  onClick={() => handleRetomarRascunho(r)}
+                  title="Clique para retomar este processo e finalizar"
+                >
+                  <div className="uniformes-rascunho-card-header">
+                    <span className={`rascunho-tipo-badge ${tipoBadgeClass}`}>
+                      {tipoLabel}
+                    </span>
+
+                    <button
+                      type="button"
+                      className="btn-descartar-rascunho-card"
+                      onClick={(e) => handleSolicitarDescarteRascunho(e, r)}
+                      title="Descartar este rascunho"
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                    <div className="uniformes-rascunho-avatar">
+                      {isEntrega ? '👤' : isEntrada ? '📥' : isBaixa ? '⚠️' : '🏢'}
+                    </div>
+                    <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <span className="uniformes-rascunho-nome">
+                        {r.identificador || r.dados?.nome || 'Colaborador não informado'}
+                      </span>
+                      <div className="uniformes-rascunho-sub">
+                        {r.detalhes || `${r.dados?.departamento || 'Setor'} • Tam: ${r.dados?.tamanho || 'M'} • ${r.dados?.quantidade || 1} un`}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="uniformes-rascunho-tags">
+                    {r.dados?.departamento && (
+                      <span className="rascunho-tag tag-dep">
+                        🏢 {r.dados.departamento}
+                      </span>
+                    )}
+                    {r.dados?.tamanho && (
+                      <span className="rascunho-tag tag-tam">
+                        📏 {r.dados.tamanho}
+                      </span>
+                    )}
+                    {r.dados?.estado && (
+                      <span className="rascunho-tag tag-estado">
+                        {r.dados.estado === 'Novo' ? '✨ Novo' : '🔄 Usado'}
+                      </span>
+                    )}
+                    {r.dados?.quantidade && (
+                      <span className="rascunho-tag tag-qtd">
+                        🔢 {r.dados.quantidade} un
+                      </span>
+                    )}
+                    {r.dados?.matricula && (
+                      <span className="rascunho-tag tag-dep">
+                        🏷️ Matrícula: {r.dados.matricula}
+                      </span>
+                    )}
+                    {r.dados?.trocaDevolucao && (
+                      <span className="rascunho-tag tag-troca">
+                        🔄 C/ Devolução
+                      </span>
+                    )}
+                    {(r.dados?.filial || r.filial) && (
+                      <span className="rascunho-tag tag-dep" style={{ color: '#fbbf24', borderColor: '#d97706' }}>
+                        {(r.dados?.filial || r.filial).includes('Fazenda') ? '🌾' : '🏢'} {r.dados?.filial || r.filial}
+                      </span>
+                    )}
+                    {isEnvio && r.dados?.itens && (
+                      <span className="rascunho-tag tag-tam">
+                        📦 {r.dados.itens.length} {r.dados.itens.length === 1 ? 'item' : 'itens'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="uniformes-rascunho-card-footer">
+                    <span className="uniformes-rascunho-data">
+                      🕒 {r.atualizadoEm ? new Date(r.atualizadoEm).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : 'Recente'}
+                    </span>
+                    <button
+                      type="button"
+                      className={`btn-retomar-rascunho ${btnRetomarClass}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleRetomarRascunho(r);
+                      }}
+                    >
+                      {btnRetomarTexto}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Cards de Métricas */}
       <div className="uniformes-stats-grid">
@@ -507,59 +1319,295 @@ export default function ControleUniformesPage() {
           )}
         </div>
 
-        {/* Filtros */}
-        <div className="uniformes-filters-row">
-          <input
-            type="text"
-            className="uniformes-input"
-            placeholder="🔍 Buscar por departamento, tamanho, fabricante..."
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-          />
+        {/* Barra de Ações: Botão Buscar, Limpar Filtros e Contador */}
+        <div className="prevencao-filter-toolbar" style={{ marginTop: '12px', marginBottom: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className={`prevencao-btn-buscar-toggle ${mostrarFiltros ? 'aberto' : ''} ${temFiltroAtivo ? 'filtro-ativo' : ''}`}
+              onClick={() => setMostrarFiltros((prev) => !prev)}
+              title="Clique para abrir ou fechar o painel de filtros e pesquisa inteligente"
+            >
+              <span style={{ fontSize: '15px' }}>🔍</span>
+              <span>Buscar</span>
+              <span className="prevencao-btn-toggle-arrow">{mostrarFiltros ? '▲' : '▼'}</span>
+              {temFiltroAtivo && (
+                <span className="prevencao-active-filter-pill" title="Filtros ativos no momento">
+                  ● Ativo
+                </span>
+              )}
+            </button>
 
-          <select
-            className="uniformes-select"
-            value={filtroDepartamento}
-            onChange={(e) => setFiltroDepartamento(e.target.value)}
-          >
-            <option value="">🏢 Todos os Departamentos</option>
-            {getListaDepartamentos().map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
+            {temFiltroAtivo && (
+              <button
+                type="button"
+                className="prevencao-filter-clear-btn"
+                onClick={handleLimparTodosFiltros}
+                title="Limpar todos os filtros aplicados"
+              >
+                🧹 Limpar Filtros
+              </button>
+            )}
+          </div>
 
-          <select
-            className="uniformes-select"
-            value={filtroTamanho}
-            onChange={(e) => setFiltroTamanho(e.target.value)}
-          >
-            <option value="">📏 Todos os Tamanhos</option>
-            {getTamanhosPorDepartamento(filtroDepartamento).map((t) => (
-              <option key={t} value={t}>
-                {t.startsWith('Boné') ? '🧢 ' : ''}{t}
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="uniformes-select"
-            value={filtroFabricante}
-            onChange={(e) => setFiltroFabricante(e.target.value)}
-          >
-            <option value="">🏭 Todos os Fabricantes</option>
-            {FABRICANTES_PADRAO.filter((f) => f !== 'Outro').map((f) => (
-              <option key={f} value={f}>
-                {f}
-              </option>
-            ))}
-          </select>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <span className="prevencao-filter-badge-info">
+              📊 <strong>{abaAtiva === 'movimentacoes' ? movimentacoesFiltradas.length : estoqueFiltrado.length}</strong> registro(s) listado(s)
+            </span>
+          </div>
         </div>
+
+        {/* Painel Expansível de Filtros & Busca Inteligente */}
+        {mostrarFiltros && (
+          <div className="prevencao-filter-panel" style={{ marginTop: '12px', marginBottom: 0 }}>
+            {/* Linha 1: Input de Busca, Botão PESQUISAR e Seletores */}
+            <div className="prevencao-filter-row-top">
+              <div className="prevencao-search-wrapper" style={{ flex: '1 1 240px', minWidth: '220px' }}>
+                <span className="prevencao-search-icon">🔍</span>
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  placeholder="Busca por departamento, tamanho, fabricante..."
+                  value={buscaInput}
+                  onChange={(e) => setBuscaInput(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                  className="prevencao-search-input"
+                  title="Digite termos de busca e clique em PESQUISAR (ou pressione Enter)"
+                />
+                {(buscaInput || appliedBusca) && (
+                  <button
+                    type="button"
+                    className="prevencao-search-clear"
+                    onClick={handleSearchClear}
+                    title="Limpar busca"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              {/* Botão PESQUISAR à frente da caixa de busca */}
+              <button
+                type="button"
+                className="prevencao-btn-pesquisar"
+                onClick={handleExecutarPesquisa}
+                title="Pesquisar uniformes e aplicar os filtros selecionados (ou pressione Enter)"
+              >
+                <span>🔍</span>
+                <span>PESQUISAR</span>
+              </button>
+
+              {/* Filtro por Filial (Exclusivo ADMIN para alternar; travado na filial para usuário comum) */}
+              {isUserAdmin ? (
+                <select
+                  value={filtroFilial}
+                  onChange={(e) => setFiltroFilial(e.target.value)}
+                  className="prevencao-filter-select"
+                  title="Filtrar por Filial (Privilégio ADMIN)"
+                >
+                  <option value="">🏢 Todas as Filiais</option>
+                  <option value="Filiais 1, 4, 6 e 7">🏢 Filiais 1, 4, 6 e 7 (Estoque Compartilhado)</option>
+                  {LISTA_FILIAIS_SISTEMA.map((f) => (
+                    <option key={f} value={f}>
+                      {f.includes('Fazenda') ? `🌾 ${f}` : `🏬 ${f}`}
+                      {ehFilialCompartilhadaUniformes(f) ? ' (Estoque Compartilhado)' : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <select
+                  value={filialUsuario}
+                  disabled
+                  className="prevencao-filter-select prevencao-select-locked"
+                  title={
+                    ehCompartilhadaUsuario
+                      ? `🔒 Estoque Unificado (${filialUsuario} • Filiais 1, 4, 6 e 7). Somente ADMIN pode alternar filiais.`
+                      : `🔒 Filtro fixado na sua filial (${filialUsuario}). Somente ADMIN pode alternar filiais.`
+                  }
+                >
+                  <option value={filialUsuario}>
+                    🔒 {filialUsuario} {ehCompartilhadaUsuario ? '• Compartilhado' : '(Sua Filial)'}
+                  </option>
+                </select>
+              )}
+
+              {/* Filtro por Departamento */}
+              <select
+                className="prevencao-filter-select"
+                value={filtroDepartamento}
+                onChange={(e) => setFiltroDepartamento(e.target.value)}
+                title="Filtrar por Departamento"
+              >
+                <option value="">🏢 Todos os Departamentos</option>
+                {getListaDepartamentos().map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+
+              {/* Filtro por Tamanho */}
+              <select
+                className="prevencao-filter-select"
+                value={filtroTamanho}
+                onChange={(e) => setFiltroTamanho(e.target.value)}
+                title="Filtrar por Tamanho"
+              >
+                <option value="">📏 Todos os Tamanhos</option>
+                {getTamanhosPorDepartamento(filtroDepartamento).map((t) => (
+                  <option key={t} value={t}>
+                    {t.startsWith('Boné') ? '🧢 ' : ''}{t}
+                  </option>
+                ))}
+              </select>
+
+              {/* Filtro por Fabricante */}
+              <select
+                className="prevencao-filter-select"
+                value={filtroFabricante}
+                onChange={(e) => setFiltroFabricante(e.target.value)}
+                title="Filtrar por Fabricante"
+              >
+                <option value="">🏭 Todos os Fabricantes</option>
+                {FABRICANTES_PADRAO.filter((f) => f !== 'Outro').map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Linha 2: Filtros por Data / Período e Ações */}
+            <div className="prevencao-filter-row-bottom">
+              <div className="prevencao-date-group">
+                <span style={{ color: '#94a3b8', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                  📅 Período:
+                </span>
+                <input
+                  type="date"
+                  value={filtroDataInicio}
+                  onChange={(e) => setFiltroDataInicio(e.target.value)}
+                  className="prevencao-date-input"
+                  title="Data Início"
+                />
+                <span style={{ color: '#64748b', fontSize: '12px' }}>até</span>
+                <input
+                  type="date"
+                  value={filtroDataFim}
+                  onChange={(e) => setFiltroDataFim(e.target.value)}
+                  className="prevencao-date-input"
+                  title="Data Fim"
+                />
+
+                <button
+                  type="button"
+                  className={`prevencao-quick-date-btn ${filtroDataInicio && filtroDataInicio === filtroDataFim && filtroDataInicio === new Date().toISOString().slice(0, 10) ? 'active' : ''}`}
+                  onClick={() => handleDefinirPeriodo('hoje')}
+                  title="Hoje"
+                >
+                  Hoje
+                </button>
+                <button
+                  type="button"
+                  className="prevencao-quick-date-btn"
+                  onClick={() => handleDefinirPeriodo('7dias')}
+                  title="Últimos 7 dias"
+                >
+                  7 Dias
+                </button>
+                <button
+                  type="button"
+                  className="prevencao-quick-date-btn"
+                  onClick={() => handleDefinirPeriodo('30dias')}
+                  title="Últimos 30 dias"
+                >
+                  30 Dias
+                </button>
+                <button
+                  type="button"
+                  className="prevencao-quick-date-btn"
+                  onClick={() => handleDefinirPeriodo('mes')}
+                  title="Mês atual"
+                >
+                  Este Mês
+                </button>
+
+                {(filtroDataInicio || filtroDataFim) && (
+                  <button
+                    type="button"
+                    className="prevencao-quick-date-btn"
+                    style={{ color: '#f87171' }}
+                    onClick={() => handleDefinirPeriodo('limpar')}
+                    title="Limpar datas selecionadas"
+                  >
+                    ✕ Limpar Datas
+                  </button>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="prevencao-btn-pesquisar"
+                  onClick={handleExecutarPesquisa}
+                  style={{ height: '34px', fontSize: '12px', padding: '0 14px' }}
+                  title="Executar pesquisa e aplicar filtros selecionados"
+                >
+                  🔍 PESQUISAR
+                </button>
+
+                {temFiltroAtivo && (
+                  <button
+                    type="button"
+                    className="prevencao-filter-clear-btn"
+                    onClick={handleLimparTodosFiltros}
+                    title="Limpar todos os filtros aplicados"
+                  >
+                    🧹 Limpar Filtros
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="prevencao-fechar-painel-btn"
+                  onClick={() => setMostrarFiltros(false)}
+                  title="Fechar painel de busca"
+                >
+                  ✕ Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Conteúdo das Abas */}
-      {abaAtiva !== 'movimentacoes' ? (
+      {/* Conteúdo das Abas ou Animação da Ampulheta */}
+      {filtrando ? (
+        <div className="prevencao-hourglass-loading-container">
+          <div className="prevencao-hourglass-card">
+            <div className="prevencao-hourglass-icon-wrapper">
+              <div className="prevencao-hourglass-glow" />
+              <div className="prevencao-hourglass-icon">⏳</div>
+            </div>
+            <h3 className="prevencao-hourglass-title">
+              Filtrando Estoque de Uniformes...
+            </h3>
+            <p className="prevencao-hourglass-subtitle">
+              Pesquisando setores, tamanhos e registros com base nos filtros...
+            </p>
+            <div className="prevencao-hourglass-progress-track">
+              <div
+                className="prevencao-hourglass-progress-bar"
+                style={{
+                  width: `${progressoFiltro}%`,
+                  transition: 'width 0.03s linear',
+                }}
+              />
+            </div>
+            <span className="prevencao-hourglass-timer">Carregando resultado ({progressoFiltro}%)</span>
+          </div>
+        </div>
+      ) : abaAtiva !== 'movimentacoes' ? (
         modoVisual === 'dashboard' ? (
           /* GRADE DE CONTAINERS INDIVIDUAIS DA DASHBOARD (CÁLCULO EM TEMPO REAL) */
           <div className="uniformes-dashboard-grid">
@@ -572,10 +1620,25 @@ export default function ControleUniformesPage() {
               resumoPorDepartamento.map((depData) => {
                 const info = getIconeDepartamento(depData.departamento);
                 const temEstoque = depData.totalGeral > 0;
+                const isEstoqueBaixo = depData.totalGeral <= 10;
                 const tamanhosEntries = Object.entries(depData.tamanhos);
 
                 return (
-                  <div key={depData.departamento} className="dep-container-card">
+                  <div
+                    key={depData.departamento}
+                    className={`dep-container-card ${isEstoqueBaixo ? 'alerta-estoque-baixo-piscando' : ''}`}
+                  >
+                    {/* Faixa chamativa de Alerta quando o departamento está com estoque baixo */}
+                    {isEstoqueBaixo && (
+                      <div className="dep-alerta-banner-ribbon">
+                        <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <span className="dep-exclamacao-alerta-icon">⚠️</span>
+                          <span>ALERTA DE ESTOQUE BAIXO (≤ 10 un)</span>
+                        </span>
+                        <span>{depData.totalGeral} un restantes</span>
+                      </div>
+                    )}
+
                     {/* Topo do Container */}
                     <div>
                       <div className="dep-container-header">
@@ -584,7 +1647,14 @@ export default function ControleUniformesPage() {
                             {info.icon}
                           </div>
                           <div>
-                            <div className="dep-container-name">{depData.departamento}</div>
+                            <div className="dep-container-name" style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                              <span>{depData.departamento}</span>
+                              {isEstoqueBaixo && (
+                                <span className="dep-exclamacao-alerta-icon" title="Atenção: Departamento com estoque baixo (≤ 10 unidades)!">
+                                  ⚠️
+                                </span>
+                              )}
+                            </div>
                             <span style={{ fontSize: '11.5px', color: '#94a3b8' }}>
                               {tamanhosEntries.length} tamanho(s) registrado(s)
                             </span>
@@ -594,12 +1664,38 @@ export default function ControleUniformesPage() {
                         <span
                           className="dep-container-status"
                           style={{
-                            background: temEstoque ? (depData.totalGeral > 5 ? 'rgba(16, 185, 129, 0.15)' : 'rgba(245, 158, 11, 0.15)') : 'rgba(239, 68, 68, 0.15)',
-                            color: temEstoque ? (depData.totalGeral > 5 ? '#34d399' : '#fbbf24') : '#f87171',
-                            border: `1px solid ${temEstoque ? (depData.totalGeral > 5 ? '#10b981' : '#f59e0b') : '#ef4444'}`,
+                            background: isEstoqueBaixo
+                              ? (temEstoque ? 'rgba(245, 158, 11, 0.2)' : 'rgba(239, 68, 68, 0.2)')
+                              : 'rgba(16, 185, 129, 0.15)',
+                            color: isEstoqueBaixo
+                              ? (temEstoque ? '#fbbf24' : '#f87171')
+                              : '#34d399',
+                            border: `1px solid ${
+                              isEstoqueBaixo
+                                ? (temEstoque ? '#f59e0b' : '#ef4444')
+                                : '#10b981'
+                            }`,
+                            fontWeight: isEstoqueBaixo ? 800 : 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
                           }}
                         >
-                          {temEstoque ? (depData.totalGeral > 5 ? '● Saudável' : '⚠️ Estoque Baixo') : '○ Esgotado'}
+                          {isEstoqueBaixo ? (
+                            temEstoque ? (
+                              <>
+                                <span className="dep-exclamacao-alerta-icon" style={{ fontSize: '13px' }}>⚠️</span>
+                                <span>Estoque Baixo ({depData.totalGeral} un)</span>
+                              </>
+                            ) : (
+                              <>
+                                <span>🚫</span>
+                                <span>Esgotado (0 un)</span>
+                              </>
+                            )
+                          ) : (
+                            '● Saudável'
+                          )}
                         </span>
                       </div>
 
@@ -753,11 +1849,13 @@ export default function ControleUniformesPage() {
               <tr>
                 <th>Data / Hora</th>
                 <th>Tipo</th>
+                <th>Filial</th>
                 <th>Departamento</th>
                 <th>Tamanho</th>
                 <th>Quantidade</th>
                 <th>Estado</th>
-                <th>Fabricante</th>
+                <th>Colaborador / Origem</th>
+                <th>Função</th>
                 <th>Responsável</th>
                 <th>Observações</th>
               </tr>
@@ -765,7 +1863,7 @@ export default function ControleUniformesPage() {
             <tbody>
               {movimentacoesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan="9" style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>
+                  <td colSpan="11" style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>
                     Nenhuma movimentação registrada até o momento.
                   </td>
                 </tr>
@@ -778,6 +1876,7 @@ export default function ControleUniformesPage() {
                         {mov.tipo === 'ENTRADA' ? '📥 Entrada' : '📤 Saída'}
                       </span>
                     </td>
+                    <td style={{ fontSize: '12px', color: '#cbd5e1' }}>{mov.filial || '-'}</td>
                     <td>
                       <span className="badge-dep">{mov.departamento}</span>
                     </td>
@@ -790,7 +1889,12 @@ export default function ControleUniformesPage() {
                         {mov.estado}
                       </span>
                     </td>
-                    <td>{mov.fabricante || 'Jucicler'}</td>
+                    <td style={{ fontWeight: 600, color: '#f8fafc' }}>
+                      {mov.colaborador || mov.fabricante || 'Jucicler'}
+                    </td>
+                    <td style={{ color: '#38bdf8', fontWeight: 600, fontSize: '12px' }}>
+                      {mov.funcao ? `📋 ${mov.funcao}` : '-'}
+                    </td>
                     <td>{mov.responsavel || 'Operador'}</td>
                     <td style={{ color: '#94a3b8', fontSize: '12px' }}>{mov.observacoes || '-'}</td>
                   </tr>
@@ -804,39 +1908,102 @@ export default function ControleUniformesPage() {
       {/* Modal de Entrada de Uniforme */}
       <ModalEntradaUniforme
         isOpen={modalEntradaAberto}
-        onClose={() => setModalEntradaAberto(false)}
+        onClose={() => {
+          setModalEntradaAberto(false);
+          setRascunhoAtivo(null);
+          carregarRascunhos();
+        }}
         onSave={handleSalvarEntrada}
+        rascunhoAtivo={rascunhoAtivo?.tipo === 'ENTRADA' ? rascunhoAtivo : null}
+        onRascunhosChange={carregarRascunhos}
+        usuarioFilial={filialUsuario}
+        bloquearFilial={!isUserAdmin}
+      />
+
+      {/* Modal 1: Lista das Fichas de Todos os Colaboradores */}
+      <ModalFichasColaboradores
+        isOpen={modalFichasAberto}
+        onClose={() => setModalFichasAberto(false)}
+        fichas={fichasColaboradores}
+        filialAtual={filialUsuario}
+        onSelecionarColaborador={(colab) => {
+          setColaboradorSelecionadoFicha(colab);
+          setModalFichaIndividualAberto(true);
+        }}
+        onNovoColaborador={() => {
+          setColaboradorSelecionadoFicha(null);
+          setModalFichaIndividualAberto(true);
+        }}
+      />
+
+      {/* Modal 2: Ficha Individual do Colaborador (Entrega / Troca de Uniformes) */}
+      <ModalFichaIndividualColaborador
+        isOpen={modalFichaIndividualAberto}
+        onClose={() => {
+          setModalFichaIndividualAberto(false);
+          setColaboradorSelecionadoFicha(null);
+        }}
+        colaborador={colaboradorSelecionadoFicha}
+        estoque={estoqueBaseVisivel}
+        filialAtual={filialUsuario}
+        onOperacaoSucesso={() => {
+          carregarDados();
+        }}
       />
 
       {/* Modal de Entrega de Uniforme ao Colaborador */}
       <ModalEntregaUniforme
         isOpen={modalEntregaAberto}
-        onClose={() => setModalEntregaAberto(false)}
-        estoque={estoque}
+        onClose={() => {
+          setModalEntregaAberto(false);
+          setRascunhoAtivo(null);
+          carregarRascunhos();
+        }}
+        estoque={estoqueBaseVisivel}
         onSave={handleSalvarEntrega}
+        rascunhoAtivo={rascunhoAtivo?.tipo === 'ENTREGA' ? rascunhoAtivo : null}
+        onRascunhosChange={carregarRascunhos}
+        usuarioFilial={filialUsuario}
+        bloquearFilial={!isUserAdmin}
       />
 
       {/* Modal de Saída de Uniforme por Descarte / Avaria */}
       <ModalSaidaUniformeDescarte
         isOpen={modalSaidaDescarteAberto}
-        onClose={() => setModalSaidaDescarteAberto(false)}
-        estoque={estoque}
+        onClose={() => {
+          setModalSaidaDescarteAberto(false);
+          setRascunhoAtivo(null);
+          carregarRascunhos();
+        }}
+        estoque={estoqueBaseVisivel}
         onSalvarBaixa={handleSalvarBaixaDescarte}
+        rascunhoAtivo={rascunhoAtivo?.tipo === 'BAIXA' ? rascunhoAtivo : null}
+        onRascunhosChange={carregarRascunhos}
+        usuarioFilial={filialUsuario}
+        bloquearFilial={!isUserAdmin}
       />
 
       {/* Modal de Envio de Uniformes em Massa para Filiais */}
       <ModalEnvioEmMassa
         isOpen={modalEnvioEmMassaAberto}
-        onClose={() => setModalEnvioEmMassaAberto(false)}
-        estoque={estoque}
+        onClose={() => {
+          setModalEnvioEmMassaAberto(false);
+          setRascunhoAtivo(null);
+          carregarRascunhos();
+        }}
+        estoque={estoqueBaseVisivel}
         onConfirmarEnvio={handleSalvarEnvioEmMassa}
+        rascunhoAtivo={rascunhoAtivo?.tipo === 'ENVIO_MASSA' ? rascunhoAtivo : null}
+        onRascunhosChange={carregarRascunhos}
+        usuarioFilial={filialUsuario}
+        bloquearFilial={!isUserAdmin}
       />
 
       {/* Modal de Visão Geral por Departamentos */}
       <ModalDepartamentosUniformes
         isOpen={modalDepartamentosAberto}
         onClose={() => setModalDepartamentosAberto(false)}
-        estoque={estoque}
+        estoque={estoqueBaseVisivel}
         onSelecionarDepartamento={(dep) => {
           setFiltroDepartamento(dep);
           setAbaAtiva('consolidado');
@@ -850,8 +2017,87 @@ export default function ControleUniformesPage() {
       <ModalRelatorioUniformes
         isOpen={modalRelatorioUniformesAberto}
         onClose={() => setModalRelatorioUniformesAberto(false)}
-        estoque={estoque}
-        movimentacoes={movimentacoes}
+        estoque={estoqueBaseVisivel}
+        movimentacoes={movimentacoesFiltradas}
+        usuarioFilial={filialUsuario}
+        bloquearFilial={!isUserAdmin}
+      />
+
+      {/* Modal de Confirmação do Sistema para Descarte de Rascunho */}
+      <ModalConfirmacaoSistema
+        isOpen={modalDescarteRascunho.isOpen}
+        onClose={() => setModalDescarteRascunho({ isOpen: false, rascunho: null })}
+        onConfirmar={handleConfirmarDescarteRascunho}
+        titulo="Descartar Rascunho"
+        mensagem={
+          modalDescarteRascunho.rascunho
+            ? `Deseja realmente descartar este rascunho de ${modalDescarteRascunho.rascunho.tipo === 'ENTREGA'
+              ? 'Entrega para '
+              : modalDescarteRascunho.rascunho.tipo === 'ENTRADA'
+                ? 'Entrada de '
+                : modalDescarteRascunho.rascunho.tipo === 'BAIXA'
+                  ? 'Saída / Baixa de '
+                  : 'Envio em Massa de '
+            }"${modalDescarteRascunho.rascunho.identificador || 'este processo'}"? Todas as informações não salvas serão perdidas definitivamente.`
+            : 'Deseja realmente descartar este rascunho?'
+        }
+        textoConfirmar="Sim, Descartar"
+        textoCancelar="Cancelar"
+        tipo="perigo"
+      />
+
+      {/* Modal para Validar Número da Remessa e Integrar ao Estoque */}
+      <ModalReceberEnvioUniforme
+        isOpen={modalReceberEnvioAberto}
+        onClose={() => {
+          setModalReceberEnvioAberto(false);
+          setEnvioSelecionadoParaReceber(null);
+        }}
+        envio={envioSelecionadoParaReceber}
+        usuario={usuario}
+        onSucesso={() => {
+          carregarDados();
+          carregarEnvios();
+        }}
+      />
+
+      {/* Modal Leitor & Scanner de QR Code Oficial */}
+      <ModalLeitorQRCode
+        isOpen={modalLeitorQRAberto}
+        onClose={() => setModalLeitorQRAberto(false)}
+        filtroModulo="uniformes"
+        onDocumentoIdentificado={(doc) => {
+          if (doc?.modulo === 'prevencao' || String(doc?.id || '').toUpperCase().startsWith('OC-')) {
+            setModalLeitorQRAberto(false);
+            const ocId = doc.id || doc.numero || '';
+            navigate(`/prevencao?abrirOc=${encodeURIComponent(ocId)}`);
+            toast.info(`Ocorrência ${ocId} identificada! Abrindo módulo de Prevenção...`);
+            return;
+          }
+
+          const codIdentificado = String(doc?.id || doc?.numero || doc?.payload?.numero || doc?.payload?.id || '').trim();
+          if (codIdentificado) {
+            // Se for um envio em massa a caminho correspondente, abre o modal de validação e recebimento direto
+            const envioMatch = enviosPendentes.find(
+              (e) => String(e.numeroEnvio || '').toUpperCase() === String(codIdentificado || '').toUpperCase()
+            );
+            if (envioMatch) {
+              setModalLeitorQRAberto(false);
+              setEnvioSelecionadoParaReceber(envioMatch);
+              setModalReceberEnvioAberto(true);
+              toast.success(`Guia de Envio #${codIdentificado} localizada! Valide o recebimento.`);
+            }
+          }
+        }}
+      />
+
+      {/* Modal de Alerta de Estoque Baixo (Estilo Manutenção) */}
+      <ModalAlertaEstoqueBaixo
+        isOpen={modalEstoqueBaixoAberto}
+        onClose={() => setModalEstoqueBaixoAberto(false)}
+        departamentosCriticos={departamentosCriticosAlerta}
+        nomeUsuario={usuario?.name || usuario?.nome || 'Usuário'}
+        onAbrirEntrada={handleAbrirEntrada}
       />
     </div>
   );

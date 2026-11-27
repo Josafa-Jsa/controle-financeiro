@@ -133,3 +133,17 @@ export async function deleteOS(req, res) {
     res.status(500).json({ error: 'Erro ao excluir ordem de serviço.' });
   }
 }
+
+export async function deleteAllOS(req, res) {
+  try {
+    const [result] = await pool.query('DELETE FROM ordens_servico');
+    res.json({
+      message: 'Todas as ordens de serviço foram excluídas com sucesso.',
+      affectedRows: result.affectedRows,
+    });
+  } catch (error) {
+    console.error('Erro ao excluir todas as O.S:', error);
+    res.status(500).json({ error: 'Erro ao excluir todas as ordens de serviço.' });
+  }
+}
+

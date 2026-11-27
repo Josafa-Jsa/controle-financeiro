@@ -6,8 +6,10 @@ import { getUser, setUser } from "../../auth/auth";
 import { api } from "../../api/client";
 import { sendTelegramEvent } from "../../utils/telegram";
 import whatsSuporteImg from "../../assets/whatssuporte.jpeg";
-import ModalChatAtendimento from "../../components/Modais/ModalChatAtendimento";
-import "../../components/Visual/chamados.css";
+import ModalChatAtendimento, { emitChatEvent } from './ModalChatAtendimento';
+import { enviarMensagemWhatsAppReal } from "../../services/whatsappWebService";
+import BannerPlantonistaTI from "../../components/BannerPlantonista/BannerPlantonistaTI";
+import './chamados.css';
 
 const EMAILJS_SERVICE_ID = "jsasolucoestecnologicas";
 // const EMAILJS_TEMPLATE_ID = "template_vrnfmrt"; 
@@ -51,12 +53,14 @@ export default function ChamadosClient() {
   // Estados para Edição de Chamado
   const [chamadoParaEditar, setChamadoParaEditar] = useState(null);
   const [editCategoria, setEditCategoria] = useState("Suporte Técnico");
+  const [editPrioridade, setEditPrioridade] = useState("Média");
   const [editWhatsapp, setEditWhatsapp] = useState("");
   const [editAssunto, setEditAssunto] = useState("");
   const [editDescricao, setEditDescricao] = useState("");
   const [editAnexo, setEditAnexo] = useState(null);
 
   const [categoria, setCategoria] = useState("Suporte Técnico");
+  const [prioridade, setPrioridade] = useState("Média");
   const [whatsapp, setWhatsapp] = useState("");
   const [assunto, setAssunto] = useState("");
   const [descricao, setDescricao] = useState("");
@@ -142,6 +146,37 @@ export default function ChamadosClient() {
     };
     window.addEventListener("keydown", handleEsc);
     return () => window.removeEventListener("keydown", handleEsc);
+  }, []);
+
+  // Detecção de solicitação de abertura automática de chamado vinda de outras telas (ex: tela sem acesso)
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      let hp = new URLSearchParams();
+      if (window.location.hash.includes("?")) {
+        hp = new URLSearchParams(window.location.hash.substring(window.location.hash.indexOf("?")));
+      }
+      const abrirNovo =
+        sp.get("abrir") === "1" ||
+        hp.get("abrir") === "1" ||
+        sp.get("novo") === "1" ||
+        hp.get("novo") === "1" ||
+        sp.get("solicitarAcesso") ||
+        hp.get("solicitarAcesso");
+
+      if (abrirNovo) {
+        setShowNovoModal(true);
+        const tela = sp.get("solicitarAcesso") || hp.get("solicitarAcesso");
+        if (tela) {
+          setCategoria("Suporte Técnico");
+          setPrioridade("Alta");
+          setAssunto(`Solicitação de Acesso à tela: ${decodeURIComponent(tela)}`);
+          setDescricao(
+            `Olá equipe técnica, solicito a liberação de acesso à tela "${decodeURIComponent(tela)}" e às suas funcionalidades.`
+          );
+        }
+      }
+    } catch (_) {}
   }, []);
 
   const categorias = [
@@ -269,8 +304,16 @@ export default function ChamadosClient() {
     }
   };
 
+  const handleLimparFormulario = () => {
+    setAssunto("");
+    setDescricao("");
+    setAnexo(null);
+    setPrioridade("Média");
+  };
+
   const handleAbrirPorCategoria = (catNome) => {
-    setCategoria(catNome);
+    setCategoria(catNome || "Suporte Técnico");
+    setPrioridade("Média");
     setAssunto("");
     setDescricao("");
     setAnexo(null);
@@ -382,10 +425,12 @@ export default function ChamadosClient() {
 
       const novoChamado = {
         id: protocolo,
+        protocolo,
         clienteNome,
         clienteEmail,
         whatsapp: whatsapp.trim(),
         categoria,
+        prioridade: prioridade || "Média",
         assunto: assunto.trim(),
         descricao: descricao.trim(),
         anexo: anexo || null,
@@ -397,12 +442,35 @@ export default function ChamadosClient() {
       const atualizados = [novoChamado, ...dataCompleta];
       localStorage.setItem("chamados_db", JSON.stringify(atualizados));
 
-      // Persiste no banco de dados via API
-      api.post("/chamados", novoChamado).catch((e) =>
-        console.warn("Aviso ao persistir chamado no banco via API:", e.message)
-      );
+      // Persiste no banco de dados via API (o backend já envia o WhatsApp para o Admin de forma centralizada)
+      api.post("/chamados", novoChamado).catch(async (e) => {
+        console.warn("Aviso ao persistir chamado no banco via API, usando fallback WhatsApp direto:", e.message);
+        try {
+          await enviarMensagemWhatsAppReal("5565984027342", mensagemWhatsAppAdmin);
+        } catch (_) {}
+      });
 
-      const infoAnexo = anexo ? `\nAnexo: ${anexo.nome} (${anexo.tamanho})` : "";
+      const infoAnexo = anexo ? `\n📎 *Anexo:* ${anexo.nome} (${anexo.tamanho})` : "";
+      
+      // Notificação direta para o WhatsApp do Administrador com todos os dados solicitados
+      const mensagemWhatsAppAdmin = 
+`🎫 *NOVO CHAMADO REGISTRADO - JSA*
+----------------------------------------
+📌 *Protocolo:* #${protocolo}
+👤 *Solicitante:* ${clienteNome}
+📅 *Data de Criação:* ${dataHora}
+⚡ *Prioridade:* ${prioridade || "Média"}
+📂 *Categoria:* ${categoria}
+📱 *WhatsApp do Solicitante:* ${whatsapp.trim()}
+
+📝 *Assunto / Onde está o problema:*
+${assunto.trim()}
+
+📋 *Solicitação / Problema Relatado:*
+${descricao.trim()}${infoAnexo}
+----------------------------------------
+_Notificação gerada automaticamente pela Central de Atendimento JSA._`;
+
       const relacaoSolicitacao =
         `CONFIRMAÇÃO DE ABERTURA DE CHAMADO\n` +
         `----------------------------------------\n` +
@@ -411,6 +479,7 @@ export default function ChamadosClient() {
         `E-mail: ${clienteEmail}\n` +
         `WhatsApp: ${whatsapp.trim()}\n` +
         `Categoria: ${categoria}\n` +
+        `Prioridade: ${prioridade || "Média"}\n` +
         `Assunto: ${assunto.trim()}${infoAnexo}\n` +
         `Data de Abertura: ${dataHora}\n\n` +
         `DESCRIÇÃO DA SOLICITAÇÃO:\n${descricao.trim()}\n\n` +
@@ -427,6 +496,7 @@ export default function ChamadosClient() {
             whatsapp: whatsapp.trim(),
             protocolo: protocolo,
             categoria: categoria,
+            prioridade: prioridade || "Média",
             assunto: assunto.trim(),
             descricao: descricao.trim(),
             message: relacaoSolicitacao,
@@ -443,6 +513,7 @@ export default function ChamadosClient() {
           `Cliente: ${clienteNome} (${clienteEmail})`,
           `WhatsApp: ${whatsapp.trim()}`,
           `Categoria: ${categoria}`,
+          `Prioridade: ${prioridade || "Média"}`,
           `Assunto: ${assunto}`,
           `Descrição: ${descricao}`,
         ];
@@ -478,6 +549,7 @@ export default function ChamadosClient() {
   const handleAbrirEditarChamado = (chamado) => {
     setChamadoParaEditar(chamado);
     setEditCategoria(chamado.categoria || "Suporte Técnico");
+    setEditPrioridade(chamado.prioridade || "Média");
     setEditAssunto(chamado.assunto || "");
     setEditDescricao(chamado.descricao || "");
     setEditWhatsapp(chamado.whatsapp || "");
@@ -505,6 +577,7 @@ export default function ChamadosClient() {
           return {
             ...item,
             categoria: editCategoria,
+            prioridade: editPrioridade || item.prioridade || "Média",
             assunto: editAssunto.trim(),
             descricao: editDescricao.trim(),
             whatsapp: editWhatsapp.trim() || item.whatsapp,
@@ -526,6 +599,7 @@ export default function ChamadosClient() {
 
       api.put(`/chamados/${chamadoParaEditar.id}`, {
         categoria: editCategoria,
+        prioridade: editPrioridade,
         assunto: editAssunto.trim(),
         descricao: editDescricao.trim(),
         anexos: editAnexo ? [editAnexo] : [],
@@ -565,36 +639,70 @@ export default function ChamadosClient() {
     setLoading(true);
     try {
       const dataCompleta = JSON.parse(localStorage.getItem("chamados_db") || "[]");
+      const historico = chamado.respostas || chamado.mensagens || [];
+      const novaResposta = {
+        autor: `Cliente (${clienteNome})`,
+        mensagem: `🚫 CHAMADO CANCELADO\nMotivo: ${motivoLimpo}`,
+        data: dataHora,
+        timestamp: Date.now(),
+      };
+      const novasRespostas = [...historico, novaResposta];
 
       const atualizados = dataCompleta.map((item) => {
-        if (item.id === chamado.id) {
-          const historico = item.respostas || [];
+        if (String(item.id) === String(chamado.id) || String(item.protocolo) === String(chamado.id)) {
           return {
             ...item,
             status: "Cancelado",
             motivoCancelamento: motivoLimpo,
             canceladoPor: clienteNome,
             dataCancelamento: dataHora,
-            respostas: [
-              ...historico,
-              {
-                autor: "Sistema (Cancelamento)",
-                mensagem: `Chamado cancelado pelo cliente ${clienteNome} em ${dataHora}. Motivo: ${motivoLimpo}`,
-                data: dataHora,
-              },
-            ],
+            respostas: novasRespostas,
+            mensagens: novasRespostas,
           };
         }
         return item;
       });
 
       localStorage.setItem("chamados_db", JSON.stringify(atualizados));
-      api.put(`/chamados/${chamado.id}`, {
-        status: "Cancelado",
-        motivoCancelamento: motivoLimpo,
-      }).catch((e) => console.warn("Aviso ao cancelar chamado via API:", e.message));
 
-      carregarChamados(usuario);
+      // Atualiza o estado local imediatamente
+      setChamados((prev) =>
+        prev.map((item) =>
+          String(item.id) === String(chamado.id) || String(item.protocolo) === String(chamado.id)
+            ? {
+                ...item,
+                status: "Cancelado",
+                motivoCancelamento: motivoLimpo,
+                canceladoPor: clienteNome,
+                dataCancelamento: dataHora,
+                respostas: novasRespostas,
+                mensagens: novasRespostas,
+              }
+            : item
+        )
+      );
+
+      // Persiste no banco de dados via API e aguarda confirmação
+      try {
+        await api.put(`/chamados/${chamado.id}`, {
+          status: "Cancelado",
+          motivoCancelamento: motivoLimpo,
+          mensagens: novasRespostas,
+        });
+      } catch (e) {
+        console.warn("Aviso ao cancelar chamado via API:", e.message);
+      }
+
+      // Emite evento para sincronizar administração e modal de chat em tempo real
+      emitChatEvent({
+        tipo: "CHAMADO_CANCELADO",
+        chamadoId: chamado.id,
+        clienteEmail,
+        autor: clienteNome,
+        mensagem: `🚫 Chamado #${chamado.id} cancelado pelo cliente. Motivo: ${motivoLimpo}`,
+        data: dataHora,
+        timestamp: Date.now(),
+      });
 
       // 1. Enviar E-mail de Notificação de Cancelamento ao Usuário via EmailJS
       if (clienteEmail) {
@@ -653,7 +761,7 @@ export default function ChamadosClient() {
         console.error(err);
       }
 
-      toast.info(`O chamado #${chamado.id} foi cancelado com sucesso.`);
+      toast.info(`O chamado #${chamado.id} foi cancelado e excluído da fila de atendimento.`);
     } catch {
       toast.error("Erro ao cancelar o chamado.");
     } finally {
@@ -663,9 +771,14 @@ export default function ChamadosClient() {
     }
   };
 
-  const chamadosFiltrados = chamados.filter((c) =>
-    filtroStatus === "Todos" ? true : c.status === filtroStatus
-  );
+  // Chamados que ficam visíveis na Fila de Atendimento da tela (exclui chamados cancelados)
+  const chamadosNaFila = chamados.filter((c) => c.status !== "Cancelado");
+
+  // Filtro do modal "Meus Chamados"
+  const chamadosFiltrados = chamados.filter((c) => {
+    if (filtroStatus === "Todos") return c.status !== "Cancelado";
+    return c.status === filtroStatus;
+  });
 
   const getStatusBadgeClass = (status) => {
     switch (status) {
@@ -683,6 +796,9 @@ export default function ChamadosClient() {
   return (
     <div className="chamados-hero-container fade-in-page">
       <div className="chamados-client-wrapper">
+        {/* Banner de Plantonista T.I Ativo aos fins de semana e feriados */}
+        <BannerPlantonistaTI />
+
         <div className="chamados-header-section">
           <div className="chamados-icon-header">💬</div>
           <h2 className="chamados-title-center">Central de Atendimento</h2>
@@ -692,6 +808,15 @@ export default function ChamadosClient() {
 
           <div className="chamados-header-actions">
             <button
+              type="button"
+              className="chamados-btn-primary-novo"
+              onClick={() => handleAbrirPorCategoria("Suporte Técnico")}
+              title="Clique para abrir um novo chamado de atendimento"
+            >
+              ➕ Abrir Chamado
+            </button>
+            <button
+              type="button"
               className="chamados-btn-secondary-center"
               onClick={() => setShowMeusModal(true)}
             >
@@ -806,35 +931,35 @@ export default function ChamadosClient() {
         </div>
 
         {/* ====================================================================
-            CONTAINER EM DESTAQUE NA TELA DO USUÁRIO: SEUS CHAMADOS CRIADOS
+            CONTAINER EM DESTAQUE NA TELA DO USUÁRIO: FILA DE ATENDIMENTO
             ==================================================================== */}
         <div className="chamados-client-tickets-container">
           <div className="chamados-client-tickets-header">
             <div className="chamados-client-tickets-title-wrap">
               <span className="chamados-client-tickets-icon">📋</span>
               <div>
-                <h3 className="chamados-client-tickets-title">Seus Chamados Criados</h3>
+                <h3 className="chamados-client-tickets-title">Fila de Atendimento - Seus Chamados</h3>
                 <p className="chamados-client-tickets-sub">
-                  Acompanhe em tempo real suas solicitações, visualize anexos, edite dados ou cancele chamados ativos.
+                  Acompanhe em tempo real suas solicitações ativas, visualize anexos, converse no chat ou cancele chamados. Chamados cancelados são automaticamente excluídos da fila.
                 </p>
               </div>
             </div>
             <div className="chamados-client-tickets-count">
-              Total: <strong>{chamados.length}</strong>
+              Fila Ativa: <strong>{chamadosNaFila.length}</strong>
             </div>
           </div>
 
-          {chamados.length === 0 ? (
+          {chamadosNaFila.length === 0 ? (
             <div className="chamados-client-empty-box">
               <span style={{ fontSize: "36px", marginBottom: "8px" }}>🎫</span>
-              <strong style={{ color: "#fff", fontSize: "15px" }}>Nenhum chamado aberto no momento</strong>
+              <strong style={{ color: "#fff", fontSize: "15px" }}>Nenhum chamado ativo na fila no momento</strong>
               <p style={{ color: "#a1a1aa", fontSize: "13px", margin: "4px 0 0 0" }}>
-                Quando você abrir um chamado em uma das categorias acima, ele aparecerá aqui com o número de protocolo, opções de edição e cancelamento.
+                Quando você abrir um chamado em uma das categorias acima, ele aparecerá aqui na fila com o número de protocolo, opções de chat e cancelamento.
               </p>
             </div>
           ) : (
             <div className="chamados-client-grid-cards">
-              {chamados.map((c) => (
+              {chamadosNaFila.map((c) => (
                 <div key={c.id} className="chamados-client-ticket-item">
                   {/* Header do Card */}
                   <div className="chamados-client-item-header">
@@ -1034,13 +1159,37 @@ export default function ChamadosClient() {
         </div>
       )}
 
-      {/* MODAL: ABRIR CHAMADO */}
+      {/* ====================================================================
+          MODAL SOBREPOSTO: NOVO CHAMADO (CENTRALIZADO NO TOPO, 100% VISÍVEL)
+          ==================================================================== */}
       {showNovoModal && (
         <div className="chamados-modal-overlay" onClick={() => setShowNovoModal(false)}>
           <div className="chamados-modal-content" onClick={(e) => e.stopPropagation()}>
-            <h2 className="chamados-modal-title">Novo Chamado</h2>
+            {/* Cabeçalho do Modal */}
+            <div className="chamados-modal-header">
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <span style={{ fontSize: "22px", lineHeight: 1 }}>🎫</span>
+                <div>
+                  <h2 className="chamados-modal-title" style={{ margin: 0, fontSize: "19px" }}>
+                    Novo Chamado
+                  </h2>
+                  <p style={{ color: "#a1a1aa", fontSize: "12px", margin: "2px 0 0 0" }}>
+                    Preencha as informações abaixo para abrir sua solicitação.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="chamados-modal-close-btn"
+                onClick={() => setShowNovoModal(false)}
+                title="Fechar modal (ESC)"
+              >
+                ✕
+              </button>
+            </div>
 
-            <form onSubmit={handleNovoChamado} style={{ marginTop: "12px" }}>
+            <form onSubmit={handleNovoChamado} style={{ marginTop: "10px" }}>
+              {/* Linha 1: Categoria, Prioridade, WhatsApp */}
               <div className="chamados-field-row">
                 <div className="chamados-field-col">
                   <label className="chamados-label">Selecione a Categoria:</label>
@@ -1061,6 +1210,20 @@ export default function ChamadosClient() {
                 </div>
 
                 <div className="chamados-field-col">
+                  <label className="chamados-label">Prioridade do Chamado:</label>
+                  <select
+                    className="chamados-select"
+                    value={prioridade}
+                    onChange={(e) => setPrioridade(e.target.value)}
+                  >
+                    <option value="Baixa">🟢 Baixa</option>
+                    <option value="Média">🟡 Média</option>
+                    <option value="Alta">🟠 Alta</option>
+                    <option value="Urgente">🔴 Urgente</option>
+                  </select>
+                </div>
+
+                <div className="chamados-field-col">
                   <label className="chamados-label">WhatsApp / Telefone:</label>
                   <input
                     type="tel"
@@ -1075,7 +1238,7 @@ export default function ChamadosClient() {
 
               {/* Opções de Problemas Frequentes Selecionáveis */}
               {PROBLEMAS_POR_CATEGORIA[categoria] && !assunto.trim() && (
-                <div style={{ marginBottom: "10px" }}>
+                <div style={{ marginBottom: "8px" }}>
                   <label className="chamados-label">Problemas Frequentes (clique para selecionar):</label>
                   <div className="chamados-quick-chips">
                     {PROBLEMAS_POR_CATEGORIA[categoria].map((prob, idx) => (
@@ -1092,8 +1255,9 @@ export default function ChamadosClient() {
                 </div>
               )}
 
+              {/* Linha 2: Assunto e Anexo */}
               <div className="chamados-field-row">
-                <div className="chamados-field-col">
+                <div className="chamados-field-col" style={{ flex: 1.2 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "4px" }}>
                     <label className="chamados-label" style={{ marginBottom: 0 }}>
                       Assunto - Onde está o problema:
@@ -1126,7 +1290,7 @@ export default function ChamadosClient() {
                   />
                 </div>
 
-                <div className="chamados-field-col">
+                <div className="chamados-field-col" style={{ flex: 1 }}>
                   <label className="chamados-label">Anexar Arquivo (Foto / Print / PDF - Opcional):</label>
                   <div className="chamados-file-upload-box">
                     {!anexo ? (
@@ -1162,12 +1326,13 @@ export default function ChamadosClient() {
                 </div>
               </div>
 
+              {/* Linha 3: Descrição */}
               <div className="chamados-field">
                 <label className="chamados-label">Descreva sua dúvida ou problema apresentado:</label>
                 <textarea
                   className="chamados-textarea"
                   rows="3"
-                  style={{ minHeight: "60px", maxHeight: "100px" }}
+                  style={{ minHeight: "65px", maxHeight: "115px" }}
                   placeholder="Descreva o problema com o máximo de detalhes..."
                   value={descricao}
                   onChange={(e) => setDescricao(e.target.value)}
@@ -1175,7 +1340,8 @@ export default function ChamadosClient() {
                 />
               </div>
 
-              <div className="chamados-modal-footer" style={{ marginTop: "14px" }}>
+              {/* Rodapé: Ações */}
+              <div className="chamados-modal-footer" style={{ marginTop: "12px", display: "flex", justifyContent: "flex-end", gap: "10px" }}>
                 <button
                   type="button"
                   className="chamados-btn-cancelar"
@@ -1240,6 +1406,11 @@ export default function ChamadosClient() {
                       <div>
                         <span className="chamados-ticket-tag">#{c.id}</span>
                         <span className="chamados-category-badge">{c.categoria || "Geral"}</span>
+                        {c.prioridade && (
+                          <span className={`chamados-prioridade-badge prioridade-${String(c.prioridade).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")}`}>
+                            ⚡ {c.prioridade}
+                          </span>
+                        )}
                       </div>
                       <span
                         className={`chamados-status-badge ${getStatusBadgeClass(
@@ -1465,6 +1636,20 @@ export default function ChamadosClient() {
                         {cat}
                       </option>
                     ))}
+                  </select>
+                </div>
+
+                <div className="chamados-field-col">
+                  <label className="chamados-label">Prioridade:</label>
+                  <select
+                    className="chamados-select"
+                    value={editPrioridade}
+                    onChange={(e) => setEditPrioridade(e.target.value)}
+                  >
+                    <option value="Baixa">🟢 Baixa</option>
+                    <option value="Média">🟡 Média</option>
+                    <option value="Alta">🟠 Alta</option>
+                    <option value="Urgente">🔴 Urgente</option>
                   </select>
                 </div>
 

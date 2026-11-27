@@ -1,0 +1,474 @@
+/* ==========================================================================
+   PADRÃO GLOBAL DE BARRA DE PESQUISA, FILTROS E BUSCA INTELIGENTE (JSA)
+   Centraliza e garante estilo idêntico para TODAS as telas do sistema:
+   Controle de Notas, Contas, Contratos, Prevenção, Agendamento, OS, Fluxo, etc.
+   ========================================================================== */
+
+/* --- Toolbar Superior (Botão Buscar + Contadores) --- */
+.prevencao-filter-toolbar,
+.jsa-filter-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+  margin-bottom: 16px;
+  background: #181d24;
+  border: 1px solid #283340;
+  border-radius: 10px;
+  padding: 10px 14px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+  box-sizing: border-box;
+}
+
+/* Botão Alternador de Filtro (Buscar / Ocultar Filtros) */
+.prevencao-filter-toggle-btn,
+.prevencao-btn-buscar-toggle,
+.jsa-btn-buscar-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  background: #11151b;
+  border: 1px solid #38bdf8;
+  border-radius: 8px;
+  color: #38bdf8;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 2px 8px rgba(56, 189, 248, 0.15);
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.prevencao-filter-toggle-btn:hover,
+.prevencao-btn-buscar-toggle:hover,
+.jsa-btn-buscar-toggle:hover {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: #7dd3fc;
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+  transform: translateY(-1px);
+}
+
+.prevencao-filter-toggle-btn.active,
+.prevencao-btn-buscar-toggle.active,
+.prevencao-btn-buscar-toggle.aberto,
+.jsa-btn-buscar-toggle.active {
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.25) 0%, rgba(14, 165, 233, 0.2) 100%);
+  border-color: #38bdf8;
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.4);
+}
+
+/* Badge de Filtros Ativos */
+.prevencao-filter-badge-pill,
+.prevencao-active-filter-pill,
+.jsa-active-filter-pill {
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(74, 222, 128, 0.2);
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.4);
+  padding: 2px 8px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Botão Rápido de Limpar Filtros */
+.prevencao-filter-quick-clear-btn,
+.prevencao-filter-clear-btn,
+.jsa-filter-clear-btn {
+  height: 34px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #f87171;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 0 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.prevencao-filter-quick-clear-btn:hover,
+.prevencao-filter-clear-btn:hover,
+.jsa-filter-clear-btn:hover {
+  background: rgba(239, 68, 68, 0.25);
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+/* Contador de Registros Mostrados */
+.prevencao-filter-count-badge,
+.prevencao-filter-badge-info,
+.jsa-filter-count-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: #94a3b8;
+  background: #11151b;
+  border: 1px solid #283340;
+  padding: 6px 14px;
+  border-radius: 6px;
+  box-sizing: border-box;
+}
+
+.prevencao-filter-count-badge strong,
+.prevencao-filter-badge-info strong,
+.jsa-filter-count-badge strong {
+  color: #38bdf8;
+}
+
+/* --- Painel Expansível de Filtros --- */
+.prevencao-filter-panel,
+.jsa-filter-panel {
+  background: #181d24;
+  border: 1px solid #38bdf8;
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 22px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4), 0 0 14px rgba(56, 189, 248, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: filterPanelSlideDown 0.22s ease-out forwards;
+  box-sizing: border-box;
+}
+
+@keyframes filterPanelSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.prevencao-filter-row-top,
+.jsa-filter-row-top {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+}
+
+.prevencao-filter-row-bottom,
+.jsa-filter-row-bottom {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 14px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* --- Wrapper do Input de Busca + Ícones --- */
+.prevencao-search-wrapper,
+.jsa-search-wrapper {
+  position: relative;
+  flex: 1 1 260px;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+}
+
+.prevencao-search-input,
+.jsa-search-input {
+  width: 100%;
+  height: 40px;
+  background: #11151b !important;
+  border: 1px solid #334155 !important;
+  border-radius: 8px !important;
+  color: #f8fafc !important;
+  font-size: 13px !important;
+  padding: 0 36px 0 38px !important;
+  box-sizing: border-box !important;
+  transition: all 0.2s ease !important;
+}
+
+.prevencao-search-input:focus,
+.jsa-search-input:focus {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2) !important;
+  outline: none !important;
+}
+
+.prevencao-search-icon,
+.jsa-search-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 14px;
+  color: #64748b;
+  pointer-events: none;
+}
+
+.prevencao-search-clear,
+.jsa-search-clear {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 4px;
+  line-height: 1;
+}
+
+.prevencao-search-clear:hover,
+.jsa-search-clear:hover {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.15);
+}
+
+/* --- Botão PESQUISAR Principal --- */
+.prevencao-btn-pesquisar,
+.jsa-btn-pesquisar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff !important;
+  border: 1px solid #38bdf8;
+  border-radius: 8px;
+  padding: 0 18px;
+  height: 40px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px rgba(2, 132, 199, 0.4);
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.prevencao-btn-pesquisar:hover,
+.jsa-btn-pesquisar:hover {
+  background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+  box-shadow: 0 4px 16px rgba(14, 165, 233, 0.55);
+  transform: translateY(-1px);
+}
+
+.prevencao-btn-pesquisar:active,
+.jsa-btn-pesquisar:active {
+  transform: translateY(0);
+}
+
+/* --- Dropdowns de Filtro --- */
+.prevencao-filter-select,
+.jsa-filter-select {
+  height: 40px;
+  background: #11151b !important;
+  border: 1px solid #334155 !important;
+  border-radius: 8px !important;
+  color: #f8fafc !important;
+  font-size: 12.5px !important;
+  padding: 0 12px !important;
+  flex: 1 1 150px;
+  max-width: 230px;
+  min-width: 140px;
+  box-sizing: border-box !important;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.prevencao-filter-select:focus,
+.jsa-filter-select:focus {
+  border-color: #38bdf8 !important;
+  outline: none !important;
+}
+
+.prevencao-filter-select.prevencao-select-locked,
+.jsa-filter-select.jsa-select-locked {
+  background: #0d1117 !important;
+  border-color: #334155 !important;
+  color: #38bdf8 !important;
+  font-weight: 700 !important;
+  cursor: not-allowed !important;
+  opacity: 0.95 !important;
+  user-select: none !important;
+}
+
+/* --- Grupo de Datas & Atalhos de Período --- */
+.prevencao-date-group,
+.jsa-date-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.prevencao-date-input,
+.jsa-date-input {
+  height: 36px;
+  background: #11151b !important;
+  border: 1px solid #334155 !important;
+  border-radius: 6px !important;
+  color: #f8fafc !important;
+  font-size: 12.5px !important;
+  padding: 0 8px !important;
+  box-sizing: border-box !important;
+  outline: none;
+  color-scheme: dark;
+}
+
+.prevencao-date-input:focus,
+.jsa-date-input:focus {
+  border-color: #38bdf8 !important;
+}
+
+.prevencao-quick-date-btn,
+.jsa-quick-date-btn {
+  height: 32px;
+  background: #1c2331;
+  border: 1px solid #334155;
+  color: #94a3b8;
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 0 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.prevencao-quick-date-btn:hover,
+.jsa-quick-date-btn:hover {
+  background: #283340;
+  color: #f8fafc;
+  border-color: #475569;
+}
+
+.prevencao-quick-date-btn.active,
+.jsa-quick-date-btn.active {
+  background: rgba(56, 189, 248, 0.18);
+  color: #38bdf8;
+  border-color: #38bdf8;
+  font-weight: 700;
+}
+
+/* Botão Fechar Painel */
+.prevencao-fechar-painel-btn,
+.jsa-fechar-painel-btn {
+  height: 34px;
+  background: #1e2632;
+  border: 1px solid #475569;
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 0 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+  box-sizing: border-box;
+}
+
+.prevencao-fechar-painel-btn:hover,
+.jsa-fechar-painel-btn:hover {
+  background: #334155;
+  color: #f8fafc;
+  border-color: #64748b;
+}
+
+/* Ampulheta de Carregamento / Progresso de Filtro */
+.prevencao-hourglass-loading-container,
+.jsa-hourglass-loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  text-align: center;
+  animation: fadeInSlow 0.2s ease-out;
+}
+
+.prevencao-hourglass-icon,
+.jsa-hourglass-icon {
+  font-size: 2.4rem;
+  margin-bottom: 8px;
+  animation: rotateHourglass 1.8s infinite cubic-bezier(0.68, -0.55, 0.27, 1.55);
+  display: inline-block;
+}
+
+@keyframes rotateHourglass {
+  0% { transform: rotate(0deg); }
+  45% { transform: rotate(180deg); }
+  55% { transform: rotate(180deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.prevencao-hourglass-title,
+.jsa-hourglass-title {
+  color: #38bdf8;
+  font-size: 1.15rem;
+  font-weight: 700;
+  margin: 0 0 6px 0;
+}
+
+.prevencao-hourglass-subtitle,
+.jsa-hourglass-subtitle {
+  color: #94a3b8;
+  font-size: 0.88rem;
+  margin: 0 0 16px 0;
+}
+
+.prevencao-hourglass-progress-track,
+.jsa-hourglass-progress-track {
+  width: min(340px, 90%);
+  height: 8px;
+  background: #1e293b;
+  border-radius: 99px;
+  overflow: hidden;
+  border: 1px solid #334155;
+  margin-bottom: 12px;
+}
+
+.prevencao-hourglass-progress-bar,
+.jsa-hourglass-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8, #10b981);
+  border-radius: 99px;
+  transition: width 0.1s linear;
+}
+
+.prevencao-hourglass-pct-badge,
+.jsa-hourglass-pct-badge {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  padding: 3px 10px;
+  border-radius: 20px;
+}

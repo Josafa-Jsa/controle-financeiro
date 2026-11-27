@@ -1,5 +1,5 @@
 // src/pages/Prevencao/PrevencaoPage.jsx
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { toast } from 'react-toastify';
 import {
   listarOcorrencias,
@@ -17,24 +17,37 @@ import {
   atualizarOcorrencia,
   encerrarOcorrenciaComBoletim,
   excluirOcorrencia,
+  obterVinculoPessoa,
+  corrigirAnoData,
+  correspondemFiliais,
 } from '../../services/prevencaoService';
 import ModalOcorrencia, {
   TIPOS_OCORRENCIA,
   CLASSIFICACOES,
   STATUS_OCORRENCIA,
-} from '../../components/Modais/ModalOcorrencia';
-import ModalRelatoFatos from '../../components/Modais/ModalRelatoFatos';
-import ModalPessoaEnvolvida from '../../components/Modais/ModalPessoaEnvolvida';
-import ModalProdutosEnvolvidos from '../../components/Modais/ModalProdutosEnvolvidos';
-import ModalAbordagem from '../../components/Modais/ModalAbordagem';
-import ModalResponsaveisRegistro from '../../components/Modais/ModalResponsaveisRegistro';
-import ModalRelatorioPrevencao from '../../components/Modais/ModalRelatorioPrevencao';
-import ModalEvidencias from '../../components/Modais/ModalEvidencias';
-import ModalExcluirOcorrencia from '../../components/Modais/ModalExcluirOcorrencia';
-import ModalEncerrarOcorrencia from '../../components/Modais/ModalEncerrarOcorrencia';
+} from './ModalOcorrencia';
+import ModalRelatoFatos from './ModalRelatoFatos';
+import ModalPessoaEnvolvida from './ModalPessoaEnvolvida';
+import ModalProdutosEnvolvidos from './ModalProdutosEnvolvidos';
+import ModalAbordagem from './ModalAbordagem';
+import ModalResponsaveisRegistro from './ModalResponsaveisRegistro';
+import ModalRelatorioPrevencao from './ModalRelatorioPrevencao';
+import ModalEvidencias from './ModalEvidencias';
+import ModalExcluirOcorrencia from './ModalExcluirOcorrencia';
+import ModalEncerrarOcorrencia from './ModalEncerrarOcorrencia';
+import ModalAvisoDownloadMP4 from './ModalAvisoDownloadMP4';
+import ModalLeitorQRCode from '../../components/QRCode/ModalLeitorQRCode';
+import BannerPlantonistaTI from '../../components/BannerPlantonista/BannerPlantonistaTI';
 import { getUser, isAdmin } from '../../auth/auth';
 import { logEvent } from '../../utils/logger';
 import brasaoImg from '../../assets/big.jpg';
+import {
+  correspondeBuscaFuzzy,
+  extrairColaboradoresOcorrencia,
+  colaboradorTemParticipacaoNaOcorrencia,
+  extrairDataOcorrenciaISO,
+  normalizarTexto,
+} from './prevencaoFuzzySearch';
 import './prevencao.css';
 
 export default function PrevencaoPage() {
@@ -49,20 +62,148 @@ export default function PrevencaoPage() {
   const [modalEvidenciasAberto, setModalEvidenciasAberto] = useState(false);
   const [modalExcluirAberto, setModalExcluirAberto] = useState(false);
   const [modalEncerrarAberto, setModalEncerrarAberto] = useState(false);
+  const [modalAvisoMP4Aberto, setModalAvisoMP4Aberto] = useState(false);
+  const [modalLeitorQRAberto, setModalLeitorQRAberto] = useState(false);
   const [ocorrenciaSelecionada, setOcorrenciaSelecionada] = useState(null);
   const [ocorrenciaParaExcluir, setOcorrenciaParaExcluir] = useState(null);
 
-  const [searchTerm, setSearchTerm] = useState('');
+  const usuario = getUser();
+  const nomeOperador = usuario?.name || usuario?.nome || usuario?.email || 'Operador';
+  const isUserAdmin =
+    isAdmin(usuario) ||
+    (usuario?.email && usuario.email.toLowerCase() === 'paulo@ribeiro.com') ||
+    (usuario?.username && usuario.username.toLowerCase() === 'paulo.ribeiro');
+  const filialUsuario = (usuario?.filial || usuario?.user_filial || 'Filial 1').trim();
+
+  // Filtros em modo rascunho / formulário (digitados e selecionados na barra)
+  const [searchTermInput, setSearchTermInput] = useState('');
   const [filtroTipo, setFiltroTipo] = useState('');
   const [filtroClassificacao, setFiltroClassificacao] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('');
-  const [filtroFilial, setFiltroFilial] = useState('');
+  const [filtroFilial, setFiltroFilial] = useState(isUserAdmin ? '' : filialUsuario);
+  const [filtroColaborador, setFiltroColaborador] = useState('');
+  const [filtroDataInicio, setFiltroDataInicio] = useState('');
+  const [filtroDataFim, setFiltroDataFim] = useState('');
+
+  // Filtros efetivamente aplicados à listagem (somente acionados após clicar no botão PESQUISAR)
+  const [appliedSearch, setAppliedSearch] = useState('');
+  const [appliedTipo, setAppliedTipo] = useState('');
+  const [appliedClassificacao, setAppliedClassificacao] = useState('');
+  const [appliedStatus, setAppliedStatus] = useState('');
+  const [appliedFilial, setAppliedFilial] = useState(isUserAdmin ? '' : filialUsuario);
+  const [appliedColaborador, setAppliedColaborador] = useState('');
+  const [appliedDataInicio, setAppliedDataInicio] = useState('');
+  const [appliedDataFim, setAppliedDataFim] = useState('');
+
+  const [filtrando, setFiltrando] = useState(false);
+  const [progressoFiltro, setProgressoFiltro] = useState(0);
+  const [mostrarFiltros, setMostrarFiltros] = useState(false);
   const [visualizacao, setVisualizacao] = useState('containers'); // 'containers' ou 'tabela'
   const [modoVisual, setModoVisual] = useState('menu'); // 'menu' (painel nativo em grade) ou 'lista' (ocorrências)
 
-  const usuario = getUser();
-  const nomeOperador = usuario?.name || usuario?.nome || usuario?.email || 'Operador';
-  const isUserAdmin = isAdmin(usuario);
+  const timerFiltroRef = useRef(null);
+  const intervalFiltroRef = useRef(null);
+  const searchInputRef = useRef(null);
+
+  // Mantém o filtro de filial sempre travado na filial de cadastro para usuários comuns
+  useEffect(() => {
+    if (!isUserAdmin && filialUsuario) {
+      setFiltroFilial(filialUsuario);
+      setAppliedFilial(filialUsuario);
+    }
+  }, [isUserAdmin, filialUsuario]);
+
+  // Auto-foca no campo de busca ao expandir o painel de filtros
+  useEffect(() => {
+    if (mostrarFiltros && searchInputRef.current) {
+      const t = setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 100);
+      return () => clearTimeout(t);
+    }
+  }, [mostrarFiltros]);
+
+  // Dispara a animação da ampulheta por exatamente 3 segundos (3000ms) com sincronização de 0% a 100%
+  const dispararAnimacaoAmpulheta = () => {
+    if (timerFiltroRef.current) clearTimeout(timerFiltroRef.current);
+    if (intervalFiltroRef.current) clearInterval(intervalFiltroRef.current);
+
+    setFiltrando(true);
+    setProgressoFiltro(0);
+
+    const duracaoMs = 3000;
+    const inicioTs = Date.now();
+
+    intervalFiltroRef.current = setInterval(() => {
+      const decorrido = Date.now() - inicioTs;
+      const porcentagem = Math.min(100, Math.floor((decorrido / duracaoMs) * 100));
+      setProgressoFiltro(porcentagem);
+
+      if (decorrido >= duracaoMs) {
+        if (intervalFiltroRef.current) clearInterval(intervalFiltroRef.current);
+      }
+    }, 25);
+
+    timerFiltroRef.current = setTimeout(() => {
+      if (intervalFiltroRef.current) clearInterval(intervalFiltroRef.current);
+      setProgressoFiltro(100);
+      setFiltrando(false);
+    }, duracaoMs);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (timerFiltroRef.current) clearTimeout(timerFiltroRef.current);
+      if (intervalFiltroRef.current) clearInterval(intervalFiltroRef.current);
+    };
+  }, []);
+
+  // Executa a busca e aplica todos os filtros selecionados
+  const handleExecutarPesquisa = () => {
+    const textoLimpo = String(searchTermInput || '').trim();
+    setAppliedSearch(textoLimpo);
+    setAppliedTipo(filtroTipo);
+    setAppliedClassificacao(filtroClassificacao);
+    setAppliedStatus(filtroStatus);
+    setAppliedFilial(isUserAdmin ? filtroFilial : filialUsuario);
+    setAppliedColaborador(filtroColaborador);
+    setAppliedDataInicio(filtroDataInicio);
+    setAppliedDataFim(filtroDataFim);
+
+    dispararAnimacaoAmpulheta();
+  };
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleExecutarPesquisa();
+    }
+  };
+
+  const handleSearchClear = () => {
+    setSearchTermInput('');
+    if (appliedSearch) {
+      setAppliedSearch('');
+      dispararAnimacaoAmpulheta();
+    }
+  };
+
+  // Modifica os seletores sem filtrar automaticamente (aguarda o clique em PESQUISAR)
+  const handleAlterarFiltro = (tipoFiltro, valor) => {
+    if (tipoFiltro === 'status') setFiltroStatus(valor);
+    if (tipoFiltro === 'tipo') setFiltroTipo(valor);
+    if (tipoFiltro === 'classificacao') setFiltroClassificacao(valor);
+    if (tipoFiltro === 'filial') {
+      if (!isUserAdmin) {
+        setFiltroFilial(filialUsuario);
+        return;
+      }
+      setFiltroFilial(valor);
+    }
+    if (tipoFiltro === 'colaborador') setFiltroColaborador(valor);
+    if (tipoFiltro === 'dataInicio') setFiltroDataInicio(valor);
+    if (tipoFiltro === 'dataFim') setFiltroDataFim(valor);
+  };
 
   useEffect(() => {
     carregarOcorrencias();
@@ -88,6 +229,76 @@ export default function PrevencaoPage() {
     };
   }, [usuario?.email, usuario?.id, isUserAdmin]);
 
+  // Validação: exibe o aviso sobre o download em MP4 apenas uma única vez para o usuário
+  useEffect(() => {
+    try {
+      const userKey = usuario?.id || usuario?.email || usuario?.username || 'usuario_padrao';
+      const storageKey = `jsa_aviso_prevencao_mp4_visto_${userKey}`;
+      const jaVisto = localStorage.getItem(storageKey);
+      if (!jaVisto) {
+        setModalAvisoMP4Aberto(true);
+      }
+    } catch (_) { }
+  }, [usuario?.id, usuario?.email]);
+
+  const handleFecharAvisoMP4 = () => {
+    try {
+      const userKey = usuario?.id || usuario?.email || usuario?.username || 'usuario_padrao';
+      const storageKey = `jsa_aviso_prevencao_mp4_visto_${userKey}`;
+      localStorage.setItem(storageKey, 'true');
+      localStorage.setItem('jsa_aviso_prevencao_mp4_visto_global', 'true');
+    } catch (_) { }
+    setModalAvisoMP4Aberto(false);
+  };
+
+  // Detecção automática de abertura de ocorrência via QR Code ou navegação direta
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      let hp = new URLSearchParams();
+      if (window.location.hash.includes('?')) {
+        hp = new URLSearchParams(window.location.hash.substring(window.location.hash.indexOf('?')));
+      }
+      const ocQuery = (sp.get('consultaDoc') || hp.get('consultaDoc') || sp.get('abrirOc') || hp.get('abrirOc') || sp.get('ocId') || hp.get('ocId') || '').trim();
+      const pRaw = sp.get('p') || hp.get('p');
+
+      if (ocQuery || pRaw) {
+        let ocPayload = null;
+        if (pRaw) {
+          try {
+            ocPayload = JSON.parse(decodeURIComponent(pRaw));
+          } catch {
+            try { ocPayload = JSON.parse(pRaw); } catch (_) { }
+          }
+        }
+
+        const termo = String(ocQuery || ocPayload?.numero || ocPayload?.id || '').toLowerCase().trim();
+        const encontrada = ocorrencias.find(
+          (o) => String(o.numero || '').toLowerCase() === termo || String(o.id || '').toLowerCase() === termo
+        );
+
+        const ocFinal = encontrada || (ocPayload && (ocPayload.numero || ocPayload.id) ? ocPayload : null);
+        if (ocFinal) {
+          setOcorrenciaSelecionada(ocFinal);
+          setModalRelatorioAberto(true);
+        }
+      }
+    } catch (_) { }
+  }, [ocorrencias]);
+
+  // Listener para evento customizado de abertura direta vindo do leitor de QR Code
+  useEffect(() => {
+    const handleAbrirOcorrencia = (event) => {
+      const oc = event.detail?.ocorrencia;
+      if (oc) {
+        setOcorrenciaSelecionada(oc);
+        setModalRelatorioAberto(true);
+      }
+    };
+    window.addEventListener('abrir-ocorrencia-detalhe', handleAbrirOcorrencia);
+    return () => window.removeEventListener('abrir-ocorrencia-detalhe', handleAbrirOcorrencia);
+  }, []);
+
   const carregarOcorrencias = async () => {
     try {
       const dadosLocais = listarOcorrencias(usuario) || [];
@@ -106,9 +317,12 @@ export default function PrevencaoPage() {
   const formatarDataBR = (iso) => {
     if (!iso) return '-';
     try {
-      const parts = String(iso).split('T')[0].split('-');
-      if (parts.length === 3) return `${parts[2]}/${parts[1]}/${parts[0]}`;
-      return new Date(iso).toLocaleDateString('pt-BR');
+      const dataIso = corrigirAnoData(iso);
+      const parts = String(dataIso).split('T')[0].split('-');
+      if (parts.length === 3) {
+        return `${parts[2]}/${parts[1]}/${parts[0]}`;
+      }
+      return dataIso || iso;
     } catch {
       return iso;
     }
@@ -392,11 +606,12 @@ export default function PrevencaoPage() {
     try {
       const atualizada = await encerrarOcorrenciaComBoletim(dadosEncerramento);
       if (atualizada) {
-        toast.success(`Ocorrência ${atualizada.numero} encerrada com sucesso com B.O. CISC!`);
+        const temBo = Boolean(dadosEncerramento.numeroBoletimCisc?.trim());
+        toast.success(`Ocorrência ${atualizada.numero} encerrada com sucesso${temBo ? ` com B.O. CISC!` : '!'}`);
         logEvent({
           type: 'prevencao',
-          title: 'Ocorrência encerrada com B.O. CISC',
-          details: { id: atualizada.id, numero: atualizada.numero, bo: dadosEncerramento.numeroBoletimCisc },
+          title: temBo ? 'Ocorrência encerrada com B.O. CISC' : 'Ocorrência encerrada',
+          details: { id: atualizada.id, numero: atualizada.numero, bo: dadosEncerramento.numeroBoletimCisc || 'Não informado' },
         });
         setOcorrencias((prev) => prev.map((item) => (String(item.id) === String(atualizada.id) || item.numero === atualizada.id ? atualizada : item)));
       }
@@ -410,7 +625,7 @@ export default function PrevencaoPage() {
   };
 
   const handleSolicitarExclusao = (oc) => {
-    if (!isAdmin(usuario)) {
+    if (!isUserAdmin) {
       toast.error('🔒 Acesso negado: Somente administradores (ADMIN) têm permissão para excluir ocorrências.');
       return;
     }
@@ -465,41 +680,170 @@ export default function PrevencaoPage() {
     (o) => o.status === 'Finalizada'
   ).length;
 
+  // Lista dinâmica e única de todos os colaboradores associados a ocorrências
+  const listaColaboradores = useMemo(() => {
+    const setColabs = new Set();
+    ocorrencias.forEach((oc) => {
+      extrairColaboradoresOcorrencia(oc).forEach((c) => {
+        if (c && c.trim().length > 1) {
+          setColabs.add(c.trim());
+        }
+      });
+    });
+    return Array.from(setColabs).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [ocorrencias]);
+
+  // Lista dinâmica e padronizada de filiais
+  const listaFiliais = useMemo(() => {
+    const padrao = ['Filial 1', 'Filial 2', 'Filial 3', 'Filial 4', 'Filial 5', 'Filial 6', 'Filial 7', 'Filial Particular'];
+    const setFiliais = new Set(padrao);
+    ocorrencias.forEach((oc) => {
+      if (oc.filial && String(oc.filial).trim()) {
+        setFiliais.add(String(oc.filial).trim());
+      }
+    });
+    return Array.from(setFiliais);
+  }, [ocorrencias]);
+
+  // Ações de definição rápida de período
+  const handleDefinirPeriodo = (tipo) => {
+    const hoje = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const formatYMD = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const hojeStr = formatYMD(hoje);
+
+    if (tipo === 'hoje') {
+      setFiltroDataInicio(hojeStr);
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === '7dias') {
+      const d7 = new Date();
+      d7.setDate(d7.getDate() - 7);
+      setFiltroDataInicio(formatYMD(d7));
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === '30dias') {
+      const d30 = new Date();
+      d30.setDate(d30.getDate() - 30);
+      setFiltroDataInicio(formatYMD(d30));
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === 'mes') {
+      const primeiroDiaMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+      setFiltroDataInicio(formatYMD(primeiroDiaMes));
+      setFiltroDataFim(hojeStr);
+    } else if (tipo === 'limpar') {
+      setFiltroDataInicio('');
+      setFiltroDataFim('');
+    }
+  };
+
+  const handleLimparTodosFiltros = () => {
+    const filialPadrao = isUserAdmin ? '' : filialUsuario;
+    setSearchTermInput('');
+    setFiltroTipo('');
+    setFiltroClassificacao('');
+    setFiltroStatus('');
+    setFiltroFilial(filialPadrao);
+    setFiltroColaborador('');
+    setFiltroDataInicio('');
+    setFiltroDataFim('');
+
+    setAppliedSearch('');
+    setAppliedTipo('');
+    setAppliedClassificacao('');
+    setAppliedStatus('');
+    setAppliedFilial(filialPadrao);
+    setAppliedColaborador('');
+    setAppliedDataInicio('');
+    setAppliedDataFim('');
+
+    dispararAnimacaoAmpulheta();
+  };
+
+  const handleSelecionarAbaStatus = (status) => {
+    setFiltroStatus(status);
+    setAppliedStatus(status);
+    dispararAnimacaoAmpulheta();
+  };
+
+  const temFiltroAtivo = Boolean(
+    appliedSearch ||
+    appliedTipo ||
+    appliedClassificacao ||
+    appliedStatus ||
+    (isUserAdmin ? Boolean(appliedFilial) : (appliedFilial && !correspondemFiliais(appliedFilial, filialUsuario))) ||
+    appliedColaborador ||
+    appliedDataInicio ||
+    appliedDataFim
+  );
+
   const ocorrenciasFiltradas = useMemo(() => {
     return ocorrencias.filter((oc) => {
-      const term = searchTerm.toLowerCase();
       const statusOc = oc.status || 'Em Aberto';
-      const matchText =
-        String(oc.numero || '').toLowerCase().includes(term) ||
-        String(oc.nome || '').toLowerCase().includes(term) ||
-        String(oc.relatoFatos || '').toLowerCase().includes(term) ||
-        (Array.isArray(oc.pessoasEnvolvidas) &&
-          oc.pessoasEnvolvidas.some((p) =>
-            String(p.nome || '').toLowerCase().includes(term)
-          )) ||
-        String(oc.pessoaEnvolvida?.nome || '').toLowerCase().includes(term) ||
-        (Array.isArray(oc.produtosEnvolvidos) &&
-          oc.produtosEnvolvidos.some((p) =>
-            String(p.produto || '').toLowerCase().includes(term) ||
-            String(p.codigo || '').toLowerCase().includes(term)
-          )) ||
-        String(oc.responsaveisRegistro?.emitidoPor?.nome || '').toLowerCase().includes(term) ||
-        String(oc.registradoPor || '').toLowerCase().includes(term) ||
-        String(oc.filial || '').toLowerCase().includes(term) ||
-        String(oc.local || '').toLowerCase().includes(term) ||
-        String(oc.setor || '').toLowerCase().includes(term);
 
-      const matchTipo = !filtroTipo || oc.tipo === filtroTipo;
-      const matchClass = !filtroClassificacao || oc.classificacao === filtroClassificacao;
-      const matchStatus = !filtroStatus || statusOc === filtroStatus;
-      const matchFilial = !filtroFilial || oc.filial === filtroFilial;
+      // 1. Busca Inteligente Específica (nome da ocorrência, suspeito/pessoas, código, etc.)
+      const matchFuzzy = correspondeBuscaFuzzy(oc, appliedSearch);
 
-      return matchText && matchTipo && matchClass && matchStatus && matchFilial;
+      // 2. Filtro de Tipo
+      const matchTipo = !appliedTipo || oc.tipo === appliedTipo;
+
+      // 3. Filtro de Gravidade / Classificação
+      const matchClass = !appliedClassificacao || oc.classificacao === appliedClassificacao;
+
+      // 4. Filtro de Status
+      const matchStatus = !appliedStatus || statusOc === appliedStatus;
+
+      // 5. Filtro de Filial (Usuário comum: restrito à sua filial; ADMIN: opcional ou todas as filiais)
+      const matchFilial = (() => {
+        if (!isUserAdmin) {
+          return correspondemFiliais(oc.filial, filialUsuario);
+        }
+        if (!appliedFilial) return true;
+        return correspondemFiliais(oc.filial, appliedFilial);
+      })();
+
+      // 6. Filtro de Colaborador (individual: verifica qualquer participação na ocorrência)
+      const matchColaborador =
+        !appliedColaborador ||
+        colaboradorTemParticipacaoNaOcorrencia(oc, appliedColaborador);
+
+      // 7. Filtro por Data (Início / Fim / Intervalo)
+      const dataIsoOc = extrairDataOcorrenciaISO(oc);
+      let matchData = true;
+      if (appliedDataInicio) {
+        if (!dataIsoOc || dataIsoOc < appliedDataInicio) matchData = false;
+      }
+      if (appliedDataFim) {
+        if (!dataIsoOc || dataIsoOc > appliedDataFim) matchData = false;
+      }
+
+      return (
+        matchFuzzy &&
+        matchTipo &&
+        matchClass &&
+        matchStatus &&
+        matchFilial &&
+        matchColaborador &&
+        matchData
+      );
     });
-  }, [ocorrencias, searchTerm, filtroTipo, filtroClassificacao, filtroStatus, filtroFilial]);
+  }, [
+    ocorrencias,
+    appliedSearch,
+    appliedTipo,
+    appliedClassificacao,
+    appliedStatus,
+    appliedFilial,
+    appliedColaborador,
+    appliedDataInicio,
+    appliedDataFim,
+    isUserAdmin,
+    filialUsuario,
+  ]);
 
   return (
-    <div className="page-container fade-in-page">
+    <div className={`page-container prevencao-page-container fade-in-page ${visualizacao === 'tabela' ? 'modo-tabela-amplo' : ''}`}>
+      {/* Banner de Plantonista T.I Ativo aos fins de semana e feriados */}
+      <BannerPlantonistaTI />
+
       {/* Header */}
       <div
         className="notas-header-bar"
@@ -541,6 +885,22 @@ export default function PrevencaoPage() {
         </div>
 
         <div style={{ display: 'flex', gap: '10px', marginLeft: 'auto', flexShrink: 0 }}>
+          <button
+            type="button"
+            className="btn-nova-conta"
+            onClick={() => setModalLeitorQRAberto(true)}
+            style={{
+              whiteSpace: 'nowrap',
+              background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+              border: '1px solid #38bdf8',
+              color: '#38bdf8',
+              boxShadow: '0 2px 10px rgba(56, 189, 248, 0.2)',
+            }}
+            title="Ler QR Code oficial de relatório de ocorrência ou documento de prevenção"
+          >
+            📷 Ler QR Code
+          </button>
+
           <button
             className="btn-nova-conta"
             onClick={() => {
@@ -624,16 +984,16 @@ export default function PrevencaoPage() {
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
         <button
           type="button"
-          onClick={() => setFiltroStatus('')}
+          onClick={() => handleSelecionarAbaStatus('')}
           style={{
             padding: '7px 14px',
             borderRadius: '8px',
             fontSize: '13px',
             fontWeight: 700,
             cursor: 'pointer',
-            border: !filtroStatus ? '1px solid #38bdf8' : '1px solid #334155',
-            background: !filtroStatus ? 'rgba(56, 189, 248, 0.18)' : '#181d24',
-            color: !filtroStatus ? '#38bdf8' : '#94a3b8',
+            border: !appliedStatus ? '1px solid #38bdf8' : '1px solid #334155',
+            background: !appliedStatus ? 'rgba(56, 189, 248, 0.18)' : '#181d24',
+            color: !appliedStatus ? '#38bdf8' : '#94a3b8',
             transition: 'all 0.2s',
           }}
         >
@@ -641,16 +1001,16 @@ export default function PrevencaoPage() {
         </button>
         <button
           type="button"
-          onClick={() => setFiltroStatus('Em Aberto')}
+          onClick={() => handleSelecionarAbaStatus('Em Aberto')}
           style={{
             padding: '7px 14px',
             borderRadius: '8px',
             fontSize: '13px',
             fontWeight: 700,
             cursor: 'pointer',
-            border: filtroStatus === 'Em Aberto' ? '1px solid #fbbf24' : '1px solid #334155',
-            background: filtroStatus === 'Em Aberto' ? 'rgba(245, 158, 11, 0.22)' : '#181d24',
-            color: filtroStatus === 'Em Aberto' ? '#fbbf24' : '#94a3b8',
+            border: appliedStatus === 'Em Aberto' ? '1px solid #fbbf24' : '1px solid #334155',
+            background: appliedStatus === 'Em Aberto' ? 'rgba(245, 158, 11, 0.22)' : '#181d24',
+            color: appliedStatus === 'Em Aberto' ? '#fbbf24' : '#94a3b8',
             transition: 'all 0.2s',
           }}
         >
@@ -658,16 +1018,16 @@ export default function PrevencaoPage() {
         </button>
         <button
           type="button"
-          onClick={() => setFiltroStatus('Em Andamento')}
+          onClick={() => handleSelecionarAbaStatus('Em Andamento')}
           style={{
             padding: '7px 14px',
             borderRadius: '8px',
             fontSize: '13px',
             fontWeight: 700,
             cursor: 'pointer',
-            border: filtroStatus === 'Em Andamento' ? '1px solid #c4b5fd' : '1px solid #334155',
-            background: filtroStatus === 'Em Andamento' ? 'rgba(139, 92, 246, 0.22)' : '#181d24',
-            color: filtroStatus === 'Em Andamento' ? '#c4b5fd' : '#94a3b8',
+            border: appliedStatus === 'Em Andamento' ? '1px solid #c4b5fd' : '1px solid #334155',
+            background: appliedStatus === 'Em Andamento' ? 'rgba(139, 92, 246, 0.22)' : '#181d24',
+            color: appliedStatus === 'Em Andamento' ? '#c4b5fd' : '#94a3b8',
             transition: 'all 0.2s',
           }}
         >
@@ -675,16 +1035,16 @@ export default function PrevencaoPage() {
         </button>
         <button
           type="button"
-          onClick={() => setFiltroStatus('Finalizada')}
+          onClick={() => handleSelecionarAbaStatus('Finalizada')}
           style={{
             padding: '7px 14px',
             borderRadius: '8px',
             fontSize: '13px',
             fontWeight: 700,
             cursor: 'pointer',
-            border: filtroStatus === 'Finalizada' ? '1px solid #4ade80' : '1px solid #334155',
-            background: filtroStatus === 'Finalizada' ? 'rgba(16, 185, 129, 0.22)' : '#181d24',
-            color: filtroStatus === 'Finalizada' ? '#4ade80' : '#94a3b8',
+            border: appliedStatus === 'Finalizada' ? '1px solid #4ade80' : '1px solid #334155',
+            background: appliedStatus === 'Finalizada' ? 'rgba(16, 185, 129, 0.22)' : '#181d24',
+            color: appliedStatus === 'Finalizada' ? '#4ade80' : '#94a3b8',
             transition: 'all 0.2s',
           }}
         >
@@ -692,108 +1052,346 @@ export default function PrevencaoPage() {
         </button>
       </div>
 
-      {/* Barra de Filtros & Visualização */}
-      <div className="control-bar" style={{ background: '#181d24', padding: '14px 16px', borderRadius: '10px', border: '1px solid #283340', marginBottom: '20px', display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', flex: 1 }}>
-          <input
-            type="text"
-            placeholder="🔍 Buscar por nome, ID, produto, responsável..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="modal-input"
-            style={{ maxWidth: '280px' }}
-          />
-
-          <select
-            value={filtroStatus}
-            onChange={(e) => setFiltroStatus(e.target.value)}
-            className="select-input"
-            style={{ maxWidth: '170px' }}
+      {/* Barra de Ações: Botão Buscar (para abrir container de filtros), Contador e Modo de Visualização */}
+      <div className="prevencao-filter-toolbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className={`prevencao-btn-buscar-toggle ${mostrarFiltros ? 'aberto' : ''} ${temFiltroAtivo ? 'filtro-ativo' : ''}`}
+            onClick={() => setMostrarFiltros((prev) => !prev)}
+            title="Clique para abrir ou fechar o painel de filtros e pesquisa inteligente"
           >
-            <option value="">Todos os Status</option>
-            {STATUS_OCORRENCIA.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+            <span style={{ fontSize: '15px' }}>🔍</span>
+            <span>Buscar</span>
+            <span className="prevencao-btn-toggle-arrow">{mostrarFiltros ? '▲' : '▼'}</span>
+            {temFiltroAtivo && (
+              <span className="prevencao-active-filter-pill" title="Filtros ativos no momento">
+                ● Ativo
+              </span>
+            )}
+          </button>
 
-          <select
-            value={filtroTipo}
-            onChange={(e) => setFiltroTipo(e.target.value)}
-            className="select-input"
-            style={{ maxWidth: '170px' }}
-          >
-            <option value="">Todos os Tipos</option>
-            {TIPOS_OCORRENCIA.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={filtroClassificacao}
-            onChange={(e) => setFiltroClassificacao(e.target.value)}
-            className="select-input"
-            style={{ maxWidth: '160px' }}
-          >
-            <option value="">Todas as Gravidades</option>
-            {CLASSIFICACOES.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-
-          {isUserAdmin && (
-            <select
-              value={filtroFilial}
-              onChange={(e) => setFiltroFilial(e.target.value)}
-              className="select-input"
-              style={{ maxWidth: '160px' }}
+          {temFiltroAtivo && (
+            <button
+              type="button"
+              className="prevencao-filter-clear-btn"
+              onClick={handleLimparTodosFiltros}
+              title="Limpar todos os filtros aplicados"
             >
-              <option value="">Todas as Filiais</option>
-              {['Filial 1', 'Filial 2', 'Filial 3', 'Filial 4', 'Filial 5', 'Filial 6', 'Filial 7', 'Filial Particular'].map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
+              🧹 Limpar Filtros
+            </button>
           )}
         </div>
 
-        {/* Alternador de Visualização */}
-        <div style={{ display: 'flex', gap: '6px' }}>
-          <button
-            type="button"
-            className="quick-action-btn"
-            onClick={() => setVisualizacao('containers')}
-            style={{
-              background: visualizacao === 'containers' ? '#3b82f6' : '#242b35',
-              color: visualizacao === 'containers' ? '#fff' : '#94a3b8',
-              borderColor: visualizacao === 'containers' ? '#3b82f6' : '#334155',
-            }}
-          >
-            🗂️ Containers / Cards
-          </button>
-          <button
-            type="button"
-            className="quick-action-btn"
-            onClick={() => setVisualizacao('tabela')}
-            style={{
-              background: visualizacao === 'tabela' ? '#3b82f6' : '#242b35',
-              color: visualizacao === 'tabela' ? '#fff' : '#94a3b8',
-              borderColor: visualizacao === 'tabela' ? '#3b82f6' : '#334155',
-            }}
-          >
-            📊 Tabela
-          </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <span className="prevencao-filter-badge-info">
+            📊 <strong>{ocorrenciasFiltradas.length}</strong> de <strong>{ocorrencias.length}</strong> ocorrências
+          </span>
+
+          {/* Alternador de Visualização (Cards vs Tabela) */}
+          <div style={{ display: 'flex', gap: '6px' }}>
+            <button
+              type="button"
+              className="quick-action-btn"
+              onClick={() => setVisualizacao('containers')}
+              style={{
+                background: visualizacao === 'containers' ? '#3b82f6' : '#242b35',
+                color: visualizacao === 'containers' ? '#fff' : '#94a3b8',
+                borderColor: visualizacao === 'containers' ? '#3b82f6' : '#334155',
+                height: '34px',
+                padding: '0 12px',
+                borderRadius: '6px',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              🗂️ Containers / Cards
+            </button>
+            <button
+              type="button"
+              className="quick-action-btn"
+              onClick={() => setVisualizacao('tabela')}
+              style={{
+                background: visualizacao === 'tabela' ? '#3b82f6' : '#242b35',
+                color: visualizacao === 'tabela' ? '#fff' : '#94a3b8',
+                borderColor: visualizacao === 'tabela' ? '#3b82f6' : '#334155',
+                height: '34px',
+                padding: '0 12px',
+                borderRadius: '6px',
+                fontSize: '12px',
+                fontWeight: 600,
+                cursor: 'pointer',
+              }}
+            >
+              📊 Tabela
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Exibição em Containers / Cards de Ocorrência */}
-      {visualizacao === 'containers' ? (
+      {/* Painel Expansível de Filtros & Busca Inteligente (Aberto ao Clicar em 'Buscar') */}
+      {mostrarFiltros && (
+        <div className="prevencao-filter-panel">
+          {/* Linha 1: Campo de Busca Inteligente, Botão PESQUISAR & Seletores de Categoria */}
+          <div className="prevencao-filter-row-top">
+            <div className="prevencao-search-wrapper" style={{ flex: '1 1 240px', minWidth: '220px' }}>
+              <span className="prevencao-search-icon">🔍</span>
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder="Busca por nome, suspeito, código, produto..."
+                value={searchTermInput}
+                onChange={(e) => setSearchTermInput(e.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                className="prevencao-search-input"
+                title="Digite o nome do suspeito, código ou palavra-chave e clique em PESQUISAR (ou pressione Enter)"
+              />
+              {(searchTermInput || appliedSearch) && (
+                <button
+                  type="button"
+                  className="prevencao-search-clear"
+                  onClick={handleSearchClear}
+                  title="Limpar busca"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            {/* Botão PESQUISAR à frente da caixa de busca */}
+            <button
+              type="button"
+              className="prevencao-btn-pesquisar"
+              onClick={handleExecutarPesquisa}
+              title="Pesquisar ocorrência e aplicar os filtros selecionados (ou pressione Enter)"
+            >
+              <span>🔍</span>
+              <span>PESQUISAR</span>
+            </button>
+
+            {/* Filtro por Filial (Exclusivo ADMIN para 'Todas as Filiais' e alternância; travado na filial de cadastro para não-admin) */}
+            {isUserAdmin ? (
+              <select
+                value={filtroFilial}
+                onChange={(e) => handleAlterarFiltro('filial', e.target.value)}
+                className="prevencao-filter-select"
+                title="Filtrar por Filial (Privilégio ADMIN: você pode visualizar todas as filiais ou selecionar uma específica)"
+              >
+                <option value="">🏢 Todas as Filiais</option>
+                {listaFiliais.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                value={filialUsuario}
+                disabled
+                className="prevencao-filter-select prevencao-select-locked"
+                title={`🔒 Filtro fixado na sua filial de cadastro (${filialUsuario}). Somente Administradores (ADMIN) têm privilégio para alternar ou ver todas as filiais.`}
+              >
+                <option value={filialUsuario}>
+                  🔒 {filialUsuario} (Sua Filial)
+                </option>
+              </select>
+            )}
+
+            {/* Filtro por Colaborador */}
+            <select
+              value={filtroColaborador}
+              onChange={(e) => handleAlterarFiltro('colaborador', e.target.value)}
+              className="prevencao-filter-select"
+              title="Filtrar por Colaborador / Responsável"
+            >
+              <option value="">👤 Todos os Colaboradores</option>
+              {listaColaboradores.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+
+            {/* Filtro por Tipo */}
+            <select
+              value={filtroTipo}
+              onChange={(e) => handleAlterarFiltro('tipo', e.target.value)}
+              className="prevencao-filter-select"
+              title="Filtrar por Tipo de Ocorrência"
+            >
+              <option value="">🏷️ Todos os Tipos</option>
+              {TIPOS_OCORRENCIA.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+
+            {/* Filtro por Gravidade */}
+            <select
+              value={filtroClassificacao}
+              onChange={(e) => handleAlterarFiltro('classificacao', e.target.value)}
+              className="prevencao-filter-select"
+              title="Filtrar por Gravidade"
+            >
+              <option value="">⚠️ Todas as Gravidades</option>
+              {CLASSIFICACOES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+
+            {/* Filtro por Status */}
+            <select
+              value={filtroStatus}
+              onChange={(e) => handleAlterarFiltro('status', e.target.value)}
+              className="prevencao-filter-select"
+              title="Filtrar por Status"
+            >
+              <option value="">📋 Todos os Status</option>
+              {STATUS_OCORRENCIA.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Linha 2: Filtros por Data / Período, Ações Rápidas & Botão Fechar */}
+          <div className="prevencao-filter-row-bottom">
+            <div className="prevencao-date-group">
+              <span style={{ color: '#94a3b8', fontSize: '12px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                📅 Período:
+              </span>
+              <input
+                type="date"
+                value={filtroDataInicio}
+                onChange={(e) => handleAlterarFiltro('dataInicio', e.target.value)}
+                className="prevencao-date-input"
+                title="Data Início"
+              />
+              <span style={{ color: '#64748b', fontSize: '12px' }}>até</span>
+              <input
+                type="date"
+                value={filtroDataFim}
+                onChange={(e) => handleAlterarFiltro('dataFim', e.target.value)}
+                className="prevencao-date-input"
+                title="Data Fim"
+              />
+
+              <button
+                type="button"
+                className={`prevencao-quick-date-btn ${filtroDataInicio && filtroDataInicio === filtroDataFim && filtroDataInicio === new Date().toISOString().slice(0, 10)
+                  ? 'active'
+                  : ''
+                  }`}
+                onClick={() => handleDefinirPeriodo('hoje')}
+                title="Filtrar ocorrências de hoje"
+              >
+                Hoje
+              </button>
+              <button
+                type="button"
+                className="prevencao-quick-date-btn"
+                onClick={() => handleDefinirPeriodo('7dias')}
+                title="Últimos 7 dias"
+              >
+                7 Dias
+              </button>
+              <button
+                type="button"
+                className="prevencao-quick-date-btn"
+                onClick={() => handleDefinirPeriodo('30dias')}
+                title="Últimos 30 dias"
+              >
+                30 Dias
+              </button>
+              <button
+                type="button"
+                className="prevencao-quick-date-btn"
+                onClick={() => handleDefinirPeriodo('mes')}
+                title="Mês atual"
+              >
+                Este Mês
+              </button>
+
+              {(filtroDataInicio || filtroDataFim) && (
+                <button
+                  type="button"
+                  className="prevencao-quick-date-btn"
+                  style={{ color: '#f87171' }}
+                  onClick={() => handleDefinirPeriodo('limpar')}
+                  title="Limpar datas selecionadas"
+                >
+                  ✕ Limpar Datas
+                </button>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="prevencao-btn-pesquisar"
+                onClick={handleExecutarPesquisa}
+                style={{ height: '34px', fontSize: '12px', padding: '0 14px' }}
+                title="Executar pesquisa e aplicar filtros selecionados"
+              >
+                🔍 PESQUISAR
+              </button>
+
+              {temFiltroAtivo && (
+                <button
+                  type="button"
+                  className="prevencao-filter-clear-btn"
+                  onClick={handleLimparTodosFiltros}
+                  title="Limpar todos os filtros aplicados"
+                >
+                  🧹 Limpar Filtros
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="prevencao-fechar-painel-btn"
+                onClick={() => setMostrarFiltros(false)}
+                title="Fechar painel de busca"
+              >
+                ✕ Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Exibição em Containers / Cards de Ocorrência ou Tabela (ou Animação da Ampulheta de 3s) */}
+      {filtrando ? (
+        <div className="prevencao-hourglass-loading-container">
+          <div className="prevencao-hourglass-card">
+            <div className="prevencao-hourglass-icon-wrapper">
+              <div className="prevencao-hourglass-glow" />
+              <div className="prevencao-hourglass-icon">⏳</div>
+            </div>
+            <h3 className="prevencao-hourglass-title">
+              Filtrando Ocorrências...
+            </h3>
+            <p className="prevencao-hourglass-subtitle">
+              Pesquisando e correlacionando informações na base de prevenção...
+            </p>
+            <div className="prevencao-hourglass-progress-track">
+              <div
+                className="prevencao-hourglass-progress-bar"
+                style={{
+                  width: `${progressoFiltro}%`,
+                  transition: 'width 0.03s linear',
+                }}
+              />
+            </div>
+            <span className="prevencao-hourglass-timer">Carregando resultado ({progressoFiltro}%)</span>
+          </div>
+        </div>
+      ) : visualizacao === 'containers' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {ocorrenciasFiltradas.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '40px', background: '#181d24', borderRadius: '10px', border: '1px solid #283340', color: '#64748b' }}>
@@ -1057,7 +1655,7 @@ export default function PrevencaoPage() {
                           >
                             <strong style={{ color: '#fff' }}>👤 {p.nome || `Pessoa ${idx + 1}`}</strong>{' '}
                             <span style={{ color: '#94a3b8', fontSize: '11px' }}>
-                              ({p.clienteIdentificado === 'Sim' ? 'Cliente' : p.funcionario === 'Sim' ? 'Funcionário' : 'Terceiro'})
+                              ({p.vinculo || p.tipoEnvolvido || (p.clienteIdentificado === 'Sim' ? 'Cliente' : p.funcionario === 'Sim' ? 'Funcionário' : 'Suspeito')})
                             </span>
                             {p.vestimenta && (
                               <div style={{ fontSize: '11px', color: '#cbd5e1', marginTop: '2px' }}>
@@ -1102,7 +1700,7 @@ export default function PrevencaoPage() {
                               color: '#e2e8f0',
                             }}
                           >
-                            <strong style={{ color: '#6ee7b7' }}>{p.quantidade}x</strong> {p.produto}{' '}
+                            <strong style={{ color: '#6ee7b7' }}>{p.quantidade}{p.unidadeMedida === 'KG' ? ' KG' : 'x'}</strong> {p.produto}{' '}
                             <span style={{ color: '#94a3b8' }}>({formatarBRL(p.total)})</span>
                           </span>
                         ))}
@@ -1325,9 +1923,9 @@ export default function PrevencaoPage() {
                               gap: '6px',
                               boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)',
                             }}
-                            title="Encerrar ocorrência formalmente com Boletim CISC"
+                            title="Encerrar ocorrência formalmente"
                           >
-                            🔒 Encerrar Ocorrência (Vincular B.O. CISC)
+                            🔒 Encerrar Ocorrência
                           </button>
                         ) : (
                           <div
@@ -1342,7 +1940,7 @@ export default function PrevencaoPage() {
                               fontWeight: 600,
                             }}
                           >
-                            📋 B.O. CISC: <strong>{oc.abordagem?.numeroBoletimCisc || oc.abordagem?.numeroBoletim || 'Vinculado'}</strong>
+                            📋 {oc.abordagem?.numeroBoletimCisc || oc.abordagem?.numeroBoletim ? `B.O. CISC: ${oc.abordagem?.numeroBoletimCisc || oc.abordagem?.numeroBoletim}` : 'Ocorrência Finalizada'}
                           </div>
                         )}
                       </div>
@@ -1415,7 +2013,7 @@ export default function PrevencaoPage() {
                         className="quick-action-btn"
                         onClick={() => handleAbrirEncerrar(oc)}
                         style={oc.status === 'Finalizada' ? { background: 'rgba(16, 185, 129, 0.2)', color: '#34d399', borderColor: '#10b981' } : { background: 'rgba(234, 88, 12, 0.15)', color: '#fb923c', borderColor: '#ea580c' }}
-                        title={oc.status === 'Finalizada' ? "Ocorrência Encerrada (Ver B.O. CISC)" : "Encerrar Ocorrência com B.O. CISC"}
+                        title={oc.status === 'Finalizada' ? "Ocorrência Encerrada" : "Encerrar Ocorrência"}
                       >
                         {oc.status === 'Finalizada' ? '✅ Encerrada' : '🔒 Encerrar'}
                       </button>
@@ -1464,20 +2062,20 @@ export default function PrevencaoPage() {
         </div>
       ) : (
         /* Visualização em Tabela */
-        <div className="table-responsive" style={{ background: '#181d24', borderRadius: '10px', border: '1px solid #283340', overflow: 'hidden' }}>
-          <table className="contasTable" style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <div className="prevencao-table-responsive">
+          <table className="prevencao-tabela-moderna">
             <thead>
-              <tr style={{ background: '#1e2632', borderBottom: '1px solid #2d3748' }}>
-                <th style={{ padding: '12px 16px', textAlign: 'left' }}>ID</th>
-                <th style={{ padding: '12px 16px', textAlign: 'left' }}>Nome da Ocorrência</th>
-                <th style={{ padding: '12px 16px', textAlign: 'left' }}>Filial</th>
-                <th style={{ padding: '12px 16px', textAlign: 'left' }}>Registrado por</th>
-                <th style={{ padding: '12px 16px', textAlign: 'left' }}>Do que se trata</th>
-                <th style={{ padding: '12px 16px', textAlign: 'center' }}>Status</th>
-                <th style={{ padding: '12px 16px', textAlign: 'center' }}>Gravidade</th>
-                <th style={{ padding: '12px 16px', textAlign: 'right' }}>Valor Envolvido</th>
-                <th style={{ padding: '12px 16px', textAlign: 'center' }}>Módulos & Provas</th>
-                <th style={{ padding: '12px 16px', textAlign: 'center' }}>Ações</th>
+              <tr>
+                <th style={{ textAlign: 'left' }}>ID</th>
+                <th style={{ textAlign: 'left' }}>Nome da Ocorrência</th>
+                <th style={{ textAlign: 'left' }}>Filial</th>
+                <th style={{ textAlign: 'left' }}>Registrado por</th>
+                <th style={{ textAlign: 'left' }}>Do que se trata</th>
+                <th style={{ textAlign: 'center' }}>Status</th>
+                <th style={{ textAlign: 'center' }}>Gravidade</th>
+                <th style={{ textAlign: 'right' }}>Valor Envolvido</th>
+                <th style={{ textAlign: 'center' }}>Módulos & Provas</th>
+                <th style={{ textAlign: 'center' }}>Ações</th>
               </tr>
             </thead>
             <tbody>
@@ -1527,39 +2125,55 @@ export default function PrevencaoPage() {
                   const autorNome = oc.registradoPor || resp.emitidoPor?.nome || 'Operador';
 
                   return (
-                    <tr key={oc.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                      <td style={{ padding: '12px 16px', fontWeight: 700, color: '#00d2ff', fontFamily: 'monospace' }}>
+                    <tr key={oc.id}>
+                      {/* ID */}
+                      <td style={{ fontWeight: 800, color: '#00d2ff', fontFamily: 'monospace', fontSize: '14px', whiteSpace: 'nowrap' }}>
                         {oc.numero}
                       </td>
-                      <td style={{ padding: '12px 16px', fontWeight: 600, color: '#f1f5f9' }}>
+
+                      {/* Nome da Ocorrência */}
+                      <td style={{ fontWeight: 700, color: '#f8fafc', fontSize: '14.5px', whiteSpace: 'nowrap' }}>
                         {nomeOcorrencia}
                       </td>
-                      <td style={{ padding: '12px 16px', color: '#38bdf8', fontSize: '12px', fontWeight: 700 }}>
+
+                      {/* Filial */}
+                      <td style={{ color: '#38bdf8', fontSize: '13.5px', fontWeight: 700, whiteSpace: 'nowrap' }}>
                         🏢 {oc.filial || 'Filial 1'}
                       </td>
-                      <td style={{ padding: '12px 16px', color: '#38bdf8', fontSize: '12.5px', fontWeight: 600 }}>
-                        👤 {autorNome}
-                        {oc.userLogin && <span style={{ color: '#94a3b8', fontSize: '11px', display: 'block', fontWeight: 400 }}>@{oc.userLogin}</span>}
+
+                      {/* Registrado Por */}
+                      <td style={{ color: '#38bdf8', fontSize: '13.5px', fontWeight: 600, whiteSpace: 'nowrap' }}>
+                        <span>👤 {autorNome}</span>
+                        {oc.userLogin && (
+                          <span style={{ color: '#94a3b8', fontSize: '11.5px', marginLeft: '6px', fontWeight: 400 }}>
+                            (@{oc.userLogin})
+                          </span>
+                        )}
                       </td>
-                      <td style={{ padding: '12px 16px', color: '#cbd5e1' }}>
-                        <span style={{ padding: '3px 8px', borderRadius: '6px', fontSize: '11.5px', background: '#242b35', border: '1px solid #334155' }}>
+
+                      {/* Do que se trata */}
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <span style={{ padding: '5px 10px', borderRadius: '6px', fontSize: '12.5px', background: '#242b35', border: '1px solid #334155', color: '#cbd5e1', fontWeight: 600, whiteSpace: 'nowrap' }}>
                           {oc.tipo}
                         </span>
                       </td>
-                      <td style={{ padding: '12px 16px', textAlign: 'center' }}>
+
+                      {/* Status */}
+                      <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                         <select
                           value={oc.status || 'Em Aberto'}
                           onChange={(e) => handleMudarStatus(oc.id, e.target.value)}
                           style={{
-                            padding: '2px 8px',
+                            padding: '5px 12px',
                             borderRadius: '12px',
-                            fontSize: '11px',
+                            fontSize: '12.5px',
                             fontWeight: 700,
                             background: statusBadge.bg,
                             color: statusBadge.color,
                             border: `1px solid ${statusBadge.border}`,
                             outline: 'none',
                             cursor: 'pointer',
+                            whiteSpace: 'nowrap',
                           }}
                         >
                           {STATUS_OCORRENCIA.map((s) => (
@@ -1569,204 +2183,158 @@ export default function PrevencaoPage() {
                           ))}
                         </select>
                       </td>
-                      <td style={{ padding: '12px 16px', textAlign: 'center' }}>
+
+                      {/* Gravidade */}
+                      <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                         <span
                           style={{
-                            padding: '3px 10px',
+                            padding: '5px 12px',
                             borderRadius: '12px',
-                            fontSize: '11px',
+                            fontSize: '12.5px',
                             fontWeight: 700,
                             background: badge.bg,
                             color: badge.color,
                             border: `1px solid ${badge.border}`,
+                            whiteSpace: 'nowrap',
                           }}
                         >
                           {badge.label}
                         </span>
                       </td>
-                      <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 700, color: oc.valorTotalEnvolvido > 0 ? '#4ade80' : '#64748b' }}>
+
+                      {/* Valor Envolvido */}
+                      <td style={{ textAlign: 'right', fontWeight: 800, fontSize: '15px', color: oc.valorTotalEnvolvido > 0 ? '#4ade80' : '#64748b', whiteSpace: 'nowrap' }}>
                         {formatarBRL(oc.valorTotalEnvolvido)}
                       </td>
-                      <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                        <div style={{ display: 'flex', gap: '4px', justifyContent: 'center' }}>
+
+                      {/* Módulos & Provas */}
+                      <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: '5px', justifyContent: 'center', alignItems: 'center', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
                           <button
                             type="button"
-                            className={`quick-action-btn ${!temRelato ? 'btn-pendente-alerta-amarelo' : ''}`}
+                            className={`btn-modulo-tabela quick-action-btn ${!temRelato ? 'btn-pendente-alerta-amarelo' : ''}`}
                             onClick={() => handleAbrirRelato(oc)}
-                            style={temRelato ? {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                              background: 'rgba(59, 130, 246, 0.15)',
-                              color: '#60a5fa',
-                              borderColor: 'rgba(59, 130, 246, 0.4)',
-                            } : {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                            }}
+                            style={temRelato ? { background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', borderColor: 'rgba(59, 130, 246, 0.4)' } : undefined}
                             title="Relato Factual"
                           >
                             {temRelato ? '📝 Relato' : '+ Relato'}
                           </button>
+
                           <button
                             type="button"
-                            className={`quick-action-btn ${!temPessoa ? 'btn-pendente-pessoa-pulse' : ''}`}
+                            className={`btn-modulo-tabela quick-action-btn ${!temPessoa ? 'btn-pendente-pessoa-pulse' : ''}`}
                             onClick={() => handleAbrirPessoa(oc)}
-                            style={temPessoa ? {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                              background: 'rgba(139, 92, 246, 0.15)',
-                              color: '#c4b5fd',
-                              borderColor: 'rgba(139, 92, 246, 0.4)',
-                            } : {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                            }}
+                            style={temPessoa ? { background: 'rgba(139, 92, 246, 0.15)', color: '#c4b5fd', borderColor: 'rgba(139, 92, 246, 0.4)' } : undefined}
                             title="Pessoas Envolvidas"
                           >
                             {temPessoa ? `👥 (${listaPessoas.length})` : '+ Pessoa'}
                           </button>
+
                           <button
                             type="button"
-                            className={`quick-action-btn ${!temProdutos ? 'btn-pendente-produtos-pulse' : ''}`}
+                            className={`btn-modulo-tabela quick-action-btn ${!temProdutos ? 'btn-pendente-produtos-pulse' : ''}`}
                             onClick={() => handleAbrirProdutos(oc)}
-                            style={temProdutos ? {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                              background: 'rgba(16, 185, 129, 0.15)',
-                              color: '#4ade80',
-                              borderColor: 'rgba(16, 185, 129, 0.4)',
-                            } : {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                            }}
+                            style={temProdutos ? { background: 'rgba(16, 185, 129, 0.15)', color: '#4ade80', borderColor: 'rgba(16, 185, 129, 0.4)' } : undefined}
                             title="Produtos Relacionados"
                           >
-                            {temProdutos ? `📦 (${oc.produtosEnvolvidos?.length || 0})` : '+ Produtos'}
+                            {temProdutos ? `📦 (${oc.produtosEnvolvidos?.length || 0})` : '+ Itens'}
                           </button>
+
                           <button
                             type="button"
-                            className={`quick-action-btn ${!temAbordagem ? 'btn-pendente-abordagem-pulse' : ''}`}
+                            className={`btn-modulo-tabela quick-action-btn ${!temAbordagem ? 'btn-pendente-abordagem-pulse' : ''}`}
                             onClick={() => handleAbrirAbordagem(oc)}
-                            style={temAbordagem ? {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                              background: 'rgba(234, 88, 12, 0.15)',
-                              color: '#fb923c',
-                              borderColor: 'rgba(234, 88, 12, 0.4)',
-                            } : {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                            }}
+                            style={temAbordagem ? { background: 'rgba(234, 88, 12, 0.15)', color: '#fb923c', borderColor: 'rgba(234, 88, 12, 0.4)' } : undefined}
                             title="Relatório de Abordagem"
                           >
                             {temAbordagem ? '🚨 Abordagem' : '+ Abordagem'}
                           </button>
+
                           <button
                             type="button"
-                            className={`quick-action-btn ${!temResponsavelConfigurado ? 'btn-pendente-responsavel-pulse' : ''}`}
+                            className={`btn-modulo-tabela quick-action-btn ${!temResponsavelConfigurado ? 'btn-pendente-responsavel-pulse' : ''}`}
                             onClick={() => handleAbrirResponsaveis(oc)}
-                            style={temResponsavelConfigurado ? {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                              background: 'rgba(99, 102, 241, 0.15)',
-                              color: '#a5b4fc',
-                              borderColor: 'rgba(99, 102, 241, 0.4)',
-                            } : {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                            }}
+                            style={temResponsavelConfigurado ? { background: 'rgba(99, 102, 241, 0.15)', color: '#a5b4fc', borderColor: 'rgba(99, 102, 241, 0.4)' } : undefined}
                             title="Responsável pelo Registro"
                           >
                             {temResponsavelConfigurado ? '👤 Resp.' : '+ Resp.'}
                           </button>
+
                           <button
                             type="button"
-                            className={`quick-action-btn ${!temEvidencias ? 'btn-pendente-evidencias-pulse' : ''}`}
+                            className={`btn-modulo-tabela quick-action-btn ${!temEvidencias ? 'btn-pendente-evidencias-pulse' : ''}`}
                             onClick={() => handleAbrirEvidencias(oc)}
-                            style={temEvidencias ? {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                              background: 'rgba(56, 189, 248, 0.15)',
-                              color: '#38bdf8',
-                              borderColor: 'rgba(56, 189, 248, 0.4)',
-                            } : {
-                              padding: '3px 8px',
-                              fontSize: '11px',
-                            }}
+                            style={temEvidencias ? { background: 'rgba(56, 189, 248, 0.15)', color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.4)' } : undefined}
                             title="Evidências e Custódia"
                           >
                             {temEvidencias ? `📁 (${totalEvidencias})` : '+ Mídia'}
                           </button>
                         </div>
                       </td>
-                      <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                        <div style={{ display: 'flex', gap: '6px', justifyContent: 'center' }}>
+
+                      {/* Ações */}
+                      <td style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: '6px', justifyContent: 'center', alignItems: 'center', flexWrap: 'nowrap', whiteSpace: 'nowrap' }}>
                           <button
                             type="button"
-                            className="quick-action-btn"
-                            onClick={() => handleAbrirRelato(oc)}
-                            style={{ padding: '4px 8px', fontSize: '11.5px' }}
-                            title="Relato dos Fatos"
-                          >
-                            📝
-                          </button>
-                          <button
-                            type="button"
-                            className="quick-action-btn"
+                            className="btn-acao-tabela quick-action-btn"
                             onClick={() => handleAbrirEncerrar(oc)}
-                            style={{ padding: '4px 8px', fontSize: '11.5px', background: oc.status === 'Finalizada' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(234, 88, 12, 0.18)', color: oc.status === 'Finalizada' ? '#34d399' : '#fb923c' }}
-                            title={oc.status === 'Finalizada' ? "Ocorrência Encerrada" : "Encerrar Ocorrência (Requer B.O. CISC)"}
+                            style={{
+                              background: oc.status === 'Finalizada' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(234, 88, 12, 0.18)',
+                              color: oc.status === 'Finalizada' ? '#34d399' : '#fb923c',
+                              borderColor: oc.status === 'Finalizada' ? '#10b981' : '#ea580c',
+                            }}
+                            title={oc.status === 'Finalizada' ? "Ocorrência Encerrada" : "Encerrar Ocorrência"}
                           >
-                            🔒
+                            {oc.status === 'Finalizada' ? '✅' : '🔒'}
                           </button>
+
                           <button
                             type="button"
-                            className="quick-action-btn"
+                            className="btn-acao-tabela quick-action-btn"
                             onClick={() => handleEditar(oc)}
-                            style={{ padding: '4px 8px', fontSize: '11.5px' }}
+                            style={{ background: 'rgba(100, 116, 139, 0.18)', color: '#e2e8f0', borderColor: '#475569' }}
                             title="Editar Ocorrência"
                           >
                             ⚙️
                           </button>
+
                           <button
                             type="button"
-                            className="quick-action-btn"
+                            className="btn-acao-tabela quick-action-btn"
                             onClick={() => handleGerarRelatorio(oc)}
                             style={{
-                              padding: '4px 8px',
-                              fontSize: '11.5px',
                               background: '#0284c7',
                               color: '#fff',
                               borderColor: '#38bdf8',
                               fontWeight: 700,
                             }}
-                            title="Gerar Relatório Completo"
+                            title="Gerar Relatório Completo PDF"
                           >
                             📄
                           </button>
+
                           {isUserAdmin ? (
                             <button
                               type="button"
-                              className="quick-action-btn"
+                              className="btn-acao-tabela quick-action-btn"
                               onClick={() => handleSolicitarExclusao(oc)}
-                              style={{ padding: '4px 8px', fontSize: '11.5px', background: 'rgba(239, 68, 68, 0.15)', color: '#f87171', borderColor: 'rgba(239, 68, 68, 0.3)' }}
-                              title="Excluir Ocorrência (Exclusivo Administrador)"
+                              style={{ background: 'rgba(239, 68, 68, 0.18)', color: '#f87171', borderColor: 'rgba(239, 68, 68, 0.4)' }}
+                              title="Excluir Ocorrência (ADMIN)"
                             >
                               🗑️
                             </button>
                           ) : (
                             <button
                               type="button"
-                              className="quick-action-btn"
+                              className="btn-acao-tabela quick-action-btn"
                               onClick={() => toast.warn('🔒 Apenas administradores podem excluir ocorrências.')}
                               style={{
-                                padding: '4px 8px',
-                                fontSize: '11.5px',
                                 background: 'rgba(100, 116, 139, 0.1)',
                                 color: '#64748b',
                                 borderColor: 'rgba(100, 116, 139, 0.25)',
                                 cursor: 'not-allowed',
-                                opacity: 0.6,
+                                opacity: 0.5,
                               }}
                               title="Exclusão bloqueada: Apenas Administrador"
                             >
@@ -1883,7 +2451,7 @@ export default function PrevencaoPage() {
         ocorrencia={ocorrenciaParaExcluir}
       />
 
-      {/* Modal 10: Encerramento de Ocorrência & B.O. CISC Obrigatório */}
+      {/* Modal 10: Encerramento de Ocorrência */}
       <ModalEncerrarOcorrencia
         isOpen={modalEncerrarAberto}
         onClose={() => {
@@ -1892,6 +2460,25 @@ export default function PrevencaoPage() {
         }}
         ocorrencia={ocorrenciaSelecionada}
         onConfirmarEncerramento={handleConfirmarEncerramento}
+      />
+
+      {/* Modal Leitor & Scanner de QR Code Oficial */}
+      <ModalLeitorQRCode
+        isOpen={modalLeitorQRAberto}
+        onClose={() => setModalLeitorQRAberto(false)}
+        filtroModulo="prevencao"
+        onDocumentoIdentificado={(doc) => {
+          if (doc?.registro) {
+            setOcorrenciaSelecionada(doc.registro);
+            setModalRelatorioAberto(true);
+          }
+        }}
+      />
+
+      {/* Modal Informativo: Novo Recurso de Download de Vídeo em Formato MP4 para Autoridades (Aparece uma única vez por usuário) */}
+      <ModalAvisoDownloadMP4
+        isOpen={modalAvisoMP4Aberto}
+        onClose={handleFecharAvisoMP4}
       />
     </div>
   );

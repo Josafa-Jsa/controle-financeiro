@@ -1,0 +1,105 @@
+{
+  "botAtivo": false,
+  "autoResponder": false,
+  "mensagemTransferencia": "Por favor aguarde, estou te transferindo para um (a) atendente que possa estar te auxiliando!",
+  "autoLembreteEntrevista": true,
+  "autoCobrancaDocumentos": true,
+  "logs": [
+    {
+      "id": "bot_log_1794854621116_y1e6",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 49585514893563",
+      "telefone": "49585514893563",
+      "horario": "14:43",
+      "dataIso": "2026-11-16T18:43:41.116Z"
+    },
+    {
+      "id": "bot_log_1794854594724_3na1",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 84868990030068",
+      "telefone": "84868990030068",
+      "horario": "14:43",
+      "dataIso": "2026-11-16T18:43:14.725Z"
+    },
+    {
+      "id": "bot_log_1794854577866_gej1",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 84868990030068",
+      "telefone": "84868990030068",
+      "horario": "14:42",
+      "dataIso": "2026-11-16T18:42:57.867Z"
+    },
+    {
+      "id": "bot_log_1794854572706_8b6j",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 49585514893563",
+      "telefone": "49585514893563",
+      "horario": "14:42",
+      "dataIso": "2026-11-16T18:42:52.706Z"
+    },
+    {
+      "id": "bot_log_1794854571789_751j",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 84868990030068",
+      "telefone": "84868990030068",
+      "horario": "14:42",
+      "dataIso": "2026-11-16T18:42:51.789Z"
+    },
+    {
+      "id": "bot_log_1794854555647_ip56",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 84868990030068",
+      "telefone": "84868990030068",
+      "horario": "14:42",
+      "dataIso": "2026-11-16T18:42:35.647Z"
+    },
+    {
+      "id": "bot_log_1794854555415_etwa",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 49585514893563",
+      "telefone": "49585514893563",
+      "horario": "14:42",
+      "dataIso": "2026-11-16T18:42:35.415Z"
+    },
+    {
+      "id": "bot_log_1794854542234_2tl0",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 84868990030068",
+      "telefone": "84868990030068",
+      "horario": "14:42",
+      "dataIso": "2026-11-16T18:42:22.234Z"
+    },
+    {
+      "id": "bot_log_1794854531359_4os7",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 84868990030068",
+      "telefone": "84868990030068",
+      "horario": "14:42",
+      "dataIso": "2026-11-16T18:42:11.360Z"
+    },
+    {
+      "id": "bot_log_1794854526165_twtg",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 84868990030068",
+      "telefone": "84868990030068",
+      "horario": "14:42",
+      "dataIso": "2026-11-16T18:42:06.165Z"
+    },
+    {
+      "id": "bot_log_1794854476827_t8kc",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 49585514893563",
+      "telefone": "49585514893563",
+      "horario": "14:41",
+      "dataIso": "2026-11-16T18:41:16.827Z"
+    },
+    {
+      "id": "bot_log_1794854476321_j2zb",
+      "tipo": "auto_resposta",
+      "descricao": "Auto-resposta enviada para 49585514893563",
+      "telefone": "49585514893563",
+      "horario": "14:41",
+      "dataIso": "2026-11-16T18:41:16.321Z"
+    }
+  ]
+}

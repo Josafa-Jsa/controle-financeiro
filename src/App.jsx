@@ -739,6 +739,7 @@
 
 // src/App.jsx
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { BrowserRouter as Router } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 import AppRoutes from "./routes/AppRoutes";
@@ -833,6 +834,7 @@ export function TopBarRight() {
 import { api } from "./api/client";
 import { sincronizarContasDoServidor } from "./services/contasService";
 import ModalChatAtendimento, { playChatNotificationSound } from "./components/Modais/ModalChatAtendimento";
+import ModalLeitorQRCode from "./components/QRCode/ModalLeitorQRCode";
 
 function App() {
   const [ordens, setOrdens] = useState(() => {
@@ -846,6 +848,27 @@ function App() {
   // Estado global para Chat de Atendimento ao Vivo em tempo real
   const [chatAtivoChamado, setChatAtivoChamado] = useState(null);
   const [isChatMinimized, setIsChatMinimized] = useState(false);
+  const [modalQRCodeAberto, setModalQRCodeAberto] = useState(false);
+
+  // Detecção automática de leitura de QR Code via URL (câmera de smartphone externo)
+  useEffect(() => {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      let hashParams = new URLSearchParams();
+      if (window.location.hash.includes('?')) {
+        hashParams = new URLSearchParams(window.location.hash.substring(window.location.hash.indexOf('?')));
+      }
+
+      const docParam = hashParams.get('consultaDoc') || urlParams.get('consultaDoc') || hashParams.get('docId') || urlParams.get('docId');
+      if (docParam && !window.location.pathname.includes('/prevencao') && !window.location.pathname.includes('/uniformes')) {
+        setModalQRCodeAberto(true);
+      }
+    } catch (_) {}
+
+    const handleAbrirLeitor = () => setModalQRCodeAberto(true);
+    window.addEventListener('abrir-leitor-qrcode', handleAbrirLeitor);
+    return () => window.removeEventListener('abrir-leitor-qrcode', handleAbrirLeitor);
+  }, []);
 
   useEffect(() => {
     initAuthWatcher();
@@ -863,8 +886,28 @@ function App() {
         console.warn("Aviso ao carregar OS do servidor:", e.message);
       });
 
+    // Listener de atualização em tempo real de Ordens de Serviço (incluindo exclusão em massa via Chatbot)
+    const handleOrdensAtualizadas = (e) => {
+      if (e && e.detail && Array.isArray(e.detail.ordens)) {
+        setOrdens(e.detail.ordens);
+      } else {
+        try {
+          const list = JSON.parse(localStorage.getItem("ordens")) || [];
+          setOrdens(list);
+        } catch {
+          setOrdens([]);
+        }
+      }
+    };
+
+    window.addEventListener("ordens-atualizadas", handleOrdensAtualizadas);
+
     // Sincroniza contas do servidor (garante compartilhamento entre portas 5173 e 2515)
     sincronizarContasDoServidor().catch(() => {});
+
+    return () => {
+      window.removeEventListener("ordens-atualizadas", handleOrdensAtualizadas);
+    };
   }, []);
 
   // Listener global de mensagens e início de atendimento em tempo real
@@ -936,6 +979,25 @@ function App() {
       }
 
       if (isParaMim) {
+        if (evento.tipo === "CHAMADO_CANCELADO") {
+          try {
+            const db = JSON.parse(localStorage.getItem("chamados_db") || "[]");
+            const novos = db.map((c) =>
+              String(c.id) === String(evento.chamadoId) || String(c.protocolo) === String(evento.chamadoId)
+                ? { ...c, status: "Cancelado" }
+                : c
+            );
+            localStorage.setItem("chamados_db", JSON.stringify(novos));
+          } catch {}
+          setChatAtivoChamado((prev) =>
+            prev && (String(prev.id) === String(evento.chamadoId) || String(prev.protocolo) === String(evento.chamadoId))
+              ? { ...prev, status: "Cancelado" }
+              : prev
+          );
+          toast.info(`🚫 Chamado #${evento.chamadoId} cancelado e excluído da fila.`);
+          return;
+        }
+
         // Toca som de notificação
         playChatNotificationSound();
 
@@ -952,7 +1014,7 @@ function App() {
             if (!jaExiste) {
               chamadoObj = {
                 ...chamadoObj,
-                status: "Em Atendimento",
+                status: chamadoObj.status === "Cancelado" ? "Cancelado" : "Em Atendimento",
                 respostas: [
                   ...hist,
                   {
@@ -1151,23 +1213,50 @@ function App() {
   return (
     <Router>
       <ErrorBoundary>
-        <ToastContainer
-          position="top-right"
-          autoClose={3000}
-          hideProgressBar={false}
-          newestOnTop={false}
-          closeOnClick
-          rtl={false}
-          pauseOnFocusLoss
-          draggable
-          pauseOnHover
-          theme="dark"
-          limit={3}
-        />
+        {typeof document !== 'undefined' ? (
+          createPortal(
+            <ToastContainer
+              position="top-right"
+              autoClose={3000}
+              hideProgressBar={false}
+              newestOnTop={true}
+              closeOnClick
+              rtl={false}
+              pauseOnFocusLoss
+              draggable
+              pauseOnHover
+              theme="dark"
+              limit={4}
+              style={{ zIndex: 2147483647 }}
+            />,
+            document.body
+          )
+        ) : (
+          <ToastContainer
+            position="top-right"
+            autoClose={3000}
+            hideProgressBar={false}
+            newestOnTop={true}
+            closeOnClick
+            rtl={false}
+            pauseOnFocusLoss
+            draggable
+            pauseOnHover
+            theme="dark"
+            limit={4}
+            style={{ zIndex: 2147483647 }}
+          />
+        )}
         <AppRoutes
           ordens={ordens}
           adicionarOrdem={adicionarOrdem}
           excluirOrdem={excluirOrdem}
+        />
+
+        {/* MODAL GLOBAL DE LEITURA & CONSULTA DE QR CODE OFICIAL */}
+        <ModalLeitorQRCode
+          isOpen={modalQRCodeAberto}
+          onClose={() => setModalQRCodeAberto(false)}
         />
 
         {/* MODAL GLOBAL DE CHAT AO VIVO DE ATENDIMENTO */}

@@ -224,3 +224,31 @@ export function excluirContrato(id) {
     return false;
   }
 }
+
+export function excluirTodosContratos(motivo = "Exclusão em massa solicitada via Chatbot", user = null) {
+  try {
+    const lista = safeRead();
+    const total = lista.length;
+    safeWrite([]);
+    toast.warn(`🗑️ Todos os ${total} contratos foram removidos!`);
+
+    api.delete("/contratos/todos").catch(() => {});
+
+    logEvent({
+      type: "contratos",
+      title: "Exclusão em massa de contratos",
+      details: {
+        total,
+        motivo,
+        usuario: user?.name || user?.email || "Admin",
+      },
+    });
+
+    return total;
+  } catch (error) {
+    toast.error("Erro ao excluir contratos.");
+    console.error("Erro ao excluir todos os contratos:", error);
+    return false;
+  }
+}
+

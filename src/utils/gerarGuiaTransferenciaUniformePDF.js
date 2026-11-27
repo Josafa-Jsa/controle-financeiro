@@ -1,8 +1,42 @@
 // src/utils/gerarGuiaTransferenciaUniformePDF.js
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { gerarQRCodeParaDocumento } from './qrCodeService.js';
+import { gerarProximoNumeroUniforme } from '../services/uniformesService.js';
 
-export function gerarGuiaTransferenciaUniformePDF(dadosEnvio) {
+export async function gerarGuiaTransferenciaUniformePDF(dadosEnvio, qrDataUrlParam = null) {
+  let qrCodeDataUrl = qrDataUrlParam;
+  const numEnvio = dadosEnvio.numeroEnvio || dadosEnvio.numero || dadosEnvio.id;
+  const docId = (numEnvio && String(numEnvio).toUpperCase().startsWith('UNIFI-'))
+    ? numEnvio
+    : (numEnvio && String(numEnvio).toUpperCase().startsWith('ENV-'))
+    ? numEnvio
+    : gerarProximoNumeroUniforme();
+
+  if (!qrCodeDataUrl) {
+    try {
+      const totalPecas = (dadosEnvio.itens || []).reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
+      const res = await gerarQRCodeParaDocumento({
+        modulo: 'uniformes',
+        tipo: 'transferencia',
+        id: docId,
+        numero: docId,
+        titulo: `Guia de Remessa de Uniformes: ${docId}`,
+        subtitulo: `${dadosEnvio.filial || 'Filial 1'} • Total: ${totalPecas} peças`,
+        extra: {
+          filial: dadosEnvio.filial,
+          enviadoPor: dadosEnvio.enviadoPor,
+          quemIraReceber: dadosEnvio.quemIraReceber,
+          motorista: dadosEnvio.motorista,
+          totalPecas,
+          dataEnvio: new Date().toISOString(),
+        },
+      }, { width: 512, margin: 2 });
+      qrCodeDataUrl = res?.dataUrl || null;
+    } catch (e) {
+      console.warn('Erro ao gerar QR Code para transferência de uniformes:', e);
+    }
+  }
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -14,25 +48,35 @@ export function gerarGuiaTransferenciaUniformePDF(dadosEnvio) {
   const contentWidth = pageWidth - margin * 2;
   let currentY = 12;
 
-  // 1. Cabeçalho Oficial
+  // 1. Cabeçalho Oficial Big Master com QR Code Otimizado e Alta Legibilidade
   doc.setFillColor(15, 23, 42); // #0f172a
-  doc.roundedRect(margin, currentY, contentWidth, 18, 2, 2, 'F');
+  doc.roundedRect(margin, currentY, contentWidth, 28, 2, 2, 'F');
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text('BIG MASTER SUPERMERCADOS • LOGÍSTICA & ESTOQUE', margin + 6, currentY + 7);
+  doc.setFontSize(10.5);
+  doc.text('BIG MASTER SUPERMERCADOS • LOGÍSTICA & ESTOQUE', margin + 6, currentY + 7.5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(148, 163, 184);
-  doc.text('GUIA DE TRANSFERÊNCIA E REMESSA DE UNIFORMES EM MASSA', margin + 6, currentY + 13);
+  doc.text('GUIA DE TRANSFERÊNCIA E REMESSA DE UNIFORMES EM MASSA', margin + 6, currentY + 13.5);
 
   const dataAtual = new Date().toLocaleString('pt-BR');
-  doc.setFontSize(7.5);
-  doc.text(`Data: ${dataAtual}`, pageWidth - margin - 6, currentY + 10, { align: 'right' });
+  doc.setFontSize(7.2);
+  doc.setTextColor(56, 189, 248);
+  doc.text(`CÓDIGO DE REGISTRO: ${docId}  |  EMISSÃO: ${dataAtual}`, margin + 6, currentY + 22.5);
 
-  currentY += 23;
+  // QR Code de Autenticação Digital com moldura branca expandida (24x24mm)
+  if (qrCodeDataUrl) {
+    try {
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(pageWidth - margin - 26, currentY + 2, 24, 24, 1.5, 1.5, 'F');
+      doc.addImage(qrCodeDataUrl, 'PNG', pageWidth - margin - 25, currentY + 3, 22, 22);
+    } catch (_) {}
+  }
+
+  currentY += 33;
 
   // 2. Título
   doc.setTextColor(15, 23, 42);
@@ -68,7 +112,7 @@ export function gerarGuiaTransferenciaUniformePDF(dadosEnvio) {
         { content: 'Enviado por (Remetente):', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
         { content: String(dadosEnvio.enviadoPor || dadosEnvio.responsavel || '-').toUpperCase(), styles: { textColor: [15, 23, 42], fontStyle: 'bold' } },
         { content: 'Quem irá receber (Destinatário):', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
-        { content: String(dadosEnvio.quemIraReceber || '-').toUpperCase(), styles: { textColor: [15, 23, 42], fontStyle: 'bold' } },
+        { content: `${String(dadosEnvio.quemIraReceber || '-').toUpperCase()}${dadosEnvio.funcaoRecebedor ? ` • Cargo/Função: ${dadosEnvio.funcaoRecebedor}` : ''}`, styles: { textColor: [15, 23, 42], fontStyle: 'bold' } },
       ],
       [
         { content: 'Transporte / Motorista:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },

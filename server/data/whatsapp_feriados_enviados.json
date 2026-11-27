@@ -1,0 +1,782 @@
+{
+  "2026-10-12_nossa_senhora_aparecida__padroeira_do_brasil_": {
+    "chaveEvento": "2026-10-12_nossa_senhora_aparecida__padroeira_do_brasil_",
+    "dataIso": "2026-10-12",
+    "eventoNome": "Nossa Senhora Aparecida (Padroeira do Brasil)",
+    "tipo": "feriado_nacional",
+    "iniciadoEm": "2026-11-21T06:17:52.107Z",
+    "finalizadoEm": "2026-11-21T06:17:55.046Z",
+    "totalContatos": 2,
+    "totalEnviados": 2,
+    "totalFalhas": 0,
+    "destinatarios": {
+      "5565984027342": {
+        "nome": "JSA Admin",
+        "telefone": "5565984027342",
+        "tipo": "admin",
+        "enviadoEm": "2026-11-21T06:17:52.992Z",
+        "sucesso": true
+      },
+      "556584027342": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "556584027342",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-21T06:17:55.046Z",
+        "sucesso": true
+      }
+    }
+  },
+  "2026-12-25_natal": {
+    "chaveEvento": "2026-12-25_natal",
+    "dataIso": "2026-12-25",
+    "eventoNome": "Natal",
+    "tipo": "feriado_nacional",
+    "iniciadoEm": "2026-11-21T06:28:19.005Z",
+    "finalizadoEm": "2026-11-21T06:28:21.849Z",
+    "totalContatos": 2,
+    "totalEnviados": 2,
+    "totalFalhas": 0,
+    "destinatarios": {
+      "5565984027342": {
+        "nome": "JSA Admin",
+        "telefone": "5565984027342",
+        "tipo": "admin",
+        "enviadoEm": "2026-11-21T06:28:19.801Z",
+        "sucesso": true
+      },
+      "556584027342": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "556584027342",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-21T06:28:21.849Z",
+        "sucesso": true
+      }
+    }
+  },
+  "2026-12-31_v_spera_de_ano_novo__ap_s_14h_": {
+    "chaveEvento": "2026-12-31_v_spera_de_ano_novo__ap_s_14h_",
+    "dataIso": "2026-12-31",
+    "eventoNome": "Véspera de Ano Novo (após 14h)",
+    "tipo": "ponto_facultativo",
+    "iniciadoEm": "2026-11-21T06:34:53.887Z",
+    "finalizadoEm": "2026-11-21T06:34:54.718Z",
+    "totalContatos": 1,
+    "totalEnviados": 1,
+    "totalFalhas": 0,
+    "destinatarios": {
+      "5565984027342": {
+        "nome": "TI - Josafá Santos (Admin)",
+        "telefone": "5565984027342",
+        "tipo": "admin",
+        "enviadoEm": "2026-11-21T06:34:54.717Z",
+        "sucesso": true
+      },
+      "556584027342": {
+        "nome": "TI - Josafá Santos (Admin)",
+        "telefone": "5565984027342",
+        "tipo": "admin",
+        "enviadoEm": "2026-11-21T06:34:54.717Z",
+        "sucesso": true
+      }
+    }
+  },
+  "2026-11-26_dia_de_a__o_de_gra_as": {
+    "chaveEvento": "2026-11-26_dia_de_a__o_de_gra_as",
+    "dataIso": "2026-11-26",
+    "eventoNome": "Dia de Ação de Graças",
+    "tipo": "data_comemorativa",
+    "iniciadoEm": "2026-11-26T11:37:56.683Z",
+    "finalizadoEm": "2026-11-27T00:52:57.209Z",
+    "totalContatos": 49,
+    "totalEnviados": 49,
+    "totalFalhas": 0,
+    "destinatarios": {
+      "5516997461640": {
+        "nome": "symoncruz48",
+        "telefone": "5516997461640",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:37:57.721Z",
+        "sucesso": true
+      },
+      "551697461640": {
+        "nome": "symoncruz48",
+        "telefone": "5516997461640",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:37:57.721Z",
+        "sucesso": true
+      },
+      "5507258234101": {
+        "nome": "symoncruz48",
+        "telefone": "5507258234101",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:00.295Z",
+        "sucesso": true
+      },
+      "550758234101": {
+        "nome": "symoncruz48",
+        "telefone": "5507258234101",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:00.295Z",
+        "sucesso": true
+      },
+      "5565999078885": {
+        "nome": "intelbraslemes",
+        "telefone": "5565999078885",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:02.995Z",
+        "sucesso": true
+      },
+      "556599078885": {
+        "nome": "intelbraslemes",
+        "telefone": "5565999078885",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:02.995Z",
+        "sucesso": true
+      },
+      "5507094016123": {
+        "nome": "intelbraslemes",
+        "telefone": "5507094016123",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:05.508Z",
+        "sucesso": true
+      },
+      "550794016123": {
+        "nome": "intelbraslemes",
+        "telefone": "5507094016123",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:05.508Z",
+        "sucesso": true
+      },
+      "5565984027342": {
+        "nome": "TI - Josafá Santos (Admin)",
+        "telefone": "5565984027342",
+        "tipo": "admin",
+        "enviadoEm": "2026-11-26T11:38:07.554Z",
+        "sucesso": true
+      },
+      "556584027342": {
+        "nome": "TI - Josafá Santos (Admin)",
+        "telefone": "5565984027342",
+        "tipo": "admin",
+        "enviadoEm": "2026-11-26T11:38:07.554Z",
+        "sucesso": true
+      },
+      "5565996226537": {
+        "nome": "bigalexgustavo",
+        "telefone": "5565996226537",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:10.297Z",
+        "sucesso": true
+      },
+      "556596226537": {
+        "nome": "bigalexgustavo",
+        "telefone": "5565996226537",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:10.297Z",
+        "sucesso": true
+      },
+      "5565999578884": {
+        "nome": "Nathalia Martins Girardi",
+        "telefone": "5565999578884",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:13.164Z",
+        "sucesso": true
+      },
+      "556599578884": {
+        "nome": "Nathalia Martins Girardi",
+        "telefone": "5565999578884",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:13.164Z",
+        "sucesso": true
+      },
+      "5565996311509": {
+        "nome": "Raquel Lapinski de Carvalho",
+        "telefone": "5565996311509",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:15.880Z",
+        "sucesso": true
+      },
+      "556596311509": {
+        "nome": "Raquel Lapinski de Carvalho",
+        "telefone": "5565996311509",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:15.880Z",
+        "sucesso": true
+      },
+      "5504958155198": {
+        "nome": "Raquel Lapinski de Carvalho",
+        "telefone": "5504958155198",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:18.406Z",
+        "sucesso": true
+      },
+      "550458155198": {
+        "nome": "Raquel Lapinski de Carvalho",
+        "telefone": "5504958155198",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:18.406Z",
+        "sucesso": true
+      },
+      "5565999626306": {
+        "nome": "Ilton Gonçalo Silva",
+        "telefone": "5565999626306",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:21.082Z",
+        "sucesso": true
+      },
+      "556599626306": {
+        "nome": "Ilton Gonçalo Silva",
+        "telefone": "5565999626306",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:21.082Z",
+        "sucesso": true
+      },
+      "5585441392134": {
+        "nome": "Ilton Gonçalo Silva",
+        "telefone": "5585441392134",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:23.576Z",
+        "sucesso": true
+      },
+      "558541392134": {
+        "nome": "Ilton Gonçalo Silva",
+        "telefone": "5585441392134",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:23.576Z",
+        "sucesso": true
+      },
+      "5591984587492": {
+        "nome": "Darlene Moreira Sales",
+        "telefone": "5591984587492",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:26.261Z",
+        "sucesso": true
+      },
+      "559184587492": {
+        "nome": "Darlene Moreira Sales",
+        "telefone": "5591984587492",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:26.261Z",
+        "sucesso": true
+      },
+      "5502978549254": {
+        "nome": "Darlene Moreira Sales",
+        "telefone": "5502978549254",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:28.758Z",
+        "sucesso": true
+      },
+      "550278549254": {
+        "nome": "Darlene Moreira Sales",
+        "telefone": "5502978549254",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:28.758Z",
+        "sucesso": true
+      },
+      "5566999189587": {
+        "nome": "Leidiana Ferreira Cavalcante de Soluza Silva",
+        "telefone": "5566999189587",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:31.628Z",
+        "sucesso": true
+      },
+      "556699189587": {
+        "nome": "Leidiana Ferreira Cavalcante de Soluza Silva",
+        "telefone": "5566999189587",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:31.628Z",
+        "sucesso": true
+      },
+      "5501544749163": {
+        "nome": "Leidiana Ferreira Cavalcante de Soluza Silva",
+        "telefone": "5501544749163",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:34.326Z",
+        "sucesso": true
+      },
+      "550144749163": {
+        "nome": "Leidiana Ferreira Cavalcante de Soluza Silva",
+        "telefone": "5501544749163",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:34.326Z",
+        "sucesso": true
+      },
+      "5566996684169": {
+        "nome": "Cassia Moraes Neves",
+        "telefone": "5566996684169",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:36.970Z",
+        "sucesso": true
+      },
+      "556696684169": {
+        "nome": "Cassia Moraes Neves",
+        "telefone": "5566996684169",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:36.970Z",
+        "sucesso": true
+      },
+      "5502188293100": {
+        "nome": "Cassia Moraes Neves",
+        "telefone": "5502188293100",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:39.488Z",
+        "sucesso": true
+      },
+      "550288293100": {
+        "nome": "Cassia Moraes Neves",
+        "telefone": "5502188293100",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:39.488Z",
+        "sucesso": true
+      },
+      "5565999967719": {
+        "nome": "Jessica de Lima Viana",
+        "telefone": "5565999967719",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:42.207Z",
+        "sucesso": true
+      },
+      "556599967719": {
+        "nome": "Jessica de Lima Viana",
+        "telefone": "5565999967719",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:42.207Z",
+        "sucesso": true
+      },
+      "5506205473160": {
+        "nome": "Jessica de Lima Viana",
+        "telefone": "5506205473160",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:44.697Z",
+        "sucesso": true
+      },
+      "550605473160": {
+        "nome": "Jessica de Lima Viana",
+        "telefone": "5506205473160",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:44.697Z",
+        "sucesso": true
+      },
+      "5566992680674": {
+        "nome": "Gregory Christian Pereira Borges",
+        "telefone": "5566992680674",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:47.323Z",
+        "sucesso": true
+      },
+      "556692680674": {
+        "nome": "Gregory Christian Pereira Borges",
+        "telefone": "5566992680674",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:47.323Z",
+        "sucesso": true
+      },
+      "5547075465104": {
+        "nome": "Gregory Christian Pereira Borges",
+        "telefone": "5547075465104",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:49.830Z",
+        "sucesso": true
+      },
+      "554775465104": {
+        "nome": "Gregory Christian Pereira Borges",
+        "telefone": "5547075465104",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:49.830Z",
+        "sucesso": true
+      },
+      "5565992468553": {
+        "nome": "Stefania da Silva Moura",
+        "telefone": "5565992468553",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:52.536Z",
+        "sucesso": true
+      },
+      "556592468553": {
+        "nome": "Stefania da Silva Moura",
+        "telefone": "5565992468553",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:52.536Z",
+        "sucesso": true
+      },
+      "5507516449199": {
+        "nome": "Stefania da Silva Moura",
+        "telefone": "5507516449199",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:55.052Z",
+        "sucesso": true
+      },
+      "550716449199": {
+        "nome": "Stefania da Silva Moura",
+        "telefone": "5507516449199",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:55.052Z",
+        "sucesso": true
+      },
+      "5565996981985": {
+        "nome": "Fernanda Fernandes",
+        "telefone": "5565996981985",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:57.699Z",
+        "sucesso": true
+      },
+      "556596981985": {
+        "nome": "Fernanda Fernandes",
+        "telefone": "5565996981985",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:38:57.699Z",
+        "sucesso": true
+      },
+      "5565996272614": {
+        "nome": "Ketully Raiany da Silva",
+        "telefone": "5565996272614",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:00.575Z",
+        "sucesso": true
+      },
+      "556596272614": {
+        "nome": "Ketully Raiany da Silva",
+        "telefone": "5565996272614",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:00.575Z",
+        "sucesso": true
+      },
+      "5565998214411": {
+        "nome": "Carlos Eduardo",
+        "telefone": "5565998214411",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:03.155Z",
+        "sucesso": true
+      },
+      "556598214411": {
+        "nome": "Carlos Eduardo",
+        "telefone": "5565998214411",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:03.155Z",
+        "sucesso": true
+      },
+      "5566997325522": {
+        "nome": "Ana Beatriz",
+        "telefone": "5566997325522",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:05.677Z",
+        "sucesso": true
+      },
+      "556697325522": {
+        "nome": "Ana Beatriz",
+        "telefone": "5566997325522",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:05.677Z",
+        "sucesso": true
+      },
+      "5565996147733": {
+        "nome": "Marcos Vinicius",
+        "telefone": "5565996147733",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:08.774Z",
+        "sucesso": true
+      },
+      "556596147733": {
+        "nome": "Marcos Vinicius",
+        "telefone": "5565996147733",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:08.774Z",
+        "sucesso": true
+      },
+      "5565999643796": {
+        "nome": "Irélly Ferreira",
+        "telefone": "5565999643796",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:11.430Z",
+        "sucesso": true
+      },
+      "556599643796": {
+        "nome": "Irélly Ferreira",
+        "telefone": "5565999643796",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:11.430Z",
+        "sucesso": true
+      },
+      "5565996322171": {
+        "nome": "Denise mourão dos Santos",
+        "telefone": "5565996322171",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:14.115Z",
+        "sucesso": true
+      },
+      "556596322171": {
+        "nome": "Denise mourão dos Santos",
+        "telefone": "5565996322171",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:14.115Z",
+        "sucesso": true
+      },
+      "5501733642250": {
+        "nome": "Denise mourão dos Santos",
+        "telefone": "5501733642250",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:16.621Z",
+        "sucesso": true
+      },
+      "550133642250": {
+        "nome": "Denise mourão dos Santos",
+        "telefone": "5501733642250",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:16.621Z",
+        "sucesso": true
+      },
+      "5565996233309": {
+        "nome": "Joana Darc Bastos Ribeiro",
+        "telefone": "5565996233309",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:19.311Z",
+        "sucesso": true
+      },
+      "556596233309": {
+        "nome": "Joana Darc Bastos Ribeiro",
+        "telefone": "5565996233309",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:19.311Z",
+        "sucesso": true
+      },
+      "5565999123344": {
+        "nome": "Sebastião Ferreira",
+        "telefone": "5565999123344",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:22.407Z",
+        "sucesso": true
+      },
+      "556599123344": {
+        "nome": "Sebastião Ferreira",
+        "telefone": "5565999123344",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:22.407Z",
+        "sucesso": true
+      },
+      "5527997327258": {
+        "nome": "Priscila Nascimento Amorim",
+        "telefone": "5527997327258",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:25.110Z",
+        "sucesso": true
+      },
+      "552797327258": {
+        "nome": "Priscila Nascimento Amorim",
+        "telefone": "5527997327258",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:25.110Z",
+        "sucesso": true
+      },
+      "5565984438833": {
+        "nome": "Paulo Ribeiro Ribeiro",
+        "telefone": "5565984438833",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:27.774Z",
+        "sucesso": true
+      },
+      "556584438833": {
+        "nome": "Paulo Ribeiro Ribeiro",
+        "telefone": "5565984438833",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:27.774Z",
+        "sucesso": true
+      },
+      "5565996395447": {
+        "nome": "michellyviviane1783",
+        "telefone": "5565996395447",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:30.479Z",
+        "sucesso": true
+      },
+      "556596395447": {
+        "nome": "michellyviviane1783",
+        "telefone": "5565996395447",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:30.479Z",
+        "sucesso": true
+      },
+      "5506298823123": {
+        "nome": "michellyviviane1783",
+        "telefone": "5506298823123",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:32.975Z",
+        "sucesso": true
+      },
+      "550698823123": {
+        "nome": "michellyviviane1783",
+        "telefone": "5506298823123",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:32.975Z",
+        "sucesso": true
+      },
+      "5565999475013": {
+        "nome": "Ezequiel Leocadio Leocadio",
+        "telefone": "5565999475013",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:35.612Z",
+        "sucesso": true
+      },
+      "556599475013": {
+        "nome": "Ezequiel Leocadio Leocadio",
+        "telefone": "5565999475013",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T11:39:35.612Z",
+        "sucesso": true
+      },
+      "5565996768671": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5565996768671",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:38.309Z",
+        "sucesso": true
+      },
+      "556596768671": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5565996768671",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:38.309Z",
+        "sucesso": true
+      },
+      "5565996324167": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5565996324167",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:40.798Z",
+        "sucesso": true
+      },
+      "556596324167": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5565996324167",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:40.798Z",
+        "sucesso": true
+      },
+      "5565999752953": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5565999752953",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:43.431Z",
+        "sucesso": true
+      },
+      "556599752953": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5565999752953",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:43.431Z",
+        "sucesso": true
+      },
+      "5565996385447": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5565996385447",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:45.920Z",
+        "sucesso": true
+      },
+      "556596385447": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5565996385447",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:45.920Z",
+        "sucesso": true
+      },
+      "5515955183824": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5515955183824",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:48.412Z",
+        "sucesso": true
+      },
+      "551555183824": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5515955183824",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:48.412Z",
+        "sucesso": true
+      },
+      "5565999999999": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5565999999999",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:50.898Z",
+        "sucesso": true
+      },
+      "556599999999": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5565999999999",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:50.898Z",
+        "sucesso": true
+      },
+      "5517990552561": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5517990552561",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:53.391Z",
+        "sucesso": true
+      },
+      "551790552561": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5517990552561",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:53.391Z",
+        "sucesso": true
+      },
+      "5566998123344": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5566998123344",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:55.883Z",
+        "sucesso": true
+      },
+      "556698123344": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5566998123344",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:55.883Z",
+        "sucesso": true
+      },
+      "5566999015522": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5566999015522",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:58.508Z",
+        "sucesso": true
+      },
+      "556699015522": {
+        "nome": "Parceiro(a) JSA",
+        "telefone": "5566999015522",
+        "tipo": "contato_whatsapp",
+        "enviadoEm": "2026-11-26T11:39:58.508Z",
+        "sucesso": true
+      },
+      "5565996230943": {
+        "nome": "JSA Admin",
+        "telefone": "5565996230943",
+        "tipo": "admin",
+        "enviadoEm": "2026-11-26T21:37:57.835Z",
+        "sucesso": true
+      },
+      "556596230943": {
+        "nome": "JSA Admin",
+        "telefone": "5565996230943",
+        "tipo": "admin",
+        "enviadoEm": "2026-11-26T21:37:57.835Z",
+        "sucesso": true
+      },
+      "5502065280190": {
+        "nome": "Cristina Cândido Cândido",
+        "telefone": "5502065280190",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T21:38:00.497Z",
+        "sucesso": true
+      },
+      "550265280190": {
+        "nome": "Cristina Cândido Cândido",
+        "telefone": "5502065280190",
+        "tipo": "usuario",
+        "enviadoEm": "2026-11-26T21:38:00.497Z",
+        "sucesso": true
+      }
+    }
+  }
+}

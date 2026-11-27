@@ -1,4 +1,5 @@
 import pool from '../config/db.js';
+import * as whatsappService from '../services/whatsappService.js';
 
 export async function listChamados(req, res) {
   try {
@@ -111,6 +112,8 @@ export async function createChamado(req, res) {
       listaAnexos = [anexo];
     }
 
+    const prioridadeFinal = prioridade || 'Média';
+
     const [result] = await pool.query(
       `INSERT INTO chamados (protocolo, cliente_nome, cliente_email, cliente_whatsapp, assunto, categoria, prioridade, status, mensagens, anexos)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -121,12 +124,53 @@ export async function createChamado(req, res) {
         zapFinal,
         assunto,
         categoria,
-        prioridade,
+        prioridadeFinal,
         status,
         JSON.stringify(historicoMsgs),
         JSON.stringify(listaAnexos),
       ]
     );
+
+    // Notificação imediata para o WhatsApp do Administrador com todos os dados do chamado
+    try {
+      const [adminRows] = await pool.query(
+        `SELECT whatsapp, telefone FROM users 
+         WHERE (role = 'admin' OR LOWER(email) = 'jsa@jsa.com' OR LOWER(email) = 'josafa.santos.jss@gmail.com')
+           AND (whatsapp IS NOT NULL OR telefone IS NOT NULL)
+         LIMIT 1`
+      );
+
+      const adminPhone = adminRows?.[0]?.whatsapp || adminRows?.[0]?.telefone || '(65) 98402-7342';
+      const dataCriacaoFormatada = new Date().toLocaleString('pt-BR');
+
+      const infoAnexo = (listaAnexos && listaAnexos.length > 0)
+        ? `\n📎 *Anexo:* ${listaAnexos[0].nome || 'Arquivo anexado'} (${listaAnexos[0].tamanho || 'Anexo'})`
+        : '';
+
+      const mensagemWhatsApp = 
+`🎫 *NOVO CHAMADO REGISTRADO - JSA*
+----------------------------------------
+📌 *Protocolo:* #${protoFinal}
+👤 *Solicitante:* ${clienteNome}
+📅 *Data de Criação:* ${dataCriacaoFormatada}
+⚡ *Prioridade:* ${prioridadeFinal}
+📂 *Categoria:* ${categoria}
+📱 *WhatsApp do Solicitante:* ${zapFinal || 'Não informado'}
+
+📝 *Assunto / Onde está o problema:*
+${assunto}
+
+📋 *Solicitação / Problema Relatado:*
+${descricao || assunto}${infoAnexo}
+----------------------------------------
+_Notificação automática da Central de Atendimento JSA._`;
+
+      await whatsappService.enviarMensagem(adminPhone, mensagemWhatsApp, 'admin').catch((zapErr) => {
+        console.warn('[chamadosController] Aviso ao enviar notificação WhatsApp para o Admin:', zapErr.message);
+      });
+    } catch (zapError) {
+      console.warn('[chamadosController] Falha geral no disparo de WhatsApp para o Admin:', zapError.message);
+    }
 
     res.status(201).json({ id: result.insertId, protocolo: protoFinal, status });
   } catch (error) {
@@ -138,7 +182,18 @@ export async function createChamado(req, res) {
 export async function updateChamado(req, res) {
   try {
     const { id } = req.params;
-    const { status, prioridade, categoria, mensagens, respostas, anexo, anexos } = req.body;
+    const {
+      status,
+      prioridade,
+      categoria,
+      assunto,
+      clienteWhatsapp,
+      whatsapp,
+      mensagens,
+      respostas,
+      anexo,
+      anexos,
+    } = req.body;
 
     const msgsFinal = mensagens || respostas;
     let listaAnexos = null;
@@ -147,41 +202,53 @@ export async function updateChamado(req, res) {
     } else if (anexo) {
       listaAnexos = [anexo];
     }
+    const zapFinal = clienteWhatsapp || whatsapp || null;
+
+    const isNumericId = /^\d+$/.test(String(id).trim());
+    const whereClause = isNumericId ? 'WHERE id = ? OR protocolo = ?' : 'WHERE protocolo = ?';
+    const whereParams = isNumericId ? [Number(id), String(id)] : [String(id)];
 
     await pool.query(
       `UPDATE chamados SET 
          status = COALESCE(?, status),
          prioridade = COALESCE(?, prioridade),
          categoria = COALESCE(?, categoria),
+         assunto = COALESCE(?, assunto),
+         cliente_whatsapp = COALESCE(?, cliente_whatsapp),
          mensagens = COALESCE(?, mensagens),
          anexos = COALESCE(?, anexos)
-       WHERE id = ? OR protocolo = ?`,
+       ${whereClause}`,
       [
-        status,
-        prioridade,
-        categoria,
+        status ?? null,
+        prioridade ?? null,
+        categoria ?? null,
+        assunto ?? null,
+        zapFinal,
         msgsFinal ? JSON.stringify(msgsFinal) : null,
         listaAnexos ? JSON.stringify(listaAnexos) : null,
-        id,
-        id,
+        ...whereParams,
       ]
     );
 
     res.json({ message: 'Chamado atualizado com sucesso.' });
   } catch (error) {
     console.error('Erro ao atualizar chamado:', error);
-    res.status(500).json({ error: 'Erro ao atualizar chamado.' });
+    res.status(500).json({ error: 'Erro ao atualizar chamado.', details: error.message });
   }
 }
 
 export async function deleteChamado(req, res) {
   try {
     const { id } = req.params;
-    await pool.query('DELETE FROM chamados WHERE id = ? OR protocolo = ?', [id, id]);
+    const isNumericId = /^\d+$/.test(String(id).trim());
+    const whereClause = isNumericId ? 'WHERE id = ? OR protocolo = ?' : 'WHERE protocolo = ?';
+    const whereParams = isNumericId ? [Number(id), String(id)] : [String(id)];
+
+    await pool.query(`DELETE FROM chamados ${whereClause}`, whereParams);
     res.json({ message: 'Chamado excluído com sucesso.' });
   } catch (error) {
     console.error('Erro ao excluir chamado:', error);
-    res.status(500).json({ error: 'Erro ao excluir chamado.' });
+    res.status(500).json({ error: 'Erro ao excluir chamado.', details: error.message });
   }
 }
 

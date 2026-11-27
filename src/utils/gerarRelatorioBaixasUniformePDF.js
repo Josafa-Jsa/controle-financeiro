@@ -1,8 +1,39 @@
 // src/utils/gerarRelatorioBaixasUniformePDF.js
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { gerarQRCodeParaDocumento } from './qrCodeService.js';
+import { gerarProximoNumeroUniforme } from '../services/uniformesService.js';
 
-export function gerarRelatorioBaixasUniformePDF(dadosBaixa) {
+export async function gerarRelatorioBaixasUniformePDF(dadosBaixa, qrDataUrlParam = null) {
+  let qrCodeDataUrl = qrDataUrlParam;
+  const numBaixa = dadosBaixa.numero || dadosBaixa.id;
+  const docId = (numBaixa && String(numBaixa).toUpperCase().startsWith('UNIFI-'))
+    ? numBaixa
+    : gerarProximoNumeroUniforme();
+
+  if (!qrCodeDataUrl) {
+    try {
+      const totalPecas = (dadosBaixa.itens || []).reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
+      const res = await gerarQRCodeParaDocumento({
+        modulo: 'uniformes',
+        tipo: 'baixa',
+        id: docId,
+        numero: docId,
+        titulo: `Laudo de Baixa e Descarte: ${docId}`,
+        subtitulo: `${dadosBaixa.filial || 'Todas as Unidades'} • Motivo: ${dadosBaixa.motivo || 'Avaria'}`,
+        extra: {
+          filial: dadosBaixa.filial,
+          motivo: dadosBaixa.motivo,
+          responsavel: dadosBaixa.responsavel,
+          totalPecas,
+          dataBaixa: new Date().toISOString(),
+        },
+      }, { width: 512, margin: 2 });
+      qrCodeDataUrl = res?.dataUrl || null;
+    } catch (e) {
+      console.warn('Erro ao gerar QR Code para laudo de baixa de uniformes:', e);
+    }
+  }
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -14,25 +45,35 @@ export function gerarRelatorioBaixasUniformePDF(dadosBaixa) {
   const contentWidth = pageWidth - margin * 2;
   let currentY = 12;
 
-  // 1. Cabeçalho Oficial
+  // 1. Cabeçalho Oficial Big Master com QR Code Otimizado e Alta Legibilidade
   doc.setFillColor(15, 23, 42); // #0f172a
-  doc.roundedRect(margin, currentY, contentWidth, 18, 2, 2, 'F');
+  doc.roundedRect(margin, currentY, contentWidth, 28, 2, 2, 'F');
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text('BIG MASTER SUPERMERCADOS • GESTÃO DE PATRIMÔNIO & CONTROLE', margin + 6, currentY + 7);
+  doc.setFontSize(10.5);
+  doc.text('BIG MASTER SUPERMERCADOS • GESTÃO DE PATRIMÔNIO & CONTROLE', margin + 6, currentY + 7.5);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.setTextColor(148, 163, 184);
-  doc.text('LAUDO E RELATÓRIO OFICIAL DE BAIXA & DESCARTE DE UNIFORMES', margin + 6, currentY + 13);
+  doc.text('LAUDO E RELATÓRIO OFICIAL DE BAIXA & DESCARTE DE UNIFORMES', margin + 6, currentY + 13.5);
 
   const dataAtual = new Date().toLocaleString('pt-BR');
-  doc.setFontSize(7.5);
-  doc.text(`Emissão: ${dataAtual}`, pageWidth - margin - 6, currentY + 10, { align: 'right' });
+  doc.setFontSize(7.2);
+  doc.setTextColor(56, 189, 248);
+  doc.text(`CÓDIGO DE REGISTRO: ${docId}  |  EMISSÃO: ${dataAtual}`, margin + 6, currentY + 22.5);
 
-  currentY += 23;
+  // QR Code de Autenticação Digital com moldura branca expandida (24x24mm)
+  if (qrCodeDataUrl) {
+    try {
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(pageWidth - margin - 26, currentY + 2, 24, 24, 1.5, 1.5, 'F');
+      doc.addImage(qrCodeDataUrl, 'PNG', pageWidth - margin - 25, currentY + 3, 22, 22);
+    } catch (_) {}
+  }
+
+  currentY += 33;
 
   // 2. Título
   doc.setTextColor(15, 23, 42);
@@ -70,9 +111,13 @@ export function gerarRelatorioBaixasUniformePDF(dadosBaixa) {
       ],
       [
         { content: 'Estado no Momento da Baixa:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
-        { content: dadosBaixa.estado === 'Novo' ? '✨ Novo (Defeito de Fábrica)' : '🔄 Usado / Desgastado' },
+        { content: dadosBaixa.estado === 'Novo' ? 'Novo (Defeito de Fábrica)' : 'Usado / Desgastado' },
+        { content: 'Unidade / Filial:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
+        { content: String(dadosBaixa.filial || 'Filial 1') },
+      ],
+      [
         { content: 'Responsável pela Baixa:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
-        { content: String(dadosBaixa.responsavel || 'Operador / Encarregado') },
+        { content: String(dadosBaixa.responsavel || 'Operador / Encarregado'), colSpan: 3 },
       ],
       [
         { content: 'Descrição do Dano / Observações:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
@@ -165,7 +210,7 @@ export function gerarRelatorioBaixasUniformePDF(dadosBaixa) {
   return doc;
 }
 
-export function gerarRelatorioBaixasUniformeBlob(dadosBaixa) {
-  const doc = gerarRelatorioBaixasUniformePDF(dadosBaixa);
+export async function gerarRelatorioBaixasUniformeBlob(dadosBaixa, qrDataUrl = null) {
+  const doc = await gerarRelatorioBaixasUniformePDF(dadosBaixa, qrDataUrl);
   return doc.output('blob');
 }

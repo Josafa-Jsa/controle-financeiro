@@ -14,7 +14,9 @@ import { jsPDF } from 'jspdf';
 import { logEvent } from '../../utils/logger';
 import { sendTelegramEvent, formatCurrencyBRL, formatDateBR } from '../../utils/telegram';
 import { formatarMoedaInput, converterMoedaParaNumero, parseToBackendFloat } from '../../utils/numberUtils';
+import { enviarMensagemWhatsAppReal, normalizarTelefoneKey, registrarMensagemEnviadaBot } from '../../services/whatsappWebService';
 import Maquininha from './Maquininha';
+import BannerPlantonistaTI from '../../components/BannerPlantonista/BannerPlantonistaTI';
 import '../../components/Visual/simulador.css';
 
 // Margens de lucro parametrizadas 1,5%
@@ -156,6 +158,10 @@ export default function SimuladorPage() {
   // Modais
   const [showResumo, setShowResumo] = useState(false);
   const [showRelatorio, setShowRelatorio] = useState(false);
+  const [showModalWhatsApp, setShowModalWhatsApp] = useState(false);
+  const [simulacaoWhatsApp, setSimulacaoWhatsApp] = useState(null);
+  const [telefoneWhatsApp, setTelefoneWhatsApp] = useState('');
+  const [enviandoWhatsApp, setEnviandoWhatsApp] = useState(false);
 
   useEffect(() => {
     carregarSimulacoes();
@@ -166,6 +172,7 @@ export default function SimuladorPage() {
       if (e.key === 'Escape') {
         setShowResumo(false);
         setShowRelatorio(false);
+        setShowModalWhatsApp(false);
       }
     };
     window.addEventListener('keydown', handleEsc);
@@ -439,6 +446,105 @@ export default function SimuladorPage() {
     return `#${nomeExibicao}_SM-${numFormatado}`;
   };
 
+  const formatWhatsApp = (value) => {
+    const digits = String(value || '').replace(/\D/g, '');
+    if (digits.length <= 2) return digits;
+    if (digits.length <= 7) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+    if (digits.length <= 11) return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+  };
+
+  const formatarMensagemWhatsAppSimulacao = (sim) => {
+    if (!sim) return '';
+    const rawSimUser = (sim.userName || '').trim();
+    const opNome = (rawSimUser && rawSimUser.toLowerCase() !== 'usuario' && rawSimUser.toLowerCase() !== 'operador')
+      ? rawSimUser
+      : (userName || currentUser?.name || currentUser?.username || 'user teste');
+    const opLogin = (sim.userLogin && sim.userLogin.toLowerCase() !== 'usuario' && sim.userLogin.toLowerCase() !== 'operador')
+      ? sim.userLogin
+      : (userLogin || currentUser?.username || (userEmail ? userEmail.split('@')[0] : 'user.teste'));
+
+    const P = Number(sim.valor || 0);
+    const n = Number(sim.parcelas || 1);
+    const totalPago = Number(sim.total || 0);
+    const totalJuros = Number(sim.jurosTotal || 0);
+    const parcela = n > 0 ? (totalPago / n) : 0;
+
+    let jurosNum = Number(sim.juros || 0);
+    if (jurosNum > 0 && jurosNum < 1) {
+      jurosNum = jurosNum * 100;
+    }
+    const jurosMensalStr = `${jurosNum.toFixed(4)}%`;
+
+    const dataHoraStr = sim.data || new Date().toLocaleString('pt-BR');
+
+    return (
+`💳 Nova Simulação de Crédito (Moderninha) - ${opNome}
+👤 Operador: ${opNome} (${opLogin})
+Valor solicitado: ${formatarBRL(P)}
+Juros mensal: ${jurosMensalStr}
+Parcelas: ${n}x
+Parcela mensal: ${formatarBRL(parcela)}
+Total a pagar: ${formatarBRL(totalPago)}
+Juros totais: ${formatarBRL(totalJuros)}
+Data/Hora: ${dataHoraStr}`
+    );
+  };
+
+  const handleAbrirModalWhatsApp = (sim) => {
+    setSimulacaoWhatsApp(sim);
+    setTelefoneWhatsApp('');
+    setShowModalWhatsApp(true);
+  };
+
+  const handleEnviarWhatsAppSimulacao = async (e) => {
+    if (e) e.preventDefault();
+    if (!simulacaoWhatsApp) return;
+
+    const digitsOnly = telefoneWhatsApp.replace(/\D/g, '');
+    if (!digitsOnly || digitsOnly.length < 10) {
+      toast.warn('Por favor, informe um número de WhatsApp válido com DDD (mínimo 10 dígitos).');
+      return;
+    }
+
+    setEnviandoWhatsApp(true);
+    const numeroNormalizado = normalizarTelefoneKey(digitsOnly);
+    const mensagemTexto = formatarMensagemWhatsAppSimulacao(simulacaoWhatsApp);
+
+    try {
+      // Dispara uma única vez diretamente via Bot (sem prefixo de atendente)
+      await enviarMensagemWhatsAppReal(numeroNormalizado, mensagemTexto);
+
+      // Registra a mensagem no histórico local do bot sem disparar requisição duplicada
+      try {
+        registrarMensagemEnviadaBot(
+          numeroNormalizado,
+          mensagemTexto,
+          {
+            nome: simulacaoWhatsApp.userName || 'Cliente Moderninha',
+            origem: 'simulador_moderninha',
+            dispararReal: false,
+          },
+          false
+        );
+      } catch (_) {}
+
+      toast.success(`Simulação enviada com sucesso para o WhatsApp (${telefoneWhatsApp})!`);
+      setShowModalWhatsApp(false);
+      setTelefoneWhatsApp('');
+    } catch (err) {
+      console.warn('[WhatsApp Bot] Falha no disparo direto:', err);
+      const encodedMsg = encodeURIComponent(mensagemTexto);
+      const urlFallback = `https://api.whatsapp.com/send?phone=${numeroNormalizado}&text=${encodedMsg}`;
+      window.open(urlFallback, '_blank');
+      toast.info('Abrindo WhatsApp Web para envio manual (bot offline).');
+      setShowModalWhatsApp(false);
+      setTelefoneWhatsApp('');
+    } finally {
+      setEnviandoWhatsApp(false);
+    }
+  };
+
   const handleAprovarSimulacao = async (sim) => {
     try {
       setSimulacoesSalvas((prev) =>
@@ -547,6 +653,10 @@ export default function SimuladorPage() {
       totalSimulacoes > 0
         ? (simulacoesMesVigente.reduce((acc, s) => acc + (s.juros || 0), 0) / totalSimulacoes).toFixed(2)
         : '0.00';
+    const mediaParcelas =
+      totalSimulacoes > 0
+        ? Math.round(simulacoesMesVigente.reduce((acc, s) => acc + (s.parcelas || 1), 0) / totalSimulacoes)
+        : 0;
 
     return {
       totalSimulacoes,
@@ -554,6 +664,10 @@ export default function SimuladorPage() {
       somaTotalComJuros,
       somaJurosTotais,
       mediaJurosPercentual,
+      totalQtd: totalSimulacoes,
+      volumeTotal: somaValorSolicitado,
+      jurosTotal: somaJurosTotais,
+      mediaParcelas,
     };
   }, [simulacoesMesVigente]);
 
@@ -682,8 +796,13 @@ export default function SimuladorPage() {
     }
   };
 
+  const exportarRelatorioPDF = handleExportarPDF;
+
   return (
     <div className="simulador-page-container">
+      {/* Banner de Plantonista T.I Ativo aos fins de semana e feriados */}
+      <BannerPlantonistaTI />
+
       {/* Header Superior da Página */}
       <div className="simulador-top-header">
         <div className="header-titles">
@@ -823,6 +942,15 @@ export default function SimuladorPage() {
                         👁️ Detalhes
                       </button>
 
+                      <button
+                        type="button"
+                        className="btn-card-whatsapp"
+                        onClick={() => handleAbrirModalWhatsApp(sim)}
+                        title="Enviar simulação completa para o WhatsApp"
+                      >
+                        💬 Enviar para WhatsApp
+                      </button>
+
                       {sim.status !== 'APROVADA' && (
                         <button
                           type="button"
@@ -919,6 +1047,27 @@ export default function SimuladorPage() {
               </div>
 
               <div className="modal-buttons" style={{ display: 'flex', gap: '12px' }}>
+                <button
+                  type="button"
+                  className="btn-card-whatsapp"
+                  onClick={() => {
+                    handleAbrirModalWhatsApp({
+                      valor: resultado.P,
+                      juros: resultado.i * 100,
+                      parcelas: resultado.n,
+                      total: resultado.totalPago,
+                      jurosTotal: resultado.totalJuros,
+                      userName: userName || currentUser?.name || 'user teste',
+                      userLogin: userLogin || currentUser?.username || 'user.teste',
+                      data: new Date().toLocaleString('pt-BR'),
+                    });
+                  }}
+                  style={{ height: '42px', fontSize: '0.85rem' }}
+                  title="Enviar simulação para o WhatsApp"
+                >
+                  💬 Enviar para WhatsApp
+                </button>
+
                 <button
                   type="button"
                   onClick={() => setShowResumo(false)}
@@ -1028,7 +1177,7 @@ export default function SimuladorPage() {
               <button
                 type="button"
                 className="btn-exportar-pdf"
-                onClick={exportarRelatorioPDF}
+                onClick={handleExportarPDF}
               >
                 📥 Baixar Relatório em PDF
               </button>
@@ -1042,6 +1191,166 @@ export default function SimuladorPage() {
                 Fechar
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL ENVIAR SIMULAÇÃO PARA O WHATSAPP */}
+      {showModalWhatsApp && simulacaoWhatsApp && (
+        <div
+          className="modal-overlay"
+          onClick={() => !enviandoWhatsApp && setShowModalWhatsApp(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="modal-card modal-whatsapp-simulacao"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '480px',
+              width: '92%',
+              padding: '24px',
+              borderRadius: '14px',
+              backgroundColor: '#18181b',
+              border: '1px solid #22c55e',
+              boxShadow: '0 16px 40px rgba(0,0,0,0.7), 0 0 24px rgba(34,197,94,0.18)',
+              color: '#f8fafc',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.15rem', color: '#4ade80', display: 'flex', alignItems: 'center', gap: '8px', fontWeight: '700' }}>
+                <span>💬</span> Enviar Simulação via WhatsApp
+              </h3>
+              <button
+                type="button"
+                onClick={() => !enviandoWhatsApp && setShowModalWhatsApp(false)}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#94a3b8',
+                  fontSize: '1.25rem',
+                  cursor: 'pointer',
+                  padding: '4px 8px',
+                  lineHeight: 1,
+                }}
+                disabled={enviandoWhatsApp}
+                title="Fechar modal"
+              >
+                ✕
+              </button>
+            </div>
+
+            <p style={{ margin: '0 0 16px 0', fontSize: '0.85rem', color: '#94a3b8' }}>
+              Informe o número do WhatsApp de destino para o Bot disparar os detalhes completos da simulação:
+            </p>
+
+            <form onSubmit={handleEnviarWhatsAppSimulacao}>
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ display: 'block', fontSize: '0.8rem', color: '#cbd5e1', fontWeight: '600', marginBottom: '6px' }}>
+                  Número do WhatsApp (com DDD):
+                </label>
+                <input
+                  type="tel"
+                  autoFocus
+                  required
+                  value={telefoneWhatsApp}
+                  onChange={(e) => setTelefoneWhatsApp(formatWhatsApp(e.target.value))}
+                  placeholder="(00) 00000-0000"
+                  maxLength={15}
+                  disabled={enviandoWhatsApp}
+                  style={{
+                    width: '100%',
+                    height: '42px',
+                    padding: '0 12px',
+                    borderRadius: '8px',
+                    border: '1px solid #3f3f46',
+                    backgroundColor: '#27272a',
+                    color: '#22c55e',
+                    fontSize: '1.1rem',
+                    fontWeight: '700',
+                    letterSpacing: '0.5px',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+
+              {/* Preview da Mensagem */}
+              <div style={{ marginBottom: '18px' }}>
+                <label style={{ display: 'block', fontSize: '0.75rem', color: '#94a3b8', fontWeight: '600', marginBottom: '6px' }}>
+                  Prévia da mensagem enviada pelo Bot:
+                </label>
+                <pre
+                  style={{
+                    background: '#09090b',
+                    border: '1px solid #27272a',
+                    borderRadius: '8px',
+                    padding: '12px',
+                    fontSize: '0.78rem',
+                    color: '#e2e8f0',
+                    whiteSpace: 'pre-wrap',
+                    wordBreak: 'break-word',
+                    fontFamily: 'inherit',
+                    lineHeight: '1.45',
+                    maxHeight: '180px',
+                    overflowY: 'auto',
+                    margin: 0,
+                  }}
+                >
+                  {formatarMensagemWhatsAppSimulacao(simulacaoWhatsApp)}
+                </pre>
+              </div>
+
+              {/* Botões de Ação */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginTop: '16px' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowModalWhatsApp(false)}
+                  disabled={enviandoWhatsApp}
+                  style={{
+                    height: '42px',
+                    borderRadius: '8px',
+                    border: '1px solid #3f3f46',
+                    background: '#27272a',
+                    color: '#94a3b8',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    fontSize: '0.85rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: '100%',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={enviandoWhatsApp}
+                  style={{
+                    height: '42px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #16a34a 0%, #15803d 100%)',
+                    color: '#ffffff',
+                    fontWeight: '700',
+                    cursor: enviandoWhatsApp ? 'not-allowed' : 'pointer',
+                    fontSize: '0.85rem',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    boxShadow: '0 4px 12px rgba(22, 163, 74, 0.3)',
+                    opacity: enviandoWhatsApp ? 0.7 : 1,
+                    width: '100%',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  {enviandoWhatsApp ? '⏳ Enviando...' : '🚀 Enviar para WhatsApp'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

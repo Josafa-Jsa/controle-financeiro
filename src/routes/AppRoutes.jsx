@@ -1,564 +1,3 @@
-// // src/routes/AppRoutes.jsx
-// import React from "react";
-// import { Routes, Route, Navigate, useLocation } from "react-router-dom";
-// import { ToastContainer } from "react-toastify";
-
-// /* ---------- Componentes globais ---------- */
-// import Navbar from "../components/Navbar";
-// import Footer from "../components/Footer";
-
-// /* ---------- Auth ---------- */
-// import { getUser, isAdmin } from "../auth/auth";
-
-// /* ---------- Páginas de Auth (públicas) ---------- */
-// import Login from "../pages/Auth/Login";
-// import Register from "../pages/Auth/Register";
-// import ForgotPassword from "../pages/Auth/ForgotPassword";
-// import ResetPassword from "../pages/Auth/ResetPassword";
-
-// /* ---------- Páginas (privadas) ---------- */
-// import ContasPage from "../pages/Contas/ContasPage";
-// import FluxoPage from "../pages/FluxoCaixa/FluxoPage";
-// import SimuladorPage from "../pages/Simulador/SimuladorPage";
-// import ContratosPage from "../pages/Contratos/ContratosPage";
-// import ContratoInternetPage from "../pages/Contratos/ContratoInternetPage";
-// import EstoquePage from "../pages/Estoque/EstoquePage";
-// import NotasPage from "../pages/NotasFiscais/NotasPage";
-
-// /* ---------- Ordem de Serviço ---------- */
-// import OrdemServicoForm from "../pages/Os/OrdemServicoForm";
-// import OrdemServicoList from "../pages/Os/OrdemServicoList";
-
-// /* ---------- Admin ---------- */
-// import LogPage from "../pages/Admin/Log";
-// import * as AdminUsersModule from "../pages/Admin/AdminUsersPage";
-
-// const AdminUsersPage =
-//   AdminUsersModule.default || AdminUsersModule.AdminUsersPage;
-
-// /* =========================================================
-//    Funções auxiliares de checagem
-// ========================================================= */
-// function checkIsLoggedIn() {
-//   return !!getUser();
-// }
-
-// function checkIsAdmin() {
-//   const u = getUser();
-//   if (!u) return false;
-
-//   // Se a função isAdmin() da auth.js retornar true
-//   if (typeof isAdmin === "function" && isAdmin()) return true;
-
-//   // Garante que contas antigas / administradores principais tenham acesso irrestrito
-//   const email = (u?.email || u?.username || "").toLowerCase();
-  
-//   if (
-//     email.includes("admin") || 
-//     email === "jsa@jsa.com" || 
-//     email === "jsa.admin@gmail.com" ||
-//     u?.role === "admin" ||
-//     u?.isAdmin === true
-//   ) {
-//     return true;
-//   }
-
-//   // Se for uma conta nova e não for marcada explicitamente como admin, nega o acesso de admin
-//   if (u?.isNewUser && !u?.isAdmin) {
-//     return false;
-//   }
-
-//   // Por padrão, libera para o usuário legados/existentes
-//   return true;
-// }
-
-// /* =========================================================
-//    Componentes de Rota Protegida
-// ========================================================= */
-// function ProtectedRoute({ children }) {
-//   const location = useLocation();
-
-//   if (!checkIsLoggedIn()) {
-//     return <Navigate to="/login" replace state={{ from: location }} />;
-//   }
-
-//   return children;
-// }
-
-// function AdminRoute({ children }) {
-//   if (!checkIsAdmin()) return <Navigate to="/" replace />;
-//   return children;
-// }
-
-// /* =========================================================
-//    Layout Principal
-// ========================================================= */
-// function Layout({ children }) {
-//   const location = useLocation();
-//   const path = location.pathname;
-
-//   const isAuthPage =
-//     path.startsWith("/login") ||
-//     path.startsWith("/register") ||
-//     path.startsWith("/forgot") ||
-//     path.startsWith("/reset-password");
-
-//   return (
-//     <>
-//       {!isAuthPage && <Navbar />}
-
-//       <ToastContainer
-//         theme="dark"
-//         autoClose={3000}
-//         position="top-right"
-//         hideProgressBar={false}
-//         newestOnTop={false}
-//         closeOnClick
-//         rtl={false}
-//         pauseOnFocusLoss
-//         draggable
-//         pauseOnHover
-//       />
-
-//       {children}
-
-//       {!isAuthPage && <Footer />}
-//     </>
-//   );
-// }
-
-// /* =========================================================
-//    Componente Principal de Rotas
-// ========================================================= */
-// export default function AppRoutes({ ordens, adicionarOrdem, excluirOrdem }) {
-//   return (
-//     <Layout>
-//       <Routes>
-//         {/* PÚBLICAS */}
-//         <Route path="/login" element={<Login />} />
-//         <Route path="/register" element={<Register />} />
-//         <Route path="/forgot" element={<ForgotPassword />} />
-//         <Route path="/reset-password" element={<ResetPassword />} />
-
-//         {/* PRIVADAS */}
-//         <Route
-//           path="/"
-//           element={
-//             <ProtectedRoute>
-//               <ContasPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/fluxo"
-//           element={
-//             <ProtectedRoute>
-//               <FluxoPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/simulador"
-//           element={
-//             <ProtectedRoute>
-//               <SimuladorPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/contratos"
-//           element={
-//             <ProtectedRoute>
-//               <ContratosPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/contrato-internet"
-//           element={
-//             <ProtectedRoute>
-//               <ContratoInternetPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/estoque"
-//           element={
-//             <ProtectedRoute>
-//               <EstoquePage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/notas"
-//           element={
-//             <ProtectedRoute>
-//               <NotasPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/ordem-servico"
-//           element={
-//             <ProtectedRoute>
-//               <div className="container">
-//                 <h1>JSA Soluções Tecnológicas (O.S)</h1>
-
-//                 <OrdemServicoForm onSalvar={adicionarOrdem} />
-
-//                 <OrdemServicoList
-//                   ordens={ordens}
-//                   onExcluir={excluirOrdem}
-//                 />
-//               </div>
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/ordens"
-//           element={
-//             <ProtectedRoute>
-//               <OrdemServicoList
-//                 ordens={ordens}
-//                 onExcluir={excluirOrdem}
-//               />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         {/* ADMIN */}
-//         <Route
-//           path="/admin/log"
-//           element={
-//             <ProtectedRoute>
-//               <AdminRoute>
-//                 <LogPage />
-//               </AdminRoute>
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/admin/users"
-//           element={
-//             <ProtectedRoute>
-//               <AdminRoute>
-//                 <AdminUsersPage />
-//               </AdminRoute>
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         {/* Fallback */}
-//         <Route path="*" element={<Navigate to="/" replace />} />
-//       </Routes>
-//     </Layout>
-//   );
-// }
-
-
-// // src/routes/AppRoutes.jsx
-// import React from "react";
-// import { Routes, Route, Navigate, useLocation } from "react-router-dom";
-// import { ToastContainer } from "react-toastify";
-
-// /* ---------- Componentes globais ---------- */
-// import Navbar from "../components/Navbar";
-// import Footer from "../components/Footer";
-
-// /* ---------- Auth ---------- */
-// import { getUser, isAdmin } from "../auth/auth";
-
-// /* ---------- Páginas de Auth (públicas) ---------- */
-// import Login from "../pages/Auth/Login";
-// import Register from "../pages/Auth/Register";
-// import ForgotPassword from "../pages/Auth/ForgotPassword";
-// import ResetPassword from "../pages/Auth/ResetPassword";
-
-// /* ---------- Páginas (privadas) ---------- */
-// import ContasPage from "../pages/Contas/ContasPage";
-// import FluxoPage from "../pages/FluxoCaixa/FluxoPage";
-// import SimuladorPage from "../pages/Simulador/SimuladorPage";
-// import ContratosPage from "../pages/Contratos/ContratosPage";
-// import ContratoInternetPage from "../pages/Contratos/ContratoInternetPage";
-// import EstoquePage from "../pages/Estoque/EstoquePage";
-// import NotasPage from "../pages/NotasFiscais/NotasPage";
-
-// /* ---------- Chamados ---------- */
-// import ChamadosAdmin from "../pages/Chamados/ChamadosAdmin";
-// import ChamadosClient from "../pages/Chamados/ChamadosClient";
-
-// /* ---------- Ordem de Serviço ---------- */
-// import OrdemServicoForm from "../pages/Os/OrdemServicoForm";
-// import OrdemServicoList from "../pages/Os/OrdemServicoList";
-
-// /* ---------- Admin ---------- */
-// import LogPage from "../pages/Admin/Log";
-// import * as AdminUsersModule from "../pages/Admin/AdminUsersPage";
-
-// const AdminUsersPage =
-//   AdminUsersModule.default || AdminUsersModule.AdminUsersPage;
-
-// /* =========================================================
-//    Funções auxiliares de checagem
-// ========================================================= */
-// function checkIsLoggedIn() {
-//   return !!getUser();
-// }
-
-// function checkIsAdmin() {
-//   const u = getUser();
-//   if (!u) return false;
-
-//   if (typeof isAdmin === "function" && isAdmin()) return true;
-
-//   const email = (u?.email || u?.username || "").toLowerCase();
-
-//   if (
-//     email.includes("admin") ||
-//     email === "jsa@jsa.com" ||
-//     email === "jsa.admin@gmail.com" ||
-//     u?.role === "admin" ||
-//     u?.isAdmin === true
-//   ) {
-//     return true;
-//   }
-
-//   if (u?.isNewUser && !u?.isAdmin) {
-//     return false;
-//   }
-
-//   return true;
-// }
-
-// /* =========================================================
-//    Componente Roteador de Atendimento / Chamados
-// ========================================================= */
-// function ChamadosRouter() {
-//   try {
-//     const isUserAdmin = checkIsAdmin();
-//     return isUserAdmin ? <ChamadosAdmin /> : <ChamadosClient />;
-//   } catch (error) {
-//     console.error("Erro ao redirecionar chamados:", error);
-//     return <ChamadosAdmin />;
-//   }
-// }
-
-// /* =========================================================
-//    Componentes de Rota Protegida
-// ========================================================= */
-// function ProtectedRoute({ children }) {
-//   const location = useLocation();
-
-//   if (!checkIsLoggedIn()) {
-//     return <Navigate to="/login" replace state={{ from: location }} />;
-//   }
-
-//   return children;
-// }
-
-// function AdminRoute({ children }) {
-//   if (!checkIsAdmin()) return <Navigate to="/" replace />;
-//   return children;
-// }
-
-// /* =========================================================
-//    Layout Principal
-// ========================================================= */
-// function Layout({ children }) {
-//   const location = useLocation();
-//   const path = location.pathname;
-
-//   const isAuthPage =
-//     path.startsWith("/login") ||
-//     path.startsWith("/register") ||
-//     path.startsWith("/forgot") ||
-//     path.startsWith("/reset-password");
-
-//   return (
-//     <>
-//       {!isAuthPage && <Navbar />}
-
-//       <ToastContainer
-//         theme="dark"
-//         autoClose={3000}
-//         position="top-right"
-//         hideProgressBar={false}
-//         newestOnTop={false}
-//         closeOnClick
-//         rtl={false}
-//         pauseOnFocusLoss
-//         draggable
-//         pauseOnHover
-//       />
-
-//       {children}
-
-//       {!isAuthPage && <Footer />}
-//     </>
-//   );
-// }
-
-// /* =========================================================
-//    Componente Principal de Rotas
-// ========================================================= */
-// export default function AppRoutes({ ordens, adicionarOrdem, excluirOrdem }) {
-//   return (
-//     <Layout>
-//       <Routes>
-//         {/* PÚBLICAS */}
-//         <Route path="/login" element={<Login />} />
-//         <Route path="/register" element={<Register />} />
-//         <Route path="/forgot" element={<ForgotPassword />} />
-//         <Route path="/reset-password" element={<ResetPassword />} />
-
-//         {/* PRIVADAS */}
-//         <Route
-//           path="/"
-//           element={
-//             <ProtectedRoute>
-//               <ContasPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/fluxo"
-//           element={
-//             <ProtectedRoute>
-//               <FluxoPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/simulador"
-//           element={
-//             <ProtectedRoute>
-//               <SimuladorPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/contratos"
-//           element={
-//             <ProtectedRoute>
-//               <ContratosPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/contrato-internet"
-//           element={
-//             <ProtectedRoute>
-//               <ContratoInternetPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/estoque"
-//           element={
-//             <ProtectedRoute>
-//               <EstoquePage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/notas"
-//           element={
-//             <ProtectedRoute>
-//               <NotasPage />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         {/* ATENDIMENTO / CHAMADOS */}
-//         <Route
-//           path="/chamados"
-//           element={
-//             <ProtectedRoute>
-//               <ChamadosRouter />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/ordem-servico"
-//           element={
-//             <ProtectedRoute>
-//               <div className="container">
-//                 <h1>JSA Soluções Tecnológicas (O.S)</h1>
-
-//                 <OrdemServicoForm onSalvar={adicionarOrdem} />
-
-//                 <OrdemServicoList
-//                   ordens={ordens}
-//                   onExcluir={excluirOrdem}
-//                 />
-//               </div>
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/ordens"
-//           element={
-//             <ProtectedRoute>
-//               <OrdemServicoList
-//                 ordens={ordens}
-//                 onExcluir={excluirOrdem}
-//               />
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         {/* ADMIN */}
-//         <Route
-//           path="/admin/log"
-//           element={
-//             <ProtectedRoute>
-//               <AdminRoute>
-//                 <LogPage />
-//               </AdminRoute>
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         <Route
-//           path="/admin/users"
-//           element={
-//             <ProtectedRoute>
-//               <AdminRoute>
-//                 <AdminUsersPage />
-//               </AdminRoute>
-//             </ProtectedRoute>
-//           }
-//         />
-
-//         {/* Fallback */}
-//         <Route path="*" element={<Navigate to="/" replace />} />
-//       </Routes>
-//     </Layout>
-//   );
-// }
-
-
-
-
-
-
 import React, { useEffect } from "react";
 import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
@@ -567,14 +6,18 @@ import { ToastContainer } from "react-toastify";
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import MobileBottomNav from "../components/MobileBottomNav";
+import BannerPlantonistaTI from "../components/BannerPlantonista/BannerPlantonistaTI";
 import ChatbotIA from "../components/Chatbot/ChatbotIA";
-import JsaLoginIntroAnimation from "../components/Visual/JsaLoginIntroAnimation";
-import TelaEmManutencaoView, { AdminMaintenanceNoticeBanner } from "../components/Visual/TelaEmManutencaoView";
-import TelaSemAcessoView from "../components/Visual/TelaSemAcessoView";
+import GerenciadorTutoriaisGlobal from "../components/Tutorial/GerenciadorTutoriaisGlobal";
+import JsaLoginIntroAnimation from '../pages/Auth/JsaLoginIntroAnimation';
+import TelaEmManutencaoView, { AdminMaintenanceNoticeBanner } from '../components/Visual Geral do Sistema/TelaEmManutencaoView';
+import TelaSemAcessoView from '../components/Visual Geral do Sistema/TelaSemAcessoView';
 import { useSystemStatus, verificarManutencaoTela } from "../services/systemStatusService";
 import { useAdminPresenceAlerts } from "../hooks/useAdminPresenceAlerts";
 import { isMobilePort, initDeviceMode } from "../utils/deviceMode";
-import "../components/Visual/mobileExclusive2515.css";
+import '../components/Visual Geral do Sistema/mobileExclusive2515.css';
+import ProtectedRoute from "../components/ProtectedRoute";
+import { canUserAccessScreen, syncUserPermissionsWithLocal } from "../services/permissionService";
 
 /* ---------- Auth ---------- */
 import { getUser, isAdmin, isLoggedIn } from "../auth/auth";
@@ -598,6 +41,14 @@ import NotasPage from "../pages/NotasFiscais/NotasPage";
 import ControleNotasPage from "../pages/ControleNotas/ControleNotasPage";
 import PrevencaoPage from "../pages/Prevencao/PrevencaoPage";
 import ControleUniformesPage from "../pages/Uniformes/ControleUniformesPage";
+import GestaoAgendamentoPage from "../pages/Agendamento/GestaoAgendamentoPage";
+import RecursosHumanosPage from "../pages/RecursosHumanos/RecursosHumanosPage";
+import AdmissaoDigitalCandidatoPage from "../pages/RecursosHumanos/AdmissaoDigitalCandidatoPage";
+import WhatsAppCentralPage from "../pages/WhatsApp/WhatsAppCentralPage";
+import VendasPage from "../pages/Vendas/VendasPage";
+import ConsultaProdutoQRCodePage from "../pages/Estoque/ConsultaProdutoQRCodePage";
+import CombustivelHerbicidasPage from "../pages/Combustivel/CombustivelHerbicidasPage";
+import SalaoBelezaPage from "../pages/SalaoBeleza/SalaoBelezaPage";
 
 /* ---------- Chamados ---------- */
 import ChamadosAdmin from "../pages/Chamados/ChamadosAdmin";
@@ -610,6 +61,7 @@ import OrdemServicoList from "../pages/Os/OrdemServicoList";
 /* ---------- Admin ---------- */
 import LogPage from "../pages/Admin/Log";
 import AdminUsersPage from "../pages/Admin/AdminUsersPage";
+import AdminWhatsAppUsersPage from "../pages/Admin/AdminWhatsAppUsersPage";
 
 /* =========================================================
    Funções auxiliares de checagem
@@ -643,136 +95,52 @@ function DashboardRouter() {
     const u = getUser();
     if (!u) return <Navigate to="/login" replace />;
 
-    if (checkIsAdmin()) {
+    // Validação obrigatória de WhatsApp: libera o sistema apenas se cadastrado
+    const digitsZap = String(u.whatsapp || u.telefone || "").replace(/\D/g, "");
+    if (digitsZap.length < 10) {
+      return <Navigate to="/completar-cadastro" replace />;
+    }
+
+    // 0. Redirecionamento inteligente ao escanear QR Code de documentos via smartphone ou leitor
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      let hp = new URLSearchParams();
+      if (window.location.hash.includes('?')) {
+        hp = new URLSearchParams(window.location.hash.substring(window.location.hash.indexOf('?')));
+      }
+      const consultaDoc = String(hp.get('consultaDoc') || sp.get('consultaDoc') || hp.get('abrirOc') || sp.get('abrirOc') || '').trim();
+      const moduloQuery = String(hp.get('modulo') || sp.get('modulo') || '').trim().toLowerCase();
+      const docUpper = consultaDoc.toUpperCase();
+
+      if (moduloQuery === 'prevencao' || docUpper.startsWith('OC-') || docUpper.startsWith('OC_')) {
+        return <Navigate to={`/prevencao${window.location.search || ''}${window.location.hash || ''}`} replace />;
+      }
+      if (moduloQuery === 'uniformes' || docUpper.startsWith('ROM-') || docUpper.startsWith('UNI-') || docUpper.startsWith('ENT-') || docUpper.startsWith('DES-')) {
+        return <Navigate to={`/uniformes${window.location.search || ''}${window.location.hash || ''}`} replace />;
+      }
+      if (moduloQuery === 'rh' || docUpper.startsWith('PONTO-') || docUpper.startsWith('FOLHA-') || docUpper.startsWith('ATEST-')) {
+        return <Navigate to={`/rh${window.location.search || ''}${window.location.hash || ''}`} replace />;
+      }
+    } catch (_) { }
+
+    const isUserAdmin = checkIsAdmin();
+    if (isUserAdmin) {
       return <Dashboard />;
     }
 
-    const perms = Array.isArray(u.permissions || u.permissoes)
-      ? (u.permissions || u.permissoes)
-      : [];
+    const perms = syncUserPermissionsWithLocal(u);
 
     // Se o usuário tem permissão para o Dashboard, renderiza o Dashboard
-    if (perms.includes("*") || perms.includes("dashboard")) {
+    if (canUserAccessScreen(perms, "dashboard", isUserAdmin)) {
       return <Dashboard />;
     }
 
-    // Se não tiver permissão para Dashboard, redireciona para a primeira tela permitida
-    if (perms.includes("prevencao")) {
-      return <Navigate to="/prevencao" replace />;
-    }
-    if (perms.includes("uniformes") || perms.includes("controle-uniformes")) {
-      return <Navigate to="/uniformes" replace />;
-    }
-    if (perms.includes("controle-notas")) {
-      return <Navigate to="/controle-notas" replace />;
-    }
-    if (perms.includes("contas")) {
-      return <Navigate to="/contas" replace />;
-    }
-    if (perms.includes("fluxo")) {
-      return <Navigate to="/fluxo" replace />;
-    }
-    if (perms.includes("simulador")) {
-      return <Navigate to="/simulador" replace />;
-    }
-    if (perms.includes("notas")) {
-      return <Navigate to="/notas" replace />;
-    }
-    if (perms.includes("ordem-servico") || perms.includes("os")) {
-      return <Navigate to="/ordem-servico" replace />;
-    }
-    if (perms.includes("contratos")) {
-      return <Navigate to="/contratos" replace />;
-    }
-    if (perms.includes("contrato-internet")) {
-      return <Navigate to="/contrato-internet" replace />;
-    }
-    if (perms.includes("estoque")) {
-      return <Navigate to="/estoque" replace />;
-    }
-
+    // Se o usuário não tiver permissão para a dashboard principal, redireciona diretamente para a tela de atendimento
     return <Navigate to="/chamados" replace />;
   } catch (error) {
     console.error("Erro no roteamento do dashboard:", error);
     return <Dashboard />;
   }
-}
-
-/* =========================================================
-   Componentes de Rota Protegida com Checagem de Permissão
-========================================================= */
-function ProtectedRoute({ children, requiredPermission }) {
-  const location = useLocation();
-  const systemStatus = useSystemStatus();
-
-  if (!checkIsLoggedIn()) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
-  }
-
-  const isUserAdmin = checkIsAdmin();
-  const manutencaoAtiva = verificarManutencaoTela(location.pathname, systemStatus);
-
-  // SE A TELA ESTIVER EM MANUTENÇÃO E O USUÁRIO NÃO FOR ADMINISTRADOR:
-  // BLOQUEIA A TELA IMEDIATAMENTE EXIBINDO "[Nome da Tela] Em Manutenção..." OU "Sistema em Manutenção em Múltiplas Telas!"
-  if (manutencaoAtiva && !isUserAdmin) {
-    return (
-      <TelaEmManutencaoView
-        nomeTela={manutencaoAtiva.nomeTela}
-        mensagem={manutencaoAtiva.mensagem}
-        isGeral={manutencaoAtiva.isGeral}
-      />
-    );
-  }
-
-  // SE FOR ADMINISTRADOR E A TELA ESTIVER EM MANUTENÇÃO: EXIBE AVISO SUPERIOR
-  if (manutencaoAtiva && isUserAdmin) {
-    return (
-      <>
-        <AdminMaintenanceNoticeBanner
-          nomeTela={manutencaoAtiva.nomeTela}
-          mensagem={manutencaoAtiva.mensagem}
-        />
-        {children}
-      </>
-    );
-  }
-
-  if (isUserAdmin) return children;
-
-  if (requiredPermission) {
-    if (requiredPermission === "chamados" || requiredPermission === "atendimento") {
-      return children;
-    }
-
-    const u = getUser();
-    const perms = Array.isArray(u?.permissions || u?.permissoes)
-      ? (u.permissions || u.permissoes)
-      : [];
-
-    if (perms.includes("*") || perms.includes("admin")) {
-      return children;
-    }
-
-    let hasPerm = false;
-    if (requiredPermission === "ordem-servico" || requiredPermission === "os") {
-      hasPerm = perms.includes("ordem-servico") || perms.includes("os");
-    } else if (requiredPermission === "uniformes" || requiredPermission === "controle-uniformes") {
-      hasPerm = perms.includes("uniformes") || perms.includes("controle-uniformes");
-    } else {
-      hasPerm = perms.includes(requiredPermission);
-    }
-
-    if (!hasPerm) {
-      return (
-        <TelaSemAcessoView
-          rota={location.pathname}
-          requiredPermission={requiredPermission}
-        />
-      );
-    }
-  }
-
-  return children;
 }
 
 function AdminRoute({ children }) {
@@ -806,7 +174,8 @@ function Layout({ children }) {
     path.startsWith("/register") ||
     path.startsWith("/forgot") ||
     path.startsWith("/reset-password") ||
-    path.startsWith("/completar-cadastro");
+    path.startsWith("/completar-cadastro") ||
+    path.startsWith("/admissao");
 
   const showMobileNav = isMobilePort() && !isAuthPage;
 
@@ -830,6 +199,7 @@ function Layout({ children }) {
 
       {!isAuthPage && <Footer />}
       {!isAuthPage && <ChatbotIA />}
+      {!isAuthPage && <GerenciadorTutoriaisGlobal />}
       {showMobileNav && <MobileBottomNav />}
     </div>
   );
@@ -847,6 +217,7 @@ export default function AppRoutes({ ordens, adicionarOrdem, excluirOrdem }) {
         <Route path="/register" element={<Register />} />
         <Route path="/forgot" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/admissao/:token" element={<AdmissaoDigitalCandidatoPage />} />
 
         {/* ATUALIZAÇÃO CADASTRAL DE WHATSAPP */}
         <Route
@@ -932,6 +303,51 @@ export default function AppRoutes({ ordens, adicionarOrdem, excluirOrdem }) {
         />
 
         <Route
+          path="/consulta-produtos"
+          element={
+            <ProtectedRoute requiredPermission="consulta-produtos">
+              <ConsultaProdutoQRCodePage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/combustivel"
+          element={
+            <ProtectedRoute requiredPermission="combustivel">
+              <CombustivelHerbicidasPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/combustivel-herbicidas"
+          element={
+            <ProtectedRoute requiredPermission="combustivel">
+              <CombustivelHerbicidasPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/vendas"
+          element={
+            <ProtectedRoute requiredPermission="vendas">
+              <VendasPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/pdv"
+          element={
+            <ProtectedRoute requiredPermission="vendas">
+              <VendasPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
           path="/notas"
           element={
             <ProtectedRoute requiredPermission="notas">
@@ -976,6 +392,61 @@ export default function AppRoutes({ ordens, adicionarOrdem, excluirOrdem }) {
           }
         />
 
+        <Route
+          path="/agendamento"
+          element={
+            <ProtectedRoute requiredPermission="agendamento">
+              <GestaoAgendamentoPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* SALÃO DE BELEZA & ESTÉTICA (AUTÔNOMO COM WHATSAPP) */}
+        <Route
+          path="/salao-beleza"
+          element={
+            <ProtectedRoute requiredPermission="salao-beleza">
+              <SalaoBelezaPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/salao"
+          element={
+            <ProtectedRoute requiredPermission="salao-beleza">
+              <SalaoBelezaPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* RECURSOS HUMANOS */}
+        <Route
+          path="/recursos-humanos"
+          element={
+            <ProtectedRoute requiredPermission="recursos-humanos">
+              <RecursosHumanosPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/rh"
+          element={
+            <ProtectedRoute requiredPermission="recursos-humanos">
+              <RecursosHumanosPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* WHATSAPP CENTRAL & BOT DE ATENDIMENTO */}
+        <Route
+          path="/whatsapp"
+          element={
+            <ProtectedRoute requiredPermission="whatsapp">
+              <WhatsAppCentralPage />
+            </ProtectedRoute>
+          }
+        />
+
         {/* ATENDIMENTO / CHAMADOS */}
         <Route
           path="/chamados"
@@ -991,6 +462,9 @@ export default function AppRoutes({ ordens, adicionarOrdem, excluirOrdem }) {
           element={
             <ProtectedRoute requiredPermission="ordem-servico">
               <div className="page-container fade-in-page">
+                {/* Banner de Plantonista T.I Ativo aos fins de semana e feriados */}
+                <BannerPlantonistaTI />
+
                 <div className="notas-header-bar" style={{ marginBottom: "20px" }}>
                   <div>
                     <h1 className="page-title" style={{ color: "#ff4d4d", margin: 0, fontSize: "1.8rem", fontWeight: 800 }}>
@@ -1017,10 +491,13 @@ export default function AppRoutes({ ordens, adicionarOrdem, excluirOrdem }) {
           path="/ordens"
           element={
             <ProtectedRoute requiredPermission="ordem-servico">
-              <OrdemServicoList
-                ordens={ordens}
-                onExcluir={excluirOrdem}
-              />
+              <div className="page-container fade-in-page">
+                <BannerPlantonistaTI />
+                <OrdemServicoList
+                  ordens={ordens}
+                  onExcluir={excluirOrdem}
+                />
+              </div>
             </ProtectedRoute>
           }
         />
@@ -1043,6 +520,28 @@ export default function AppRoutes({ ordens, adicionarOrdem, excluirOrdem }) {
             <ProtectedRoute>
               <AdminRoute>
                 <AdminUsersPage />
+              </AdminRoute>
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/whatsapp-conexoes"
+          element={
+            <ProtectedRoute>
+              <AdminRoute>
+                <AdminWhatsAppUsersPage />
+              </AdminRoute>
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/admin/whatsapp-users"
+          element={
+            <ProtectedRoute>
+              <AdminRoute>
+                <AdminWhatsAppUsersPage />
               </AdminRoute>
             </ProtectedRoute>
           }

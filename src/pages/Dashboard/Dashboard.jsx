@@ -1,13 +1,19 @@
 // src/pages/Dashboard/Dashboard.jsx
 import React, { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { sincronizarContasDoServidor } from "../../services/contasService";
 import { listarNotas } from "../../services/notasService";
 import { sincronizarSimulacoesDoServidor } from "../../services/simulacoesService";
 import { obterStatusSistema, obterStatusLocal, isManutencaoGeral } from "../../services/systemStatusService";
-import ModalStatusManutencao from "../../components/Modais/ModalStatusManutencao";
+import ModalStatusManutencao from './ModalStatusManutencao';
+import BannerPlantonistaTI from "../../components/BannerPlantonista/BannerPlantonistaTI";
 import { getCurrentUser } from "../../auth/auth";
 import { formatCurrencyBRL, formatDateBR, sendTelegramEvent } from "../../utils/telegram";
+import {
+  canUserAccessScreen,
+  normalizePermissionKey,
+} from "../../services/permissionService";
 import "./Dashboard.css";
 
 const FEEDBACK_STORAGE_KEY = "feedback_jsa";
@@ -85,17 +91,13 @@ export default function Dashboard() {
     } catch { }
   }
 
+  perms = perms.map(normalizePermissionKey).filter(Boolean);
   if (!isAdmin) {
     perms = perms.filter((p) => p !== "*");
   }
 
   const canAccess = (key) => {
-    if (isAdmin) return true;
-    if (key === "chamados" || key === "atendimento") return true;
-    if (key === "ordem-servico" || key === "os") {
-      return perms.includes("ordem-servico") || perms.includes("os");
-    }
-    return perms.includes(key);
+    return canUserAccessScreen(perms, key, isAdmin);
   };
 
   // Estados de métricas consolidadas
@@ -357,6 +359,9 @@ export default function Dashboard() {
 
   return (
     <div className="dashboard-page fade-in-page">
+      {/* Banner de Plantonista T.I Ativo aos fins de semana e feriados */}
+      <BannerPlantonistaTI />
+
       {/* 1. SEÇÃO INSTITUCIONAL - JSA SOLUÇÕES TECNOLÓGICAS */}
       <div className="company-hero-card">
         <div className="company-hero-content">

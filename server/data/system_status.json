@@ -1,8 +1,8 @@
 {
-  "emManutencao": true,
-  "tela": "Geral do Sistema (Todas as Telas)",
-  "mensagem": "MANUTENÇÃO PREVENTIVA",
+  "emManutencao": false,
+  "tela": "",
+  "mensagem": "",
   "tipo": "ajuste",
-  "updatedAt": "2026-09-05T20:52:57.037Z",
+  "updatedAt": "2026-11-25T15:20:06.992Z",
   "updatedBy": "JSA Admin"
 }

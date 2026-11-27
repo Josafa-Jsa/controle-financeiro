@@ -9,7 +9,7 @@ const USER_KEY = "auth_user";
 const EXPIRES_KEY = "auth_expires_at";
 const USERS_KEY = "auth_users";
 const MUST_CHANGE_KEY = "auth_must_change_pass";
-const DURATION_MS = 8 * 60 * 60 * 1000; // 8h
+const DURATION_MS = 12 * 60 * 60 * 1000; // 12h
 
 export const ROLES = {
   ADMIN: "ADMIN",
@@ -29,11 +29,10 @@ function readUsers() {
 
     const map = new Map();
     [...listAuth, ...listUsers].forEach((u) => {
-      if (u && u.email) {
-        const key = String(u.email).toLowerCase().trim();
-        if (key !== "jsa@jsa.com" && key !== "jsa.admin@gmail.com") {
-          map.set(key, { ...(map.get(key) || {}), ...u });
-        }
+      if (!u) return;
+      const key = String(u.email || u.username || u.name || u.id || "").toLowerCase().trim();
+      if (key && key !== "jsa@jsa.com" && key !== "jsa.admin@gmail.com") {
+        map.set(key, { ...(map.get(key) || {}), ...u });
       }
     });
 
@@ -96,6 +95,8 @@ export function setExpiry(ts) {
 export function isLoggedIn() {
   const u = getUser();
   if (!u) return false;
+  // Se estiver marcado como inativo ou bloqueado, não permite sessão ativa
+  if (u.status === "inativo" || u.ativo === false || u.blocked) return false;
   // ADMIN nunca expira por tempo de atividade
   if (isAdmin(u)) return true;
   const exp = getExpiry();
@@ -214,20 +215,23 @@ export function updateUserPermissions(userIdOrEmail, newPermissions, optionalEma
   // Notifica o evento globalmente para abas e componentes locais
   if (targetEmail || searchId) {
     const notifyEmail = targetEmail || (idx !== -1 ? users[idx]?.email : searchId);
+    const matchedU = idx !== -1 ? users[idx] : null;
+    const eventPayload = {
+      email: notifyEmail,
+      username: matchedU?.username || searchId,
+      name: matchedU?.name,
+      id: matchedU?.id || searchId,
+      permissions: newPermissions,
+      timestamp: Date.now(),
+    };
+
     try {
-      localStorage.setItem(
-        "permissoes_alteradas_evento",
-        JSON.stringify({
-          email: notifyEmail,
-          permissions: newPermissions,
-          timestamp: Date.now(),
-        })
-      );
+      localStorage.setItem("permissoes_alteradas_evento", JSON.stringify(eventPayload));
     } catch {}
 
     window.dispatchEvent(
       new CustomEvent("permissoes_alteradas_evento", {
-        detail: { email: notifyEmail, permissions: newPermissions },
+        detail: eventPayload,
       })
     );
   }
@@ -247,7 +251,7 @@ async function notifyLogin(u) {
         `Email: ${u?.email || "-"}`,
         `Perfil: ${u?.role || ROLES.USER}`,
         `Total de cadastrados: ${users.length}`,
-        `Expira em: ${isAdmin(u) ? "Ilimitado (Admin)" : "8h"}`,
+        `Expira em: ${isAdmin(u) ? "Ilimitado (Admin)" : "12h"}`,
         `Data: ${new Date().toLocaleString("pt-BR")}`,
       ],
     });
@@ -275,12 +279,12 @@ export async function login(user) {
   setUser(user);
 
   if (userIsAdmin) {
-    // ADMIN não possui expiração por tempo nem contador
+    // ADMIN não possui expiração por tempo nem contador (Sessão Ilimitada)
     try {
       localStorage.removeItem(EXPIRES_KEY);
     } catch {}
   } else {
-    // Usuários comuns: exatamente 8 horas de sessão ativa
+    // Usuários comuns: exatamente 12 horas de sessão ativa
     const exp = now + DURATION_MS;
     setExpiry(exp);
   }
@@ -305,6 +309,9 @@ export async function login(user) {
 }
 
 export async function logout(reason = "User logout") {
+  const isSilent = /antiga|silent|silenciosa|limpeza|invalida/i.test(reason);
+  const isExpired = !isSilent && (String(reason || "").includes("12h") || String(reason || "").toLowerCase().includes("expirad"));
+
   const u = getUser();
   const emailKey = String(u?.email || "").toLowerCase().trim();
   if (emailKey) {
@@ -315,8 +322,17 @@ export async function logout(reason = "User logout") {
       );
     } catch {}
   }
-  if (u?.email || u?.id) {
-    api.post("/auth/logout", { email: u.email, userId: u.id }).catch(() => {});
+  if ((u?.email || u?.id) && !isSilent) {
+    api.post("/auth/logout", {
+      email: u.email,
+      userId: u.id,
+      username: u.username,
+      name: u.name || u.nome,
+      whatsapp: u.whatsapp || u.telefone,
+      reason,
+      expired: isExpired,
+      silent: isSilent,
+    }).catch(() => {});
   }
   try {
     localStorage.setItem(
@@ -329,7 +345,9 @@ export async function logout(reason = "User logout") {
     localStorage.removeItem(EXPIRES_KEY);
     localStorage.removeItem(MUST_CHANGE_KEY);
   } catch {}
-  await notifyLogout(u, reason);
+  if (!isSilent) {
+    await notifyLogout(u, reason);
+  }
 
   try {
     if (typeof window !== "undefined") {
@@ -360,6 +378,14 @@ export async function validateLogin(email, password) {
   }
 
   const found = users[idx];
+
+  // Se o usuário estiver inativo ou bloqueado, bloqueia totalmente o acesso
+  const isInactive = found.status === "inativo" || found.ativo === false || found.blocked;
+  if (isInactive) {
+    const nomeAlvo = found.name || found.username || "Usuário";
+    toast.error(`${nomeAlvo} bloqueado ou Inativo!`);
+    return { ok: false, error: `${nomeAlvo} bloqueado ou Inativo!`, isBlocked: true };
+  }
 
   if (String(found.password) !== inputPassword) {
     return { ok: false, error: "Senha incorreta!" };
@@ -405,28 +431,73 @@ export async function validateLogin(email, password) {
 
 /* ==================== Troca e Reset de Senha ==================== */
 
-export function updateUserPassword(userIdOrEmail, newPassword, optionalEmail) {
+export function updateUserPassword(userIdOrEmail, newPassword, optionalEmail, optionalUsername, optionalName) {
   const users = readUsers();
   const searchId = String(userIdOrEmail || "").trim().toLowerCase();
   const searchEmail = String(optionalEmail || "").trim().toLowerCase();
+  const searchUser = String(optionalUsername || "").trim().toLowerCase();
+  const searchName = String(optionalName || "").trim().toLowerCase();
+  const cleanPass = String(newPassword || "").trim();
 
-  const idx = users.findIndex(
-    (u) =>
-      String(u.id).toLowerCase() === searchId ||
-      String(u.email || "").toLowerCase() === searchId ||
-      (searchEmail && String(u.email || "").toLowerCase() === searchEmail)
-  );
+  let targetUser = null;
+  const updated = users.map((u) => {
+    const uId = String(u.id || "").trim().toLowerCase();
+    const uEmail = String(u.email || "").trim().toLowerCase();
+    const uUser = String(u.username || "").trim().toLowerCase();
+    const uName = String(u.name || u.nome || "").trim().toLowerCase();
+    const partes = uName.normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s+/).filter(Boolean);
+    const shortUser = partes.length > 1 ? `${partes[0]}.${partes[partes.length - 1]}` : (partes[0] || "");
 
-  if (idx !== -1) {
-    users[idx] = {
-      ...users[idx],
-      password: String(newPassword || ""),
+    const match =
+      (searchId && uId === searchId) ||
+      (searchEmail && uEmail === searchEmail) ||
+      (searchUser && uUser === searchUser) ||
+      (searchName && uName === searchName) ||
+      (searchId && (uEmail === searchId || uUser === searchId || uName === searchId || shortUser === searchId)) ||
+      (searchUser && shortUser === searchUser);
+
+    if (match) {
+      targetUser = u;
+      return {
+        ...u,
+        password: cleanPass,
+        senha: cleanPass,
+        mustChangePassword: false,
+      };
+    }
+    return u;
+  });
+
+  if (targetUser) {
+    writeUsers(updated);
+  } else if (searchEmail || searchUser || searchName || searchId) {
+    const newUser = {
+      id: !isNaN(Number(userIdOrEmail)) ? Number(userIdOrEmail) : Date.now(),
+      email: searchEmail || (searchId.includes("@") ? searchId : `${searchUser || searchName || 'usuario'}@jsa.com`),
+      username: searchUser || (searchId.includes("@") ? searchId.split("@")[0] : searchId),
+      name: optionalName || searchName || searchUser || "Usuário",
+      password: cleanPass,
+      senha: cleanPass,
       mustChangePassword: false,
+      role: "USER",
+      filial: "Filial 1",
     };
-    writeUsers(users);
+    writeUsers([...users, newUser]);
+    targetUser = newUser;
   }
 
-  const targetEmail = searchEmail || (idx !== -1 ? users[idx].email : (searchId.includes("@") ? searchId : null));
+  // Sincroniza em background com o backend MySQL
+  try {
+    api.post("/auth/reset-password", {
+      id: userIdOrEmail,
+      email: optionalEmail || targetUser?.email || searchEmail,
+      username: optionalUsername || targetUser?.username || searchUser,
+      name: optionalName || targetUser?.name || searchName,
+      password: cleanPass,
+    }).catch(() => {});
+  } catch {}
+
+  const targetEmail = searchEmail || targetUser?.email || (searchId.includes("@") ? searchId : null);
   if (targetEmail) {
     dispararEventoLogout(targetEmail);
   }
@@ -438,23 +509,48 @@ export function updatePassword(email, newPassword) {
   return updateUserPassword(email, newPassword, email);
 }
 
-export function resetPasswordRandom(email) {
+export function resetPasswordRandom(email, optionalUsername, optionalName) {
   const users = readUsers();
   const normalizedEmail = String(email || "").toLowerCase().trim();
-  const idx = users.findIndex((u) => String(u.email || "").toLowerCase() === normalizedEmail);
+  const searchUser = String(optionalUsername || "").toLowerCase().trim();
+  const searchName = String(optionalName || "").toLowerCase().trim();
 
-  const newPass = Math.random().toString(36).slice(2, 10);
+  const newPass = Math.random().toString(36).slice(2, 10).toUpperCase();
 
-  if (idx !== -1) {
-    users[idx] = {
-      ...users[idx],
-      password: newPass,
-      mustChangePassword: true,
-    };
-    writeUsers(users);
+  const updated = users.map((u) => {
+    const uEmail = String(u.email || "").toLowerCase().trim();
+    const uUser = String(u.username || "").toLowerCase().trim();
+    const uName = String(u.name || u.nome || "").toLowerCase().trim();
+
+    if (
+      (normalizedEmail && uEmail === normalizedEmail) ||
+      (searchUser && uUser === searchUser) ||
+      (searchName && uName === searchName)
+    ) {
+      return {
+        ...u,
+        password: newPass,
+        senha: newPass,
+        mustChangePassword: true,
+      };
+    }
+    return u;
+  });
+
+  writeUsers(updated);
+
+  // Sincroniza com backend MySQL
+  try {
+    api.post("/auth/forgot-password", {
+      email: normalizedEmail,
+      loginInput: normalizedEmail || searchUser || searchName,
+      tempPassword: newPass,
+    }).catch(() => {});
+  } catch {}
+
+  if (normalizedEmail) {
+    dispararEventoLogout(normalizedEmail);
   }
-
-  dispararEventoLogout(normalizedEmail);
   return { ok: true, newPassword: newPass };
 }
 
@@ -507,19 +603,43 @@ export function initAuthWatcher() {
 
   const tick = () => {
     try {
+      if (typeof window !== "undefined") {
+        const path = window.location.pathname;
+        if (path === "/login" || path === "/register") {
+          const exp = getExpiry();
+          if (exp && Date.now() >= exp) {
+            clearUser();
+            try { localStorage.removeItem(EXPIRES_KEY); } catch {}
+          }
+          return;
+        }
+      }
+
       const u = getUser();
       if (!u) return;
-      // ADMIN NUNCA EXPIRA POR TEMPO DE ATIVIDADE
-      if (isAdmin(u)) return;
+      // ADMIN NUNCA EXPIRA POR TEMPO DE ATIVIDADE (Sessão Ilimitada)
+      if (isAdmin(u)) {
+        try {
+          localStorage.removeItem(EXPIRES_KEY);
+        } catch {}
+        return;
+      }
 
       const exp = getExpiry();
       if (!exp) return;
       if (Date.now() >= exp) {
-        toast.info("Sua sessão de 8 horas expirou. Faça login novamente para continuar.", {
-          toastId: "session_expired_8h",
-          autoClose: 3500,
-        });
-        logout("Sessão expirada (8h)");
+        const tempoAposExp = Date.now() - exp;
+        // Expiração real no momento em que o sistema desloga o usuário (menos de 60 segundos)
+        if (tempoAposExp <= 60_000) {
+          toast.info("Sua sessão de 12 horas expirou. Faça login novamente para continuar.", {
+            toastId: "session_expired_12h",
+            autoClose: 3500,
+          });
+          logout("Sessão expirada (12h)");
+        } else {
+          // Sessão antiga (offline ou aberta após horas/dias): limpeza silenciosa
+          logout("Sessão antiga expirada (limpeza silenciosa)");
+        }
       }
     } catch (e) {
       console.error("[auth] watcher error", e);
@@ -564,7 +684,7 @@ export function initAuthWatcher() {
     }
 
     const u = getUser();
-    if (!u || !u.email) return;
+    if (!u || (!u.email && !u.username && !u.id)) return;
 
     try {
       const emailKey = String(u.email || "").toLowerCase().trim();
@@ -588,7 +708,7 @@ export function initAuthWatcher() {
       }
 
       const resp = await api.post("/auth/heartbeat", {
-        email: u.email,
+        email: u.email || u.username,
         username: u.username,
         userId: u.id,
         name: u.name || u.nome || u.username || u.email,
@@ -597,22 +717,37 @@ export function initAuthWatcher() {
       if (resp && resp.data && resp.data.forceDisconnect) {
         performForcedLogout("Sua sessão foi encerrada pela administração. Redirecionando...");
         return;
-      } else if (resp && resp.data && Array.isArray(resp.data.permissions)) {
-        // Sincroniza permissões atualizadas pelo admin sem precisar de logout
+      }
+
+      // Se a filial cadastrada do usuário foi alterada pela administração, desconecta para atualizar as atividades
+      if (resp && resp.data && resp.data.filial && !isAdmin(u)) {
+        const serverFilial = String(resp.data.filial).trim().toLowerCase();
+        const localFilial = String(u.filial || 'Filial 1').trim().toLowerCase();
+        if (serverFilial && localFilial && serverFilial !== localFilial) {
+          performForcedLogout(
+            `Sua filial foi alterada para ${resp.data.filial} pela administração. Por favor, conecte-se novamente para atualizar suas atividades.`
+          );
+          return;
+        }
+      }
+
+      if (resp && resp.data && Array.isArray(resp.data.permissions)) {
+        // Toda vez que conceder acesso ou remover acesso, desconecta o usuário para que faça login novamente com a atualização
         const serverPerms = resp.data.permissions;
         const currentPerms = Array.isArray(u.permissions) ? u.permissions : [];
         const hasDiff =
           serverPerms.length !== currentPerms.length ||
-          serverPerms.some((p) => !currentPerms.includes(p));
+          serverPerms.some((p) => !currentPerms.includes(p)) ||
+          currentPerms.some((p) => !serverPerms.includes(p));
 
-        if (hasDiff) {
-          const updatedUser = { ...u, permissions: serverPerms, role: resp.data.role || u.role };
-          setUser(updatedUser);
-          window.dispatchEvent(
-            new CustomEvent("permissoes_alteradas_evento", {
-              detail: { email: u.email, permissions: serverPerms },
-            })
+        const serverRole = resp.data.role;
+        const roleChanged = serverRole && u.role && String(serverRole).toLowerCase() !== String(u.role).toLowerCase();
+
+        if ((hasDiff || roleChanged) && !isAdmin(u)) {
+          performForcedLogout(
+            "Suas permissões de acesso foram atualizadas pela administração. Por favor, realize login novamente para aplicar os novos acessos."
           );
+          return;
         }
       }
     } catch {}
@@ -643,7 +778,7 @@ export function initAuthWatcher() {
       }
 
       if (matchEmail || matchUser || matchId) {
-        performForcedLogout("Sua sessão foi encerrada pela administração. Redirecionando...");
+        performForcedLogout(detail.motivo || "Sua sessão foi encerrada pela administração. Redirecionando...");
       }
     }
   });
@@ -680,7 +815,7 @@ export function initAuthWatcher() {
             String(currentUser.id) === String(payload.userId);
 
           if (matchEmail || matchUser || matchId) {
-            performForcedLogout("Sua sessão foi encerrada pela administração. Redirecionando...");
+            performForcedLogout(payload.motivo || "Sua sessão foi encerrada pela administração. Redirecionando...");
           }
         }
       } catch (err) {
@@ -694,17 +829,15 @@ export function initAuthWatcher() {
         const currentUser = getUser();
         if (
           currentUser &&
-          currentUser.email &&
-          payload.email &&
-          currentUser.email.toLowerCase() === payload.email.toLowerCase() &&
-          Array.isArray(payload.permissions)
+          !isAdmin(currentUser) &&
+          ((payload.email && currentUser.email && currentUser.email.toLowerCase() === payload.email.toLowerCase()) ||
+            (payload.username && currentUser.username && currentUser.username.toLowerCase() === payload.username.toLowerCase()) ||
+            (payload.id && currentUser.id && String(currentUser.id) === String(payload.id)))
         ) {
-          setUser({ ...currentUser, permissions: payload.permissions });
-          window.dispatchEvent(
-            new CustomEvent("permissoes_alteradas_evento", {
-              detail: { email: currentUser.email, permissions: payload.permissions },
-            })
+          performForcedLogout(
+            "Suas permissões de acesso foram atualizadas pela administração. Por favor, realize login novamente para aplicar os novos acessos."
           );
+          return;
         }
       } catch {}
     }
@@ -715,7 +848,7 @@ export function initAuthWatcher() {
 export function useSessionCountdown() {
   const [left, setLeft] = useState(() => {
     const u = getUser();
-    if (!u || isAdmin(u)) return 0; // Admin SEM contador de tempo
+    if (!u || isAdmin(u)) return 0; // Admin SEM contador de tempo (Sessão Ilimitada)
     const exp = getExpiry();
     return exp > 0 ? Math.max(0, exp - Date.now()) : 0;
   });
@@ -735,11 +868,16 @@ export function useSessionCountdown() {
       const remaining = Math.max(0, exp - Date.now());
       setLeft(remaining);
       if (remaining <= 0 && exp > 0) {
-        toast.info("Sua sessão de 8 horas expirou. Faça login novamente para continuar.", {
-          toastId: "session_expired_8h",
-          autoClose: 3500,
-        });
-        logout("Sessão expirada (8h)");
+        const tempoAposExp = Date.now() - exp;
+        if (tempoAposExp <= 60_000) {
+          toast.info("Sua sessão de 12 horas expirou. Faça login novamente para continuar.", {
+            toastId: "session_expired_12h",
+            autoClose: 3500,
+          });
+          logout("Sessão expirada (12h)");
+        } else {
+          logout("Sessão antiga expirada (limpeza silenciosa)");
+        }
       }
     };
     upd();

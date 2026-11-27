@@ -2,7 +2,7 @@
 // import React from 'react'
 // import ReactDOM from 'react-dom/client'
 // import App from './App.jsx'
-// import './styles.css'
+// import './components/Visual Geral do Sistema/styles.css'
 
 // // inicia o watcher de sessão (12h)
 // import { initAuthWatcher } from './auth/auth.js'
@@ -19,9 +19,12 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
-import './components/Visual/styles.css'
-import './components/Visual/themes.css'
-import './components/Visual/mobileExclusive2515.css'
+import './components/Visual Geral do Sistema/styles.css'
+import './components/Visual Geral do Sistema/filtrosPesquisaGlobal.css'
+import './components/Visual Geral do Sistema/themes.css'
+import './components/Visual Geral do Sistema/mobileExclusive2515.css'
+import './components/Visual Geral do Sistema/modal.css'
+import './pages/Auth/auth.css'
 import './services/themeService.js'
 
 import { initAuthWatcher } from './auth/auth.js'

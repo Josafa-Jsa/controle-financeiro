@@ -1,0 +1,174 @@
+/* src/components/BannerPlantonista/BannerPlantonistaTI.css */
+
+.banner-plantonista-ti-container {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  background: #0d171d;
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  border-radius: 12px;
+  padding: 14px 20px;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  box-sizing: border-box;
+  animation: fadeInPlantonista 0.35s ease-out;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  width: 100%;
+}
+
+.banner-plantonista-ti-container:hover {
+  border-color: rgba(16, 185, 129, 0.45);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45), 0 0 12px rgba(16, 185, 129, 0.1);
+}
+
+@keyframes fadeInPlantonista {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.banner-plantonista-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.banner-plantonista-badge-icon {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1.5px solid rgba(16, 185, 129, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #10b981;
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.15);
+}
+
+.banner-plantonista-shield-svg {
+  width: 22px;
+  height: 22px;
+}
+
+.banner-plantonista-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.banner-plantonista-tag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: #10b981;
+  text-transform: uppercase;
+}
+
+.banner-plantonista-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+  animation: pulseDotPlantonista 2s infinite ease-in-out;
+}
+
+@keyframes pulseDotPlantonista {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.65;
+  }
+}
+
+.banner-plantonista-nome {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.banner-plantonista-contato {
+  font-size: 13px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.banner-plantonista-right {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.banner-plantonista-btn-whatsapp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #10b981;
+  color: #ffffff !important;
+  text-decoration: none !important;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.3);
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+
+.banner-plantonista-btn-whatsapp:hover {
+  background: #059669;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.45);
+}
+
+.banner-plantonista-btn-whatsapp:active {
+  transform: translateY(0);
+}
+
+.banner-plantonista-btn-icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* Responsividade Mobile */
+@media (max-width: 768px) {
+  .banner-plantonista-ti-container {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 12px 16px;
+    gap: 12px;
+  }
+
+  .banner-plantonista-right {
+    width: 100%;
+  }
+
+  .banner-plantonista-btn-whatsapp {
+    width: 100%;
+    justify-content: center;
+    padding: 10px 14px;
+  }
+}

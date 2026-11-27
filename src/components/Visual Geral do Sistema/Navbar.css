@@ -1,0 +1,929 @@
+/* ===================================================== */
+/* SIDEBAR CONTAINER & LAYOUT (LATERAL ESQUERDA)         */
+/* ===================================================== */
+
+/* Barra lateral fixa à esquerda */
+.navbar-sidebar {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  bottom: 0 !important;
+  width: 72px !important;
+  height: 100vh !important;
+  background: linear-gradient(180deg, #111827 0%, #0a0e17 100%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 4px 0 24px rgba(0, 0, 0, 0.7) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  padding: 14px 0 16px 0 !important;
+  z-index: 9000 !important;
+  box-sizing: border-box !important;
+  user-select: none !important;
+}
+
+/* ===================================================== */
+/* TOPO: LOGO / MARCA DA SIDEBAR                         */
+/* ===================================================== */
+
+.sidebar-brand-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding-bottom: 8px;
+}
+
+.sidebar-brand-link {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: rgba(255, 82, 82, 0.12);
+  border: 1px solid rgba(255, 82, 82, 0.3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  color: #ff5252;
+  font-size: 1.4rem;
+  transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: 0 4px 12px rgba(255, 82, 82, 0.15);
+}
+
+.sidebar-brand-link:hover {
+  transform: scale(1.12);
+  background: rgba(255, 82, 82, 0.22);
+  border-color: #ff5252;
+  box-shadow: 0 0 16px rgba(255, 82, 82, 0.4);
+}
+
+.sidebar-brasao-img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+
+/* ===================================================== */
+/* LISTA DE ÍCONES DE NAVEGAÇÃO DA SIDEBAR               */
+/* ===================================================== */
+
+.sidebar-nav-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: visible;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: 12px 0;
+}
+
+.sidebar-nav-list::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Wrapper individual de cada item */
+.sidebar-nav-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+/* Botão/Link com ícone */
+.sidebar-nav-item {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+  color: #94a3b8;
+  text-decoration: none;
+  background: transparent;
+  border: 1px solid transparent;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+  cursor: pointer;
+  outline: none;
+}
+
+.sidebar-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.sidebar-nav-item:hover {
+  background: rgba(255, 82, 82, 0.15);
+  color: #ffffff;
+  border-color: rgba(255, 82, 82, 0.4);
+  transform: scale(1.1);
+  box-shadow: 0 4px 14px rgba(255, 82, 82, 0.25);
+}
+
+.sidebar-nav-item:hover .sidebar-icon {
+  transform: scale(1.08);
+}
+
+/* Item Ativo (Tela selecionada) */
+.sidebar-nav-item.active {
+  background: rgba(255, 82, 82, 0.22);
+  color: #ff5252;
+  border: 1px solid rgba(255, 82, 82, 0.55);
+  box-shadow: 0 0 16px rgba(255, 82, 82, 0.35);
+}
+
+.sidebar-nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: -13px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 4px;
+  height: 24px;
+  background: #ff5252;
+  border-radius: 0 4px 4px 0;
+  box-shadow: 0 0 10px #ff5252;
+}
+
+/* Ponto de manutenção no ícone */
+.sidebar-maintenance-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 10px;
+  height: 10px;
+  background-color: #f59e0b;
+  border: 2px solid #111827;
+  border-radius: 50%;
+  animation: pulseMaintenanceDot 1.6s infinite;
+}
+
+@keyframes pulseMaintenanceDot {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7);
+  }
+  70% {
+    transform: scale(1.15);
+    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+  }
+}
+
+/* ===================================================== */
+/* FLOATING TOOLTIP FIXO (PORTAL NO TOPO DO VIEWPORT)    */
+/* ===================================================== */
+
+.sidebar-floating-portal-tooltip {
+  position: fixed !important;
+  transform: translateY(-50%) !important;
+  background: #1e293b !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  color: #f8fafc !important;
+  padding: 8px 14px !important;
+  border-radius: 8px !important;
+  font-size: 0.85rem !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  pointer-events: none !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.9), 0 0 18px rgba(255, 82, 82, 0.25) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  z-index: 9999999 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  animation: tooltipFloatingPop 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+}
+
+@keyframes tooltipFloatingPop {
+  0% {
+    opacity: 0;
+    transform: translateY(-50%) scale(0.92) translateX(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(-50%) scale(1) translateX(0);
+  }
+}
+
+/* Seta apontando para o ícone */
+.sidebar-floating-portal-tooltip::before {
+  content: "" !important;
+  position: absolute !important;
+  left: -6px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  width: 0 !important;
+  height: 0 !important;
+  border-top: 6px solid transparent !important;
+  border-bottom: 6px solid transparent !important;
+  border-right: 6px solid #1e293b !important;
+}
+
+.tooltip-label {
+  color: #f8fafc;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.tooltip-sub {
+  color: #94a3b8;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.tooltip-maintenance-badge {
+  color: #f59e0b;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.18);
+  padding: 2px 6px;
+  border-radius: 4px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  margin-top: 2px;
+  display: inline-block;
+}
+
+/* ===================================================== */
+/* BASE: CONTROLES DO USUÁRIO NA SIDEBAR                 */
+/* ===================================================== */
+
+.sidebar-user-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Botão Conceder Acesso / Criar Acesso */
+.sidebar-action-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  font-size: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  outline: none;
+}
+
+.sidebar-action-btn.access:hover {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #f59e0b;
+  color: #f59e0b;
+  transform: scale(1.1);
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.3);
+}
+
+.sidebar-action-btn.logout:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: #ef4444;
+  color: #ef4444;
+  transform: scale(1.1);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.35);
+}
+
+/* Badge de Timer de Sessão */
+.sidebar-timer-badge {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(255, 82, 82, 0.1);
+  border: 1px solid rgba(255, 82, 82, 0.3);
+  color: #ff5252;
+  font-size: 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  transition: all 0.22s ease;
+}
+
+.sidebar-timer-badge:hover {
+  background: rgba(255, 82, 82, 0.2);
+  border-color: #ff5252;
+  transform: scale(1.08);
+}
+
+/* Botão Avatar de Perfil */
+.sidebar-avatar-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: transparent;
+  border: 2px solid rgba(255, 82, 82, 0.4);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  overflow: hidden;
+  transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  outline: none;
+}
+
+.sidebar-avatar-btn:hover {
+  border-color: #ff5252;
+  transform: scale(1.12);
+  box-shadow: 0 0 15px rgba(255, 82, 82, 0.45);
+}
+
+.sidebar-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sidebar-avatar-placeholder {
+  font-size: 1.2rem;
+}
+
+/* ===================================================== */
+/* TOPBAR PARA TELAS MOBILE (< 768px)                    */
+/* ===================================================== */
+
+.mobile-topbar {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 56px;
+  background: #111827;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0 16px;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 8000;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.mobile-topbar-brand {
+  color: #ff5252;
+  font-weight: 700;
+  font-size: 1rem;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mobile-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-topbar-hamburger {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  font-size: 1.2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+@media (max-width: 768px) {
+  .navbar-sidebar {
+    display: none !important;
+  }
+  .mobile-topbar {
+    display: flex !important;
+  }
+}
+
+/* ===================================================== */
+/* OVERLAY E MODAL DE CARREGAMENTO                       */
+/* ===================================================== */
+
+.nav-loading-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 999999;
+}
+
+.nav-loading-card {
+  background: #101626;
+  border: 1px solid rgba(255, 82, 82, 0.3);
+  padding: 30px 40px;
+  border-radius: 16px;
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.9), 0 0 30px rgba(255, 82, 82, 0.2);
+  animation: fadeInPage 0.25s ease-out;
+}
+
+.nav-hourglass-icon {
+  font-size: 2.5rem;
+  margin-bottom: 12px;
+  animation: pulseMaintenanceDot 1.4s infinite;
+}
+
+.nav-loading-title {
+  margin: 0 0 6px 0;
+  color: #f8fafc;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.nav-loading-subtitle {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 0.9rem;
+}
+
+/* ===================================================== */
+/* MODAL DE PERFIL                                       */
+/* ===================================================== */
+
+.modal-avatar-container-with-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin: 16px 0 24px 0;
+}
+
+.modal-avatar-wrapper {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 82, 82, 0.5);
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  background: #1a1a1a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4);
+}
+
+.modal-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.modal-avatar-placeholder {
+  font-size: 2.2rem;
+  color: #aaa;
+}
+
+.avatar-edit-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.2s;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.modal-avatar-wrapper:hover .avatar-edit-overlay {
+  opacity: 1;
+}
+
+.btn-modal-alterar-tema {
+  background: rgba(255, 82, 82, 0.15);
+  color: #ff5252;
+  border: 1px solid rgba(255, 82, 82, 0.4);
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-modal-alterar-tema:hover {
+  background: #ff5252;
+  color: #fff;
+  transform: translateY(-2px);
+}
+
+.field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.field-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.form-input {
+  width: 100%;
+  padding: 10px 14px;
+  background: #0b0f19;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  color: #f8fafc;
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 0.2s;
+  box-sizing: border-box;
+}
+
+.form-input:focus {
+  border-color: #ff5252;
+  box-shadow: 0 0 0 2px rgba(255, 82, 82, 0.2);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.btn-cancel {
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 9px 18px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.btn-save {
+  background: linear-gradient(135deg, #ef4444 0%, #b91c1c 100%);
+  color: #ffffff;
+  border: none;
+  padding: 9px 20px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 0.88rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.3);
+}
+
+.btn-save:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(239, 68, 68, 0.45);
+}
+
+/* ===================================================== */
+/* MENU RESPONSIVO MOBILE DROPDOWN / DRAWER              */
+/* ===================================================== */
+
+.mobile-navbar-dropdown {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(6px);
+  z-index: 99999;
+  display: flex;
+  animation: fadeInPage 0.2s ease;
+}
+
+.mobile-navbar-content {
+  width: 280px;
+  max-width: 80vw;
+  background: #111827;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 4px 0 20px rgba(0, 0, 0, 0.7);
+  animation: modalTopSlideIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mobile-navbar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mobile-navbar-title {
+  color: #ff5252;
+  font-weight: 700;
+  font-size: 1rem;
+}
+
+.mobile-navbar-close {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.mobile-navbar-links {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mobile-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  color: #cbd5e1;
+  text-decoration: none;
+  border-radius: 8px;
+  font-size: 0.92rem;
+  font-weight: 600;
+  transition: all 0.2s;
+}
+
+.mobile-nav-item:hover,
+.mobile-nav-item.active {
+  background: rgba(255, 82, 82, 0.15);
+  color: #ff5252;
+}
+
+.mobile-nav-item.logout {
+  background: rgba(239, 68, 68, 0.1);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  margin-top: 8px;
+  cursor: pointer;
+  width: 100%;
+}
+
+/* ===================================================== */
+/* TOPBAR INSTITUCIONAL (EXIBIDA FORA DO DASHBOARD)      */
+/* ===================================================== */
+
+.desktop-screens-brand-topbar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  height: 56px !important;
+  min-height: 56px !important;
+  padding: 0 28px !important;
+  background: rgba(15, 23, 42, 0.88) !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.45) !important;
+  box-sizing: border-box !important;
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 4500 !important;
+  transition: all 0.25s ease !important;
+  animation: fadeInPage 0.2s ease-out !important;
+}
+
+@media (max-width: 768px) {
+  .desktop-screens-brand-topbar {
+    display: none !important;
+  }
+}
+
+.brand-topbar-left {
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+}
+
+.brand-topbar-link {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  text-decoration: none !important;
+  cursor: pointer !important;
+  transition: opacity 0.2s ease !important;
+}
+
+.brand-topbar-link:hover {
+  opacity: 0.88 !important;
+}
+
+.brand-topbar-logo-img {
+  width: 28px !important;
+  height: 28px !important;
+  object-fit: contain !important;
+  filter: drop-shadow(0 2px 6px rgba(255, 82, 82, 0.35)) !important;
+}
+
+.brand-topbar-icon {
+  font-size: 1.3rem !important;
+}
+
+.brand-topbar-name {
+  color: #f8fafc !important;
+  font-size: 1.05rem !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.3px !important;
+  background: linear-gradient(135deg, #ffffff 30%, #ff5252 100%) !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+}
+
+.brand-topbar-breadcrumb {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+.brand-topbar-divider {
+  color: #475569 !important;
+  font-size: 1.1rem !important;
+  font-weight: 300 !important;
+}
+
+.brand-topbar-screen-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 4px 12px !important;
+  background: rgba(255, 82, 82, 0.1) !important;
+  border: 1px solid rgba(255, 82, 82, 0.25) !important;
+  border-radius: 20px !important;
+  color: #ff7b7b !important;
+  font-size: 0.84rem !important;
+  font-weight: 700 !important;
+}
+
+.brand-topbar-right {
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+}
+
+.brand-topbar-timer {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 5px 12px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 8px !important;
+  color: #cbd5e1 !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.brand-topbar-user-btn {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  padding: 4px 12px 4px 6px !important;
+  border-radius: 24px !important;
+  cursor: pointer !important;
+  color: #f1f5f9 !important;
+  font-size: 0.85rem !important;
+  font-weight: 600 !important;
+  transition: all 0.2s ease !important;
+  outline: none !important;
+}
+
+.brand-topbar-user-btn:hover {
+  background: rgba(255, 82, 82, 0.15) !important;
+  border-color: rgba(255, 82, 82, 0.4) !important;
+}
+
+.brand-topbar-avatar-img {
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 50% !important;
+  object-fit: cover !important;
+  border: 1px solid rgba(255, 82, 82, 0.5) !important;
+}
+
+.brand-topbar-avatar-placeholder {
+  font-size: 0.9rem !important;
+}
+
+.brand-topbar-username {
+  color: #e2e8f0 !important;
+  font-weight: 600 !important;
+}
+
+/* Botão Sair na Topbar Superior Direita */
+.brand-topbar-logout-btn {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  background: rgba(239, 68, 68, 0.12) !important;
+  border: 1px solid rgba(239, 68, 68, 0.35) !important;
+  color: #f87171 !important;
+  padding: 6px 14px !important;
+  border-radius: 8px !important;
+  font-size: 0.84rem !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
+  outline: none !important;
+}
+
+.brand-topbar-logout-btn:hover {
+  background: rgba(239, 68, 68, 0.25) !important;
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.35) !important;
+}
+
+.brand-topbar-logout-btn:active {
+  transform: translateY(0) !important;
+}
+
+.logout-icon {
+  font-size: 0.95rem !important;
+  line-height: 1 !important;
+}
+
+.logout-text {
+  letter-spacing: 0.2px !important;
+}
+
+/* Botão Acessos na Topbar (Admin) */
+.brand-topbar-access-btn {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  background: rgba(245, 158, 11, 0.12) !important;
+  border: 1px solid rgba(245, 158, 11, 0.35) !important;
+  color: #fbbf24 !important;
+  padding: 6px 12px !important;
+  border-radius: 8px !important;
+  font-size: 0.84rem !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  outline: none !important;
+}
+
+.brand-topbar-access-btn:hover {
+  background: rgba(245, 158, 11, 0.22) !important;
+  border-color: #f59e0b !important;
+  color: #ffffff !important;
+  transform: translateY(-1px) !important;
+}
+
+/* Estado transparente na tela Dashboard */
+.desktop-screens-brand-topbar.on-dashboard {
+  background: transparent !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+  box-shadow: none !important;
+}

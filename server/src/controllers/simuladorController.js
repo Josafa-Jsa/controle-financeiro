@@ -47,7 +47,9 @@ export async function listSimulacoes(req, res) {
     const userEmail = req.query?.email || req.headers['x-user-email'];
     const userId = req.query?.userId;
     const userLogin = req.query?.username;
+    const userRole = (req.query?.role || req.headers['x-user-role'] || '').toLowerCase();
     const isAdmin = String(req.query?.isAdmin || '').toLowerCase() === 'true' ||
+                    userRole === 'admin' ||
                     String(userEmail || '').toLowerCase() === 'jsa@jsa.com' ||
                     String(userEmail || '').toLowerCase() === 'josafa.santos.jss@gmail.com';
 
@@ -82,6 +84,18 @@ export async function listSimulacoes(req, res) {
         ? s.user_login
         : (s.resolved_user_login || 'operador');
 
+      let createdAtIso = new Date().toISOString();
+      let dataFormatada = new Date().toLocaleString('pt-BR');
+      if (s.data_ref) {
+        try {
+          const dRef = new Date(s.data_ref);
+          if (!isNaN(dRef.getTime())) {
+            createdAtIso = dRef.toISOString();
+            dataFormatada = dRef.toLocaleString('pt-BR');
+          }
+        } catch {}
+      }
+
       return {
         id: s.id,
         userId: s.user_id,
@@ -94,8 +108,8 @@ export async function listSimulacoes(req, res) {
         total: Number(s.total),
         jurosTotal: Number(s.juros_total),
         status: s.status || 'PENDENTE',
-        data: s.data_ref ? new Date(s.data_ref).toLocaleString('pt-BR') : new Date().toLocaleString('pt-BR'),
-        createdAt: s.data_ref ? new Date(s.data_ref).toISOString() : new Date().toISOString(),
+        data: dataFormatada,
+        createdAt: createdAtIso,
       };
     });
     res.json(simulacoes);
@@ -122,8 +136,8 @@ export async function createSimulacao(req, res) {
     } = req.body;
 
     const [result] = await pool.query(
-      `INSERT INTO simulacoes (user_id, user_email, user_name, user_login, valor, juros, parcelas, total, juros_total, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO simulacoes (user_id, user_email, user_name, user_login, valor, juros, parcelas, total, juros_total, status, data_ref)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
       [
         userId || null,
         userEmail || null,
@@ -138,7 +152,18 @@ export async function createSimulacao(req, res) {
       ]
     );
 
-    res.status(201).json({ id: result.insertId, total, parcelas, userEmail, status });
+    const agora = new Date();
+    res.status(201).json({
+      id: result.insertId,
+      total,
+      parcelas,
+      userEmail,
+      userName,
+      userLogin,
+      status,
+      data: agora.toLocaleString('pt-BR'),
+      createdAt: agora.toISOString(),
+    });
   } catch (error) {
     console.error('Erro ao salvar simulação:', error);
     res.status(500).json({ error: 'Erro ao salvar simulação.' });

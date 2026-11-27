@@ -1,17 +1,18 @@
 /* src/pages/Dashboard/Dashboard.css */
 
 .dashboard-page {
-  padding: 24px 20px 60px;
-  max-width: 1300px;
-  margin: 0 auto;
+  padding: 24px 28px 60px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
   color: #f1f5f9;
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   animation: fadeIn 0.3s ease-in-out;
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* ================= BANNER INSTITUCIONAL ================= */

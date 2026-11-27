@@ -1,0 +1,50 @@
+[
+  {
+    "id": "salao_principal",
+    "nome": "JSA Studio & Spa de Beleza",
+    "slogan": "Realçando sua beleza natural com tecnologia e sofisticação",
+    "responsavel": "Josafá Santos",
+    "cidade": "Tangará da Serra - MT",
+    "telefone": "(66) 99654-1120",
+    "whatsapp": "(66) 99654-1120",
+    "cnpj": "12.345.678/0001-90",
+    "email": "contato@salao.com.br",
+    "criadoPor": "admin",
+    "criadoEm": "2026-01-01T00:00:00.000Z",
+    "membros": ["admin", "1", "josafa", "jsa"],
+    "ramosAtivos": ["cilios", "esmaltacao", "cabelo", "barbearia", "botox", "spa"],
+    "ramoPrincipal": "cilios",
+    "fotoEstabelecimento": null
+  },
+  {
+    "id": "salao_studio_cristina_candido",
+    "nome": "STUDIO CRISCANDIDOLASH",
+    "slogan": "Realçando sua beleza natural com sofisticação e excelência",
+    "responsavel": "Cristina Candido",
+    "cidade": "Tangará da Serra - MT",
+    "endereco": "Av. Ismael José do Nascimento n 970-W Jd. Santa Lúcia",
+    "telefone": "(65) 99623-0943",
+    "whatsapp": "(65) 99623-0943",
+    "cnpj": "020.652.801-90",
+    "cpf": "020.652.801-90",
+    "email": "cristinacandido2014@gmail.com",
+    "chavePix": "020.652.801-90",
+    "criadoPor": "admin",
+    "criadoEm": "2026-11-27T00:00:00.000Z",
+    "membros": [
+      "cristina",
+      "cristina candido",
+      "cristina cândido",
+      "cristina cândido cândido",
+      "cristinacandido",
+      "cristina.candido",
+      "cristinacandido2014@gmail.com",
+      "(65) 99623-0943",
+      "65996230943",
+      "996230943"
+    ],
+    "ramosAtivos": ["cilios"],
+    "ramoPrincipal": "cilios",
+    "fotoEstabelecimento": null
+  }
+]
