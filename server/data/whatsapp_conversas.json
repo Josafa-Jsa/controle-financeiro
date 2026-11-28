@@ -43933,5 +43933,31 @@
       "timestamp": "2026-11-27T22:07:59.078Z",
       "origem": "whatsapp_candidato"
     }
+  ],
+  "137666972655748": [
+    {
+      "id": "3EB014E254E33E62D426B4",
+      "remetente": "usuario",
+      "texto": "Bom dia",
+      "horario": "10:01",
+      "timestamp": "2026-11-28T14:01:12.632Z",
+      "origem": "whatsapp_mobile"
+    },
+    {
+      "id": "A57AD48E0F417E301897C1C6191C1B03",
+      "remetente": "candidato",
+      "texto": "Olá, seja bem-vindo(a) à Doctor Motos / Atacadão Moto Peças!\nSou Renato Rottini, vendedor da loja.\nNo momento, estamos com alta demanda de mensagens, mas em breve seu atendimento será realizado.\nPara agilizar, se desejar, já nos informe o que precisa.\nAgradecemos o seu contato!",
+      "horario": "10:01",
+      "timestamp": "2026-11-28T14:01:12.945Z",
+      "origem": "whatsapp_candidato"
+    },
+    {
+      "id": "3EB03138460A42569DAD26",
+      "remetente": "usuario",
+      "texto": "me faz um orçamento por favor \n\npainel da cb300 2011\nkit disco de freio com abs \npastilha freio dianteiro\n\nqual o valor da revisao geral",
+      "horario": "10:02",
+      "timestamp": "2026-11-28T14:02:49.464Z",
+      "origem": "whatsapp_mobile"
+    }
   ]
 }
