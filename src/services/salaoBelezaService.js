@@ -609,6 +609,7 @@ export const SALAO_PADRAO_CRISTINA = {
   cpf: '020.652.801-90',
   email: 'cristinacandido2014@gmail.com',
   chavePix: '020.652.801-90',
+  titularPix: 'Cristina Cândido',
   criadoPor: 'admin',
   criadoEm: '2026-11-27T00:00:00.000Z',
   membros: [
@@ -687,6 +688,7 @@ export function listarCatalogoSaloes() {
               telefone: SALAO_PADRAO_CRISTINA.telefone,
               whatsapp: SALAO_PADRAO_CRISTINA.whatsapp,
               chavePix: SALAO_PADRAO_CRISTINA.chavePix,
+              titularPix: SALAO_PADRAO_CRISTINA.titularPix,
               membros: Array.from(new Set([...(atual.membros || []), ...SALAO_PADRAO_CRISTINA.membros])),
             };
             localStorage.setItem(STORAGE_CATALOGO_SALOES, JSON.stringify(saloes));
@@ -1266,7 +1268,7 @@ export async function abrirChamadoCriacaoSalao(usuario, dadosSalao = {}) {
     `📅 *Data:* ${new Date().toLocaleDateString('pt-BR')}\n\n` +
     `Por favor, criar e liberar o container do meu estabelecimento para liberar o meu acesso. Obrigado!`;
 
-  const urlZap = `https://wa.me/5565984027342?text=${encodeURIComponent(textoZap)}`;
+  const urlZap = `https://wa.me/5565920040409?text=${encodeURIComponent(textoZap)}`;
   window.open(urlZap, '_blank');
 
   window.dispatchEvent(new CustomEvent('salao_chamado_criado', { detail: novoChamado }));
@@ -1669,10 +1671,14 @@ export function obterConfiguracaoSalao(userCustom = null) {
         if (salaoOficial.cnpj || salaoOficial.cpf) cfg.cnpj = salaoOficial.cnpj || salaoOficial.cpf;
         if (salaoOficial.email) cfg.email = salaoOficial.email;
         if (salaoOficial.chavePix) cfg.chavePix = salaoOficial.chavePix;
+        if (salaoOficial.titularPix) cfg.titularPix = salaoOficial.titularPix;
         if (salaoOficial.fotoEstabelecimento !== undefined) cfg.fotoEstabelecimento = salaoOficial.fotoEstabelecimento;
         if (salaoOficial.ramosAtivos) cfg.ramosAtivos = salaoOficial.ramosAtivos;
         if (salaoOficial.ramoPrincipal) cfg.ramoPrincipal = salaoOficial.ramoPrincipal;
         if (salaoOficial.segmento) cfg.segmento = salaoOficial.segmento;
+      }
+      if (isCris) {
+        cfg.titularPix = 'Cristina Cândido';
       }
       if (!cfg.cnpj) cfg.cnpj = salaoOficial?.cnpj || (isCris ? '020.652.801-90' : '12.345.678/0001-90');
       if (!cfg.email) cfg.email = salaoOficial?.email || user.email || (isCris ? 'cristinacandido2014@gmail.com' : 'contato@salao.com.br');
@@ -1707,7 +1713,7 @@ export function obterConfiguracaoSalao(userCustom = null) {
     corTema: '#ec4899', // Rosa glamour
     chavePix: salaoOficial?.chavePix || (isCris ? SALAO_PADRAO_CRISTINA.chavePix : user.whatsapp || user.telefone || '(66) 99723-5560'),
     tipoChavePix: isCris ? 'cpf' : 'telefone',
-    titularPix: salaoOficial?.nome || (isCris ? SALAO_PADRAO_CRISTINA.nome : `Studio ${nomeUsuario}`),
+    titularPix: isCris ? 'Cristina Cândido' : (salaoOficial?.titularPix || salaoOficial?.responsavel || salaoOficial?.nome || `Studio ${nomeUsuario}`),
     bancoPix: 'Banco Cora / Inter',
     cidadePix: 'Tangará da Serra',
     segmento: salaoOficial?.ramoPrincipal || 'cilios',
@@ -1731,6 +1737,16 @@ export function salvarConfiguracaoSalao(novaConfig, userCustom = null) {
     salaoId,
     atualizadoEm: new Date().toISOString(),
   };
+
+  const isCris =
+    salaoId === SALAO_PADRAO_CRISTINA.id ||
+    (mesclado.nomeSalao && normalizarTexto(mesclado.nomeSalao).includes('cristina')) ||
+    (mesclado.responsavel && normalizarTexto(mesclado.responsavel).includes('cristina'));
+
+  if (isCris || (mesclado.titularPix && normalizarTexto(mesclado.titularPix).includes('cristina'))) {
+    mesclado.titularPix = 'Cristina Cândido';
+  }
+
   localStorage.setItem(`${STORAGE_SALOES_CONFIG}${salaoId}`, JSON.stringify(mesclado));
 
   // Sincroniza dados no catálogo global de salões
@@ -1745,6 +1761,7 @@ export function salvarConfiguracaoSalao(novaConfig, userCustom = null) {
     cpf: mesclado.cnpj,
     email: mesclado.email,
     chavePix: mesclado.chavePix,
+    titularPix: mesclado.titularPix,
     fotoEstabelecimento: mesclado.fotoEstabelecimento,
   });
 
@@ -2199,7 +2216,59 @@ export function salvarAgendamento(agendamento, salaoIdParam = null) {
   }
 
   localStorage.setItem(`${STORAGE_SALOES_AGENDAMENTOS}${salaoId}`, JSON.stringify(agendamentos));
+  // Sincroniza imediatamente com o backend (compartilhado entre todos os usuários do mesmo salão — Web e APK)
+  try {
+    api.post(`/saloes/${encodeURIComponent(salaoId)}/agendamentos`, novoItem).catch(() => {});
+  } catch {}
   return novoItem;
+}
+
+/**
+ * Sincroniza todos os agendamentos do salão com o servidor (MySQL),
+ * garantindo que todos os usuários vinculados ao mesmo salão vejam todos os agendamentos.
+ */
+export async function sincronizarAgendamentosSalaoComBackend(salaoIdParam = null) {
+  const salaoId = salaoIdParam || obterIdSalaoUsuario();
+  if (!salaoId) return [];
+  try {
+    const resp = await api.get(`/saloes/${encodeURIComponent(salaoId)}/agendamentos`, { timeout: 7000 });
+    const remotos = Array.isArray(resp?.data?.agendamentos) ? resp.data.agendamentos : null;
+    if (!remotos) return listarAgendamentos(salaoId);
+
+    const locais = listarAgendamentos(salaoId);
+    const mapa = new Map();
+    remotos.forEach((r) => {
+      if (r && r.id) mapa.set(r.id, r);
+    });
+
+    // Preserva e sobe agendamentos criados localmente que ainda não estejam no servidor
+    const apenasLocais = [];
+    locais.forEach((l) => {
+      if (!l || !l.id) return;
+      if (!mapa.has(l.id)) {
+        mapa.set(l.id, l);
+        apenasLocais.push(l);
+      } else {
+        const rem = mapa.get(l.id);
+        const tsLocal = new Date(l.atualizadoEm || l.criadoEm || 0).getTime();
+        const tsRem = new Date(rem.atualizadoEm || rem.criadoEm || 0).getTime();
+        if (tsLocal > tsRem) {
+          mapa.set(l.id, l);
+          apenasLocais.push(l);
+        }
+      }
+    });
+
+    if (apenasLocais.length > 0) {
+      api.post(`/saloes/${encodeURIComponent(salaoId)}/agendamentos`, { agendamentos: apenasLocais }).catch(() => {});
+    }
+
+    const mesclados = Array.from(mapa.values());
+    localStorage.setItem(`${STORAGE_SALOES_AGENDAMENTOS}${salaoId}`, JSON.stringify(mesclados));
+    return mesclados;
+  } catch {
+    return listarAgendamentos(salaoId);
+  }
 }
 
 /**
@@ -2213,6 +2282,9 @@ export function atualizarStatusAgendamento(agendamentoId, novoStatus, salaoIdPar
     agd.status = novoStatus;
     agd.atualizadoEm = new Date().toISOString();
     localStorage.setItem(`${STORAGE_SALOES_AGENDAMENTOS}${salaoId}`, JSON.stringify(agendamentos));
+    try {
+      api.post(`/saloes/${encodeURIComponent(salaoId)}/agendamentos`, agd).catch(() => {});
+    } catch {}
   }
   return agd;
 }
@@ -2224,6 +2296,9 @@ export function excluirAgendamento(agendamentoId, salaoIdParam = null) {
   const salaoId = salaoIdParam || obterIdSalaoUsuario();
   const agendamentos = listarAgendamentos(salaoId).filter((a) => a.id !== agendamentoId);
   localStorage.setItem(`${STORAGE_SALOES_AGENDAMENTOS}${salaoId}`, JSON.stringify(agendamentos));
+  try {
+    api.delete(`/saloes/${encodeURIComponent(salaoId)}/agendamentos/${encodeURIComponent(agendamentoId)}`).catch(() => {});
+  } catch {}
   return true;
 }
 

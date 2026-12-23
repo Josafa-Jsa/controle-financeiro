@@ -36,7 +36,14 @@ chrome_out.txt
 android/.gradle/
 android/app/build/
 android/build/
+android/keystore.properties
+*.keystore
+*.jks
 dist_apk/
+
+# Segredos / Variáveis de Ambiente
+.env
+server/.env
 
 # Uploads & Local Scratch
 server/uploads/

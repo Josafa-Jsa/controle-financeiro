@@ -236,7 +236,7 @@ export default function ModalReciboDiaria({
     <ModalPortal>
     <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true" style={{ zIndex: 999999 }}>
       <div
-        className="modal-box modal-lg"
+        className="modal-box modal-lg rh-modal-fit"
         onClick={(e) => e.stopPropagation()}
         style={{
           maxWidth: '780px',

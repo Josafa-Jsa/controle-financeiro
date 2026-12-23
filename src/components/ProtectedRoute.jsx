@@ -26,8 +26,15 @@ export default function ProtectedRoute({ children, requiredPermission }) {
     return <Navigate to="/login" replace />;
   }
 
-  // LIBERAR O SISTEMA APENAS PARA USUÁRIOS COM WHATSAPP CADASTRADO
-  const digitsZap = String(user?.whatsapp || user?.telefone || "").replace(/\D/g, "");
+  // LIBERAR O SISTEMA APENAS PARA USUÁRIOS COM WHATSAPP CADASTRADO (verifica todos os campos de telefone/whatsapp)
+  const rawZap =
+    user?.whatsapp ||
+    user?.whatsapp_numero ||
+    user?.telefone ||
+    user?.celular ||
+    user?.phone ||
+    "";
+  const digitsZap = String(rawZap).replace(/\D/g, "");
   const hasValidWhatsApp = digitsZap.length >= 10;
   const isCompletarCadastro = location.pathname === "/completar-cadastro";
 

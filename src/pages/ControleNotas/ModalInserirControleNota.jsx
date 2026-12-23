@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from 'react-toastify';
 import { formatarMoedaInput, converterMoedaParaNumero } from '../../utils/numberUtils';
 import { formatarChaveBlocos, limparChave } from '../../services/consultaNFeService';
 import { extrairCnpjLimpo, formatarCnpj, obterPadraoCnpj, obterPadraoCnpjAsync, salvarPadraoCnpj } from '../../services/memoriaCnpjService';
@@ -9,6 +10,7 @@ import ModalCadastrarFornecedor from './ModalCadastrarFornecedor';
 import ModalPortal from '../../components/Visual Geral do Sistema/ModalPortal';
 import ModalPerguntaAnexarDanfe from './ModalPerguntaAnexarDanfe';
 import ModalAnexarDanfe from './ModalAnexarDanfe';
+import ModalVisualizadorDocumento from './ModalVisualizadorDocumento';
 import '../../components/Visual Geral do Sistema/modal.css';
 
 export const FILIAIS_SISTEMA = LISTA_FILIAIS_SISTEMA;
@@ -96,6 +98,7 @@ export default function ModalInserirControleNota({
   const [modalFornecedorAberto, setModalFornecedorAberto] = useState(false);
   const [modalPerguntaAnexarAberto, setModalPerguntaAnexarAberto] = useState(false);
   const [modalAnexarDanfeAberto, setModalAnexarDanfeAberto] = useState(false);
+  const [modalVisualizadorAberto, setModalVisualizadorAberto] = useState(false);
   const [cnpjParaCadastrar, setCnpjParaCadastrar] = useState('');
 
   useEffect(() => {
@@ -142,6 +145,7 @@ export default function ModalInserirControleNota({
       setModalFornecedorAberto(false);
       setModalPerguntaAnexarAberto(false);
       setModalAnexarDanfeAberto(false);
+      setModalVisualizadorAberto(false);
     }
   }, [isOpen, notaParaEditar, base, nomeUsuarioLogado, emailUsuarioLogado, filialUsuarioLogado]);
 
@@ -152,10 +156,11 @@ export default function ModalInserirControleNota({
       !modalFornecedorAberto &&
       !modalPerguntaAnexarAberto &&
       !modalAnexarDanfeAberto &&
+      !modalVisualizadorAberto &&
       onClose();
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
-  }, [isOpen, modalFornecedorAberto, modalPerguntaAnexarAberto, modalAnexarDanfeAberto, onClose]);
+  }, [isOpen, modalFornecedorAberto, modalPerguntaAnexarAberto, modalAnexarDanfeAberto, modalVisualizadorAberto, onClose]);
 
   const change = (k, v) => setForm((s) => ({ ...s, [k]: v }));
 
@@ -338,6 +343,23 @@ export default function ModalInserirControleNota({
     setModalAnexarDanfeAberto(false);
   };
 
+  const ehXmlValido = (anexo) => {
+    if (!anexo || !anexo.dataUrl) return false;
+    const nome = String(anexo.nome || '').toLowerCase();
+    const tipo = String(anexo.tipo || '').toLowerCase();
+    const dataUrl = String(anexo.dataUrl || '').toLowerCase();
+    return (
+      nome.endsWith('.xml') ||
+      tipo.includes('xml') ||
+      dataUrl.startsWith('data:text/xml') ||
+      dataUrl.startsWith('data:application/xml')
+    );
+  };
+
+  const temXmlObrigatorio = form.id
+    ? Boolean(form.anexoDanfe && form.anexoDanfe.dataUrl)
+    : ehXmlValido(form.anexoDanfe);
+
   const submit = (e) => {
     e.preventDefault();
 
@@ -357,6 +379,21 @@ export default function ModalInserirControleNota({
         text: 'Por favor, informe um valor válido para a nota fiscal.',
         tipo: 'alerta',
       });
+      return;
+    }
+
+    // Exige o arquivo XML da NF-e anexado antes de permitir salvar
+    if (!form.anexoDanfe || !form.anexoDanfe.dataUrl) {
+      const msg = 'É obrigatório anexar o arquivo .XML da nota fiscal antes de salvar!';
+      setLookupMsg({ text: `⚠️ ${msg}`, tipo: 'alerta' });
+      toast.error(msg);
+      return;
+    }
+
+    if (!form.id && !ehXmlValido(form.anexoDanfe)) {
+      const msg = 'Anexe o arquivo .XML da NF-e (formato obrigatório para salvar a nota).';
+      setLookupMsg({ text: `⚠️ ${msg}`, tipo: 'alerta' });
+      toast.error(msg);
       return;
     }
 
@@ -912,11 +949,11 @@ export default function ModalInserirControleNota({
               />
             </div>
 
-            {/* Linha 5: Anexo da DANFE / Nota Fiscal */}
+            {/* Linha 5: Anexo Obrigatório do XML da Nota Fiscal */}
             <div
               style={{
-                backgroundColor: form.anexoDanfe ? 'rgba(16, 185, 129, 0.08)' : '#0f172a',
-                border: `1px solid ${form.anexoDanfe ? 'rgba(16, 185, 129, 0.4)' : '#1e293b'}`,
+                backgroundColor: temXmlObrigatorio ? 'rgba(16, 185, 129, 0.08)' : 'rgba(239, 68, 68, 0.07)',
+                border: `1.5px solid ${temXmlObrigatorio ? 'rgba(16, 185, 129, 0.45)' : 'rgba(239, 68, 68, 0.45)'}`,
                 borderRadius: '8px',
                 padding: '8px 12px',
                 display: 'flex',
@@ -927,15 +964,19 @@ export default function ModalInserirControleNota({
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '1.2rem' }}>{form.anexoDanfe ? '📄' : '📎'}</span>
+                <span style={{ fontSize: '1.2rem' }}>{temXmlObrigatorio ? '✅' : '📄'}</span>
                 <div>
-                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: form.anexoDanfe ? '#34d399' : '#cbd5e1' }}>
-                    {form.anexoDanfe ? `DANFE Anexada: ${form.anexoDanfe.nome}` : 'Nenhuma DANFE anexada a esta nota'}
+                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: temXmlObrigatorio ? '#34d399' : '#fca5a5' }}>
+                    {temXmlObrigatorio
+                      ? `XML Anexado: ${form.anexoDanfe.nome}`
+                      : form.anexoDanfe
+                        ? `Arquivo anexado não é XML (${form.anexoDanfe.nome}) — Envie o .XML *`
+                        : 'XML da Nota Fiscal obrigatório *'}
                   </div>
-                  <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
-                    {form.anexoDanfe
-                      ? `${(form.anexoDanfe.tamanho ? (form.anexoDanfe.tamanho / 1024).toFixed(1) + ' KB • ' : '')}Pronta para arquivamento e protocolo`
-                      : 'Você pode consultar e baixar a DANFE no site fsist.com.br'}
+                  <div style={{ fontSize: '0.72rem', color: temXmlObrigatorio ? '#94a3b8' : '#f87171' }}>
+                    {temXmlObrigatorio
+                      ? `${(form.anexoDanfe.tamanho ? (form.anexoDanfe.tamanho / 1024).toFixed(1) + ' KB • ' : '')}DANFE oficial será emitida automaticamente a partir do XML`
+                      : 'Anexe o arquivo .XML da nota (FSIST) para liberar o salvamento'}
                   </div>
                 </div>
               </div>
@@ -946,13 +987,8 @@ export default function ModalInserirControleNota({
                     <button
                       type="button"
                       onClick={() => {
-                        if (form.anexoDanfe.dataUrl) {
-                          const win = window.open();
-                          if (win) {
-                            win.document.write(
-                              `<iframe src="${form.anexoDanfe.dataUrl}" frameborder="0" style="border:0; top:0px; left:0px; bottom:0px; right:0px; width:100%; height:100%;" allowfullscreen></iframe>`
-                            );
-                          }
+                        if (form.anexoDanfe?.dataUrl) {
+                          setModalVisualizadorAberto(true);
                         }
                       }}
                       style={{
@@ -965,7 +1001,7 @@ export default function ModalInserirControleNota({
                         fontWeight: 700,
                         cursor: 'pointer',
                       }}
-                      title="Visualizar arquivo anexado"
+                      title="Visualizar espelho da nota fiscal (DANFE)"
                     >
                       👁️ Ver
                     </button>
@@ -1009,11 +1045,11 @@ export default function ModalInserirControleNota({
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setModalPerguntaAnexarAberto(true)}
+                    onClick={() => setModalAnexarDanfeAberto(true)}
                     style={{
                       padding: '5px 12px',
                       borderRadius: '6px',
-                      backgroundColor: 'rgba(56, 189, 248, 0.15)',
+                      backgroundColor: 'rgba(56, 189, 248, 0.18)',
                       color: '#38bdf8',
                       border: '1px solid #0284c7',
                       fontSize: '0.78rem',
@@ -1024,7 +1060,7 @@ export default function ModalInserirControleNota({
                       gap: '4px',
                     }}
                   >
-                    <span>📎</span> Anexar DANFE (FSIST)
+                    <span>📎</span> Anexar XML da Nota *
                   </button>
                 )}
               </div>
@@ -1037,21 +1073,24 @@ export default function ModalInserirControleNota({
                 style={{
                   height: '36px',
                   padding: '0 18px',
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                  color: '#fff',
-                  border: 'none',
+                  background: temXmlObrigatorio
+                    ? 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
+                    : '#334155',
+                  color: temXmlObrigatorio ? '#fff' : '#94a3b8',
+                  border: temXmlObrigatorio ? 'none' : '1px solid #475569',
                   borderRadius: '6px',
                   fontWeight: 700,
                   fontSize: '0.85rem',
-                  cursor: 'pointer',
+                  cursor: temXmlObrigatorio ? 'pointer' : 'not-allowed',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '5px',
-                  boxShadow: '0 2px 8px rgba(16, 185, 129, 0.35)',
+                  boxShadow: temXmlObrigatorio ? '0 2px 8px rgba(16, 185, 129, 0.35)' : 'none',
                   transition: 'all 0.15s',
                 }}
+                title={temXmlObrigatorio ? 'Salvar nota fiscal' : 'Anexe o arquivo .XML da nota para habilitar o salvamento'}
               >
-                💾 Salvar Nota
+                {temXmlObrigatorio ? '💾 Salvar Nota' : '🔒 Anexe o XML para Salvar'}
               </button>
 
               <button
@@ -1095,7 +1134,7 @@ export default function ModalInserirControleNota({
         numero={form.numero}
       />
 
-      {/* Modal Subsequente 3: Anexar o arquivo da DANFE */}
+      {/* Modal Subsequente 3: Anexar o arquivo XML da Nota */}
       <ModalAnexarDanfe
         isOpen={modalAnexarDanfeAberto}
         onClose={() => setModalAnexarDanfeAberto(false)}
@@ -1104,6 +1143,16 @@ export default function ModalInserirControleNota({
         fornecedor={form.fornecedor}
         numero={form.numero}
         anexoAtual={form.anexoDanfe}
+      />
+
+      {/* Modal Subsequente 4: Visualizar Espelho da Nota (DANFE gerada pelo XML) */}
+      <ModalVisualizadorDocumento
+        isOpen={modalVisualizadorAberto}
+        onClose={() => setModalVisualizadorAberto(false)}
+        dataUrl={form.anexoDanfe?.dataUrl || ''}
+        nomeArquivo={form.anexoDanfe?.nome || `DANFE_NF_${form.numero || 'XML'}.pdf`}
+        titulo={`Espelho da Nota (DANFE) - NF #${form.numero || 'XML'}`}
+        subtitulo={`Fornecedor: ${form.fornecedor || 'NF-e'} • Espelho gerado automaticamente pelo XML`}
       />
     </ModalPortal>
   );

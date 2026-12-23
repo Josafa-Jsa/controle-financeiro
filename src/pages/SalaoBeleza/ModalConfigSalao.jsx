@@ -371,7 +371,10 @@ export default function ModalConfigSalao({ isOpen, onClose, onSalvo, usuarioAtua
     setIntervaloMinutos(cfg.intervaloMinutos || 30);
     setChavePix(salaoRef?.chavePix || cfg.chavePix || (isCris ? '020.652.801-90' : cfg.telefone || user?.whatsapp || '(66) 99723-5560'));
     setTipoChavePix(cfg.tipoChavePix || (isCris ? 'cpf' : 'telefone'));
-    setTitularPix(cfg.titularPix || salaoRef?.nome || cfg.nomeSalao || (isCris ? SALAO_PADRAO_CRISTINA.nome : ''));
+    const titInicial = isCris
+      ? 'Cristina Cândido'
+      : (cfg.titularPix || salaoRef?.titularPix || salaoRef?.responsavel || salaoRef?.nome || cfg.nomeSalao || '');
+    setTitularPix(isCris ? 'Cristina Cândido' : titInicial);
     setBancoPix(cfg.bancoPix || 'Banco Cora / Inter');
 
     const diaSalvo = obterDiaVencimentoSalao(salaoIdAtivo) || cfg.diaVencimentoMensal || null;
@@ -549,7 +552,7 @@ export default function ModalConfigSalao({ isOpen, onClose, onSalvo, usuarioAtua
       setUpgradeRecente(res);
       setUpgradePendente(res);
 
-      const numZap = '5565984027342';
+      const numZap = '5565920040409';
       const textoZap =
         `Olá JSA Soluções Tecnológicas! 👋\n\n` +
         `Gostaria de solicitar o *Upgrade de Módulo* para o meu estabelecimento:\n\n` +
@@ -576,7 +579,7 @@ export default function ModalConfigSalao({ isOpen, onClose, onSalvo, usuarioAtua
   };
 
   const handleAbrirWhatsAppDireto = (segObj, protocolo) => {
-    const numZap = '5565984027342';
+    const numZap = '5565920040409';
     const textoZap =
       `Olá JSA Soluções Tecnológicas! 👋\n\n` +
       `Estou acompanhando minha solicitação de *Upgrade de Módulo*:\n\n` +

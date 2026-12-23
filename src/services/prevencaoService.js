@@ -1,6 +1,7 @@
 // src/services/prevencaoService.js
 import { getUser, isAdmin } from '../auth/auth';
 import { api } from '../api/client';
+import { isTodasFiliais } from '../utils/filialUtils';
 
 const STORAGE_KEY = 'jsa_ocorrencias_prevencao';
 
@@ -22,8 +23,10 @@ function _resolveUser(provided = null) {
   const id = u.id || null;
   const isUserAdmin =
     isAdmin(u) ||
-    (email && email.toLowerCase() === 'paulo@ribeiro.com') ||
-    (username && username.toLowerCase() === 'paulo.ribeiro');
+    String(u.role || '').trim().toUpperCase() === 'ADMIN' ||
+    (Array.isArray(u.permissions) && u.permissions.includes('*')) ||
+    (email && (email === 'jsa@jsa.com' || email === 'josafa.santos.jss@gmail.com' || email === 'paulo@ribeiro.com')) ||
+    (username && (username.toLowerCase() === 'jsa.admin' || username.toLowerCase() === 'paulo.ribeiro'));
   const filial = (u.filial || u.user_filial || 'Filial 1').trim();
 
   return { id, email, username, name: fullName, isUserAdmin, filial };
@@ -445,11 +448,15 @@ function _checkPertenceAoUsuario(oc, u) {
   return false;
 }
 
-// Sincroniza em segundo plano com o banco de dados MySQL
+// Sincroniza em segundo plano com o banco de dados MySQL (preservando registros criados offline)
 export async function sincronizarPrevencaoDoServidor(customUser = null) {
   const u = _resolveUser(customUser);
   try {
     const res = await api.get('/prevencao');
+    // Se veio do cache offline, mantém intacto o armazenamento local (incluindo registros novos feitos offline)
+    if (res?.fromOfflineCache) {
+      return listarOcorrencias(customUser);
+    }
     if (Array.isArray(res.data)) {
       const serverList = res.data;
       const localList = safeRead();
@@ -457,7 +464,7 @@ export async function sincronizarPrevencaoDoServidor(customUser = null) {
 
       // Prioriza os dados mais atualizados do MySQL
       serverList.forEach((s) => map.set(String(s.numero || s.id), s));
-      // Preserva dados locais que ainda estão em criação
+      // Preserva dados locais que ainda estão pendentes de sincronização ou em criação offline
       localList.forEach((l) => {
         const key = String(l.numero || l.id);
         if (!map.has(key)) map.set(key, l);
@@ -468,7 +475,7 @@ export async function sincronizarPrevencaoDoServidor(customUser = null) {
       return listarOcorrencias(customUser);
     }
   } catch (err) {
-    console.warn('[Prevencao Sync] Servidor indisponível:', err.message);
+    console.warn('[Prevencao Sync] Servidor indisponível (modo offline ativo):', err.message);
   }
   return listarOcorrencias(customUser);
 }
@@ -499,8 +506,8 @@ export function listarOcorrencias(customUser = null) {
     const u = _resolveUser(customUser);
     const list = safeRead();
 
-    // ADMIN: Visualiza TODAS as ocorrências de todos os usuários e filiais
-    if (u.isUserAdmin) {
+    // ADMIN ou usuário com permissão "Todas as Filiais": Visualiza TODAS as ocorrências de todas as filiais
+    if (u.isUserAdmin || isTodasFiliais(u)) {
       return list;
     }
 

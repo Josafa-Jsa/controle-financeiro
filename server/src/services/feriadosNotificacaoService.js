@@ -365,10 +365,10 @@ export function normalizarWhatsAppDestinatario(rawPhone) {
  * - Todos os Candidatos (em agendamentos, processos de admissão)
  * - Todos os Técnicos
  * - Todos os contatos que já interagiram via WhatsApp
- * Garante que o ADMIN (5565984027342) esteja sempre incluso e NUNCA duplicado!
+ * Garante que o ADMIN (5565920040409) esteja sempre incluso e NUNCA duplicado!
  */
 export async function obterTodosDestinatariosCadastrados() {
-  const mapaDestinatarios = new Map(); // chave: '5565984027342' (canônico) -> { nome, tipo, telefone, origem }
+  const mapaDestinatarios = new Map(); // chave: '5565920040409' (canônico) -> { nome, tipo, telefone, origem }
 
   const registrar = (nome, telefone, tipo, origem) => {
     const limpo = normalizarWhatsAppDestinatario(telefone);
@@ -378,7 +378,7 @@ export async function obterTodosDestinatariosCadastrados() {
     let tipoFinal = tipo;
 
     // Se o número pertence ao Admin oficial da JSA
-    if (limpo === '5565984027342' || limpo.includes('84027342')) {
+    if (whatsappService.ehNumeroAdminBot(limpo)) {
       tipoFinal = 'admin';
       if (!nomeFinal || nomeFinal.includes('Parceiro') || nomeFinal.includes('Usuário') || nomeFinal.includes('usuario')) {
         nomeFinal = 'JSA Admin';
@@ -488,7 +488,7 @@ export async function obterTodosDestinatariosCadastrados() {
   }
 
   // 6. GARANTIA ABSOLUTA DO WHATSAPP DO ADMIN (Único e Canônico)
-  registrar('TI - Josafá Santos (Admin)', '5565984027342', 'admin', 'admin_oficial');
+  registrar('TI - Josafá Santos (Admin)', whatsappService.ADMIN_BOT_NUMERO, 'admin', 'admin_oficial');
 
   const listaFinal = Array.from(mapaDestinatarios.values());
   console.log(`[feriadosNotificacaoService] Total de contatos únicos mapeados para disparos: ${listaFinal.length}`);
@@ -545,8 +545,8 @@ export async function dispararMensagemFeriadoParaTodos(evento, opcoes = {}) {
   let todosContatos = await obterTodosDestinatariosCadastrados();
 
   if (testarApenasAdmin) {
-    const adminEncontrado = todosContatos.find((c) => c.tipo === 'admin' || c.telefone.includes('84027342'));
-    todosContatos = [adminEncontrado || { nome: 'TI - Josafá Santos (Admin)', telefone: '5565984027342', tipo: 'admin' }];
+    const adminEncontrado = todosContatos.find((c) => c.tipo === 'admin' || whatsappService.ehNumeroAdminBot(c.telefone));
+    todosContatos = [adminEncontrado || { nome: 'TI - Josafá Santos (Admin)', telefone: whatsappService.ADMIN_BOT_NUMERO, tipo: 'admin' }];
   } else {
     // Garante que cada número de telefone seja estritamente único
     const mapaUnico = new Map();

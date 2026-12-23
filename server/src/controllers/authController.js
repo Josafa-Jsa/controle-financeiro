@@ -49,6 +49,9 @@ async function ensureUserTrackingColumns() {
     if (!colNames.includes('whatsapp_conectado')) {
       await pool.query("ALTER TABLE users ADD COLUMN whatsapp_conectado TINYINT(1) DEFAULT 0");
     }
+    if (!colNames.includes('last_device')) {
+      await pool.query("ALTER TABLE users ADD COLUMN last_device VARCHAR(40) NULL DEFAULT 'Desktop'");
+    }
     if (!colNames.includes('whatsapp_conectado_em')) {
       await pool.query("ALTER TABLE users ADD COLUMN whatsapp_conectado_em DATETIME NULL");
     }
@@ -134,7 +137,7 @@ export async function login(req, res) {
       } else {
         const [result] = await pool.query(
           `INSERT INTO users (name, surname, username, email, password, whatsapp, role, filial, permissions, is_online, last_login_at, last_seen_at)
-           VALUES ('JSA Admin', 'Admin', 'jsa.admin', 'josafa.santos.jss@gmail.com', ?, '(65) 98402-7342', 'admin', 'Filial 1', JSON_ARRAY('*'), 1, NOW(), NOW())
+           VALUES ('JSA Admin', 'Admin', 'jsa.admin', 'josafa.santos.jss@gmail.com', ?, '(65) 92004-0409', 'admin', 'Filial 1', JSON_ARRAY('*'), 1, NOW(), NOW())
            ON DUPLICATE KEY UPDATE is_online = 1, last_login_at = NOW(), last_seen_at = NOW()`,
           [password]
         );
@@ -170,13 +173,13 @@ export async function login(req, res) {
       [user.id]
     );
 
-    // Verifica se o usuário possui WhatsApp cadastrado e válido (mínimo 10 dígitos)
-    const rawZap = user.whatsapp || user.whatsapp_numero || '';
+    // Verifica se o usuário possui WhatsApp/telefone cadastrado e válido (mínimo 10 dígitos)
+    const rawZap = user.whatsapp || user.whatsapp_numero || user.telefone || '';
     const digitsZap = String(rawZap).replace(/\D/g, '');
     const hasValidZap = digitsZap.length >= 10;
 
     if (hasValidZap) {
-      // Dispara a mensagem do real evento (confirmação de sessão de 12 horas) pelo bot WhatsApp do Admin (65984027342)
+      // Dispara a mensagem do real evento (confirmação de sessão de 12 horas) pelo bot WhatsApp do Admin (65920040409)
       whatsappService.enviarMensagemLoginWhatsApp(user, { force: true }).catch((errZap) => {
         console.warn('[authController] Aviso ao disparar WhatsApp de login:', errZap.message);
       });
@@ -204,8 +207,8 @@ export async function login(req, res) {
           ? `${user.name?.toLowerCase().replace(/\s+/g, '') || 'usuario'}.${user.surname?.toLowerCase().replace(/\s+/g, '')}`
           : (user.name?.toLowerCase().replace(/\s+/g, '.') || 'usuario')),
       email: user.email,
-      whatsapp: user.whatsapp,
-      telefone: user.telefone,
+      whatsapp: rawZap || user.whatsapp || '',
+      telefone: user.telefone || rawZap || '',
       hasWhatsApp: hasValidZap,
       precisaCadastrarWhatsapp: !hasValidZap,
       role: isUserAdmin ? 'admin' : user.role,
@@ -223,7 +226,7 @@ export async function login(req, res) {
 
 /**
  * Cadastra/Atualiza o WhatsApp obrigatório do usuário para liberar o acesso ao sistema
- * e dispara a saudação oficial do bot do Admin (65984027342).
+ * e dispara a saudação oficial do bot do Admin (65920040409).
  */
 export async function salvarWhatsApp(req, res) {
   try {
@@ -276,7 +279,7 @@ export async function salvarWhatsApp(req, res) {
 
     console.log(`[authController] ✅ WhatsApp cadastrado para ${targetUser.username || targetUser.email}: ${formattedZap}. Liberando acesso e enviando saudação oficial com sessão de 12 horas...`);
 
-    // Dispara a mensagem oficial de acesso/saudação pelo bot WhatsApp oficial do Admin (65984027342) com force: true
+    // Dispara a mensagem oficial de acesso/saudação pelo bot WhatsApp oficial do Admin (65920040409) com force: true
     whatsappService.enviarMensagemLoginWhatsApp(updatedUser, { force: true }).catch((errZap) => {
       console.warn('[authController] Aviso ao disparar mensagem de boas-vindas após cadastrar WhatsApp:', errZap.message);
     });
@@ -308,6 +311,14 @@ export async function heartbeat(req, res) {
     const email = req.body?.email || req.headers['x-user-email'];
     const username = req.body?.username;
     const userId = req.body?.userId;
+    const ua = String(req.headers['user-agent'] || '');
+    const deviceRaw = String(req.body?.deviceType || '').trim();
+    const detectedDevice =
+      deviceRaw === 'Smartphone' || deviceRaw === 'Desktop'
+        ? deviceRaw
+        : /android|iphone|ipad|ipod|mobile|capacitor|wv\)/i.test(ua)
+        ? 'Smartphone'
+        : 'Desktop';
 
     if (!email && !username && !userId) {
       return res.status(200).json({ ok: false, error: 'Identificação ausente.' });
@@ -317,24 +328,24 @@ export async function heartbeat(req, res) {
     if (userId) {
       queries.push(
         pool.query(
-          'UPDATE users SET last_seen_at = NOW(), is_online = 1 WHERE id = ?',
-          [userId]
+          'UPDATE users SET last_seen_at = NOW(), is_online = 1, last_device = ? WHERE id = ?',
+          [detectedDevice, userId]
         )
       );
     }
     if (username) {
       queries.push(
         pool.query(
-          'UPDATE users SET last_seen_at = NOW(), is_online = 1 WHERE LOWER(username) = LOWER(?)',
-          [String(username).trim()]
+          'UPDATE users SET last_seen_at = NOW(), is_online = 1, last_device = ? WHERE LOWER(username) = LOWER(?)',
+          [detectedDevice, String(username).trim()]
         )
       );
     }
     if (email) {
       queries.push(
         pool.query(
-          'UPDATE users SET last_seen_at = NOW(), is_online = 1 WHERE LOWER(email) = LOWER(?)',
-          [String(email).trim()]
+          'UPDATE users SET last_seen_at = NOW(), is_online = 1, last_device = ? WHERE LOWER(email) = LOWER(?)',
+          [detectedDevice, String(email).trim()]
         )
       );
     }
@@ -407,7 +418,9 @@ export async function logout(req, res) {
     const email = req.body?.email || req.headers['x-user-email'];
     const username = req.body?.username;
     const userId = req.body?.userId;
-    const force = req.body?.force !== undefined ? (req.body.force ? 1 : 0) : 1;
+    // Permite múltiplos logins simultâneos com o mesmo usuário: logout normal só encerra a sessão atual (force=0).
+    // Apenas desconexão administrativa explícita envia force: true / 1.
+    const force = req.body?.force === true || req.body?.force === 1 || req.body?.force === '1' ? 1 : 0;
     const reason = req.body?.reason || '';
     const isSilent = Boolean(
       req.body?.silent ||
@@ -437,7 +450,7 @@ export async function logout(req, res) {
       }
     } catch (_) {}
 
-    // Dispara mensagem de encerramento de sessão via WhatsApp pelo bot Admin (65984027342)
+    // Dispara mensagem de encerramento de sessão via WhatsApp pelo bot Admin (65920040409)
     // SOMENTE se não for logout silencioso/sessão antiga
     const userToNotify = targetUser || {
       id: userId,
@@ -548,6 +561,7 @@ export async function listUsers(req, res) {
         lastLogoutAt: u.last_logout_at,
         createdAt: u.created_at,
         isOnline,
+        lastDevice: u.last_device || 'Desktop',
         segsDesdeLogin: segsLogin,
         segsDesdeUltimoVisto: segsVisto,
       };
@@ -574,7 +588,11 @@ export async function createUser(req, res) {
       : `${name.toLowerCase().trim().replace(/\s+/g, '.')}${surname ? '.' + surname.toLowerCase().trim().replace(/\s+/g, '.') : ''}`;
 
     const isUserAdmin = cleanEmail === 'josafa.santos.jss@gmail.com' || role === 'admin' || role === 'ADMIN' || name === 'JSA Admin';
-    const cleanFilial = filial || 'Filial 1';
+    const reqRole = String(req.headers?.['x-user-role'] || '').toUpperCase().trim();
+    const reqEmail = String(req.headers?.['x-user-email'] || '').toLowerCase().trim();
+    const criadoPorAdmin = reqRole === 'ADMIN' || reqEmail === 'jsa@jsa.com' || reqEmail === 'josafa.santos.jss@gmail.com';
+    // Todo usuário recém-cadastrado inicia obrigatoriamente na Filial Particular; somente o ADMIN define outra filial
+    const cleanFilial = criadoPorAdmin ? (filial || 'Filial Particular') : 'Filial Particular';
 
     // 1. Verifica se já existe um usuário com este e-mail ou username
     const [existing] = await pool.query(

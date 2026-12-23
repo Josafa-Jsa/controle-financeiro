@@ -179,14 +179,14 @@ export async function gerarFolhaPontoPDF({
   doc.setFont('helvetica', 'bold');
   doc.text('Jornada Base:', col1X, boxTop + 18.5);
   doc.setFont('helvetica', 'normal');
-  doc.text('7h20 diárias (44h semanais)', col1X + 20, boxTop + 18.5);
+  doc.text('8h diárias (40h sem. • Escala 5x2)', col1X + 20, boxTop + 18.5);
 
   doc.setFont('helvetica', 'bold');
   doc.text('Turno:', col2X, boxTop + 18.5);
   doc.setFont('helvetica', 'normal');
   const turnoTexto = colaborador?.turno === 'Personalizado' && colaborador?.cargaHoraria
     ? `Personalizado (${colaborador.cargaHoraria})`
-    : colaborador?.turno || 'Padrão 7h20';
+    : colaborador?.turno || 'Padrão 8h (5x2)';
   doc.text(turnoTexto, col2X + 11, boxTop + 18.5, { maxWidth: 38 });
 
   doc.setFont('helvetica', 'bold');
@@ -215,14 +215,14 @@ export async function gerarFolhaPontoPDF({
 
   const body = linhasCalculadas.map((l) => {
     let tipoLabel = 'Normal';
-    if (l.tipoDia === 'DOMINGO') tipoLabel = 'Domingo';
-    else if (l.tipoDia === 'SABADO') tipoLabel = 'Sábado';
+    if (l.tipoDia === 'DOMINGO') tipoLabel = 'Domingo (DSR)';
+    else if (l.tipoDia === 'SABADO') tipoLabel = 'Sáb (Folga 5x2)';
     else if (l.tipoDia === 'FERIADO') tipoLabel = 'Feriado';
     else if (l.tipoDia === 'FOLGA') tipoLabel = 'Folga';
     else if (l.tipoDia === 'ATESTADO') tipoLabel = 'Atestado';
     else if (l.tipoDia === 'FALTA') tipoLabel = 'Falta';
 
-    const baseDia = (l.tipoDia === 'DOMINGO' || l.tipoDia === 'FERIADO' || l.tipoDia === 'FOLGA') ? '-' : '7h20';
+    const baseDia = (l.tipoDia === 'SABADO' || l.tipoDia === 'DOMINGO' || l.tipoDia === 'FERIADO' || l.tipoDia === 'FOLGA') ? '-' : '8h00';
 
     return [
       String(l.dia).padStart(2, '0'),
@@ -323,7 +323,7 @@ export async function gerarFolhaPontoPDF({
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(5.8);
   doc.setTextColor(100, 116, 139);
-  doc.text('(Base 7h20 diárias)', b1X, finalY + 7.3);
+  doc.text('(Base 8h diárias • 5x2)', b1X, finalY + 7.3);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(15, 23, 42);
@@ -350,7 +350,7 @@ export async function gerarFolhaPontoPDF({
   doc.text('HORAS EXTRAS 110%', b3X, finalY + 4.2);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(5.8);
-  doc.text('(Dom. e Feriados)', b3X, finalY + 7.3);
+  doc.text('(Sáb/Dom e Feriados)', b3X, finalY + 7.3);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.text(totais?.totalHE110Fmt || '00h00', b3X, finalY + 12.6);

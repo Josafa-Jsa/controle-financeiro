@@ -77,7 +77,7 @@ export default function ModalPerguntaAnexarDanfe({
         {/* Cabeçalho */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
           <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1.2rem', color: '#38bdf8' }}>
-            <span>📎</span> Anexar Nota em Recebidos?
+            <span>📎</span> Anexar XML da Nota Fiscal?
           </h2>
           <button
             type="button"
@@ -141,10 +141,10 @@ export default function ModalPerguntaAnexarDanfe({
           }}
         >
           <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <span>🌐</span> Consulta & Download da DANFE
+            <span>🌐</span> Consulta & Download do XML da NF-e
           </div>
           Ao clicar em <strong>"Sim"</strong>, você será direcionado para o site{' '}
-          <strong style={{ color: '#38bdf8' }}>https://www.fsist.com.br/</strong> com a chave copiada para consultar e baixar a DANFE, e abriremos a tela para anexar o arquivo recebido.
+          <strong style={{ color: '#38bdf8' }}>https://www.fsist.com.br/</strong> com a chave copiada para consultar e baixar o arquivo <strong>.XML</strong> da nota, e abriremos a tela para anexá-lo.
         </div>
 
         {/* Botões de Ação */}
@@ -188,7 +188,7 @@ export default function ModalPerguntaAnexarDanfe({
               transition: 'all 0.15s',
             }}
           >
-            <span>✅</span> Sim, Anexar DANFE
+            <span>✅</span> Sim, Anexar XML
           </button>
         </div>
       </div>

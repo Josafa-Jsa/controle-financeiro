@@ -3,6 +3,7 @@ import React, { useState, useEffect } from "react";
 import { toast } from "react-toastify";
 import emailjs from "@emailjs/browser";
 import { getUser, setUser } from "../../auth/auth";
+import { isUsuarioBloqueadoPorPagamento } from "../../services/permissionService";
 import { api } from "../../api/client";
 import { sendTelegramEvent } from "../../utils/telegram";
 import whatsSuporteImg from "../../assets/whatssuporte.jpeg";
@@ -311,7 +312,13 @@ export default function ChamadosClient() {
     setPrioridade("Média");
   };
 
+  const bloqueadoPorPagamento = isUsuarioBloqueadoPorPagamento(getUser());
+
   const handleAbrirPorCategoria = (catNome) => {
+    if (bloqueadoPorPagamento) {
+      toast.error("🔒 Abertura de chamados bloqueada por pendência de pagamento. Regularize sua fatura em Gestão de Contas e aguarde a liberação do Administrador.");
+      return;
+    }
     setCategoria(catNome || "Suporte Técnico");
     setPrioridade("Média");
     setAssunto("");
@@ -408,6 +415,10 @@ export default function ChamadosClient() {
 
   const handleNovoChamado = async (e) => {
     e.preventDefault();
+    if (bloqueadoPorPagamento) {
+      toast.error("🔒 Abertura de chamados bloqueada por pendência de pagamento.");
+      return;
+    }
 
     if (!whatsapp.trim() || !assunto.trim() || !descricao.trim()) {
       toast.warn("Por favor, preencha todos os campos obrigatórios.");
@@ -446,7 +457,7 @@ export default function ChamadosClient() {
       api.post("/chamados", novoChamado).catch(async (e) => {
         console.warn("Aviso ao persistir chamado no banco via API, usando fallback WhatsApp direto:", e.message);
         try {
-          await enviarMensagemWhatsAppReal("5565984027342", mensagemWhatsAppAdmin);
+          await enviarMensagemWhatsAppReal("5565920040409", mensagemWhatsAppAdmin);
         } catch (_) {}
       });
 
@@ -799,6 +810,24 @@ _Notificação gerada automaticamente pela Central de Atendimento JSA._`;
         {/* Banner de Plantonista T.I Ativo aos fins de semana e feriados */}
         <BannerPlantonistaTI />
 
+        {bloqueadoPorPagamento && (
+          <div
+            style={{
+              marginBottom: "18px",
+              padding: "14px 18px",
+              borderRadius: "12px",
+              background: "rgba(239, 68, 68, 0.14)",
+              border: "1.5px solid rgba(239, 68, 68, 0.5)",
+              color: "#fecaca",
+              fontSize: "0.9rem",
+              fontWeight: 600,
+              textAlign: "center",
+            }}
+          >
+            🔒 <strong>Acesso Restrito por Pendência Financeira:</strong> A abertura de novos chamados está bloqueada até que sua fatura seja quitada na tela <strong>Gestão de Contas</strong> e seus acessos sejam liberados pelo Administrador.
+          </div>
+        )}
+
         <div className="chamados-header-section">
           <div className="chamados-icon-header">💬</div>
           <h2 className="chamados-title-center">Central de Atendimento</h2>
@@ -810,10 +839,12 @@ _Notificação gerada automaticamente pela Central de Atendimento JSA._`;
             <button
               type="button"
               className="chamados-btn-primary-novo"
+              disabled={bloqueadoPorPagamento}
+              style={bloqueadoPorPagamento ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
               onClick={() => handleAbrirPorCategoria("Suporte Técnico")}
-              title="Clique para abrir um novo chamado de atendimento"
+              title={bloqueadoPorPagamento ? "Abertura de chamados bloqueada por pendência de pagamento" : "Clique para abrir um novo chamado de atendimento"}
             >
-              ➕ Abrir Chamado
+              {bloqueadoPorPagamento ? "🔒 Abrir Chamado (Bloqueado)" : "➕ Abrir Chamado"}
             </button>
             <button
               type="button"
@@ -839,12 +870,14 @@ _Notificação gerada automaticamente pela Central de Atendimento JSA._`;
               <button
                 type="button"
                 className="chamados-category-action"
+                disabled={bloqueadoPorPagamento}
+                style={bloqueadoPorPagamento ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
                 onClick={(e) => {
                   e.stopPropagation();
                   handleAbrirPorCategoria(item.categoria);
                 }}
               >
-                Abrir chamado <span className="chamados-arrow">→</span>
+                {bloqueadoPorPagamento ? "🔒 Bloqueado" : <>Abrir chamado <span className="chamados-arrow">→</span></>}
               </button>
             </div>
           ))}
@@ -854,7 +887,7 @@ _Notificação gerada automaticamente pela Central de Atendimento JSA._`;
             className="chamados-category-card chamados-category-whatsapp card-slide-in"
             onClick={() => {
               window.open(
-                "https://wa.me/5565984027342?text=Ol%C3%A1%2C%20referente%20ao%20Sistema%20JSA...%0Aestou%20com%20uma%20duvida%20no...",
+                "https://wa.me/5565920040409?text=Ol%C3%A1%2C%20referente%20ao%20Sistema%20JSA...%0Aestou%20com%20uma%20duvida%20no...",
                 "_blank",
                 "noopener,noreferrer"
               );

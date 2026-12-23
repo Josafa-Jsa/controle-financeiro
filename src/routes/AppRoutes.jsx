@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ToastContainer } from "react-toastify";
 
 /* ---------- Componentes globais ---------- */
@@ -20,7 +20,224 @@ import ProtectedRoute from "../components/ProtectedRoute";
 import { canUserAccessScreen, syncUserPermissionsWithLocal } from "../services/permissionService";
 
 /* ---------- Auth ---------- */
-import { getUser, isAdmin, isLoggedIn } from "../auth/auth";
+import { getUser, isAdmin, isLoggedIn, logout } from "../auth/auth";
+import brasaoPrevencaoImg from "../assets/big.jpg";
+import logoJsaImg from "../assets/JSA.png";
+import apkVersionInfo from "../config/apkVersion.json";
+import apkVersionStdInfo from "../config/apkVersionStd.json";
+import { isTodasFiliais } from "../utils/filialUtils";
+
+/**
+ * Detecta se está rodando no APK nativo JSA-STD (Salão de Beleza exclusivo).
+ */
+export function isJsaStdApk() {
+  if (typeof window === "undefined") return false;
+  return import.meta.env.VITE_APP_MODE === "jsa-std";
+}
+
+/**
+ * Detecta se está rodando no APK nativo BIG-PREVENÇÃO (Capacitor Android/iOS).
+ * No navegador Web comum retorna false, mantendo todas as telas do sistema completas.
+ */
+export function isBigPrevencaoApk() {
+  if (typeof window === "undefined") return false;
+  if (isJsaStdApk()) return false;
+  return (
+    Boolean(window.Capacitor?.isNativePlatform?.()) ||
+    window.location.protocol === "capacitor:" ||
+    import.meta.env.VITE_APP_MODE === "big-prevencao"
+  );
+}
+
+function JsaStdApkHeader() {
+  const nav = useNavigate();
+  const u = getUser() || {};
+  const nome = u.name || u.nome || u.username || u.email || "Operador";
+  const isAdmApk = isAdmin(u) || String(u.role || "").toUpperCase() === "ADMIN";
+  const filial = isAdmApk
+    ? "Todas as Filiais (ADMIN)"
+    : isTodasFiliais(u)
+    ? "Todas as Filiais"
+    : (u.filial || u.user_filial || localStorage.getItem("usuario_filial") || "Filial 1");
+
+  const handleSair = () => {
+    try {
+      logout();
+    } catch {}
+    nav("/login", { replace: true });
+  };
+
+  return (
+    <header
+      style={{
+        position: "sticky",
+        top: 0,
+        zIndex: 9990,
+        background: "linear-gradient(135deg, #090d16 0%, #1e1030 100%)",
+        borderBottom: "1.5px solid rgba(236, 72, 153, 0.45)",
+        padding: "10px 14px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "10px",
+        boxShadow: "0 4px 18px rgba(0, 0, 0, 0.55)",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+        <img
+          src={logoJsaImg}
+          alt="JSA-STD"
+          style={{
+            width: "38px",
+            height: "38px",
+            borderRadius: "8px",
+            objectFit: "cover",
+            border: "1px solid rgba(236, 72, 153, 0.55)",
+            flexShrink: 0,
+          }}
+        />
+        <div style={{ minWidth: 0 }}>
+          <div
+            style={{
+              fontSize: "0.95rem",
+              fontWeight: 900,
+              color: "#f472b6",
+              letterSpacing: "0.4px",
+              lineHeight: 1.1,
+            }}
+          >
+            JSA-STD • Salão de Beleza
+          </div>
+          <div
+            style={{
+              fontSize: "0.72rem",
+              color: "#cbd5e1",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              marginTop: "2px",
+            }}
+          >
+            👤 {nome} • <strong style={{ color: "#38bdf8" }}>🏢 {filial}</strong>
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={handleSair}
+        style={{
+          padding: "7px 12px",
+          borderRadius: "8px",
+          background: "rgba(239, 68, 68, 0.16)",
+          border: "1px solid rgba(239, 68, 68, 0.45)",
+          color: "#fca5a5",
+          fontWeight: 700,
+          fontSize: "0.78rem",
+          cursor: "pointer",
+          flexShrink: 0,
+        }}
+      >
+        🚪 Sair
+      </button>
+    </header>
+  );
+}
+
+function BigPrevencaoApkHeader() {
+  const nav = useNavigate();
+  const u = getUser() || {};
+  const nome = u.name || u.nome || u.username || u.email || "Operador";
+  const isAdmApk = isAdmin(u) || String(u.role || "").toUpperCase() === "ADMIN";
+  const filial = isAdmApk
+    ? "Todas as Filiais (ADMIN)"
+    : isTodasFiliais(u)
+    ? "Todas as Filiais"
+    : (u.filial || u.user_filial || localStorage.getItem("usuario_filial") || "Filial 1");
+
+  const handleSair = () => {
+    try {
+      logout();
+    } catch {}
+    nav("/login", { replace: true });
+  };
+
+  return (
+    <header
+      style={{
+        position: "sticky",
+        top: 0,
+        zIndex: 9990,
+        background: "linear-gradient(135deg, #090d16 0%, #111827 100%)",
+        borderBottom: "1.5px solid rgba(234, 179, 8, 0.35)",
+        padding: "10px 14px",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "10px",
+        boxShadow: "0 4px 18px rgba(0, 0, 0, 0.55)",
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+        <img
+          src={brasaoPrevencaoImg}
+          alt="BIG-PREVENÇÃO"
+          style={{
+            width: "38px",
+            height: "38px",
+            borderRadius: "8px",
+            objectFit: "cover",
+            border: "1px solid rgba(234, 179, 8, 0.5)",
+            flexShrink: 0,
+          }}
+        />
+        <div style={{ minWidth: 0 }}>
+          <div
+            style={{
+              fontSize: "0.95rem",
+              fontWeight: 900,
+              color: "#facc15",
+              letterSpacing: "0.4px",
+              lineHeight: 1.1,
+            }}
+          >
+            BIG-PREVENÇÃO
+          </div>
+          <div
+            style={{
+              fontSize: "0.72rem",
+              color: "#cbd5e1",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              marginTop: "2px",
+            }}
+          >
+            👤 {nome} • <strong style={{ color: "#38bdf8" }}>🏢 {filial}</strong>
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={handleSair}
+        style={{
+          padding: "7px 12px",
+          borderRadius: "8px",
+          background: "rgba(239, 68, 68, 0.16)",
+          border: "1px solid rgba(239, 68, 68, 0.45)",
+          color: "#fca5a5",
+          fontWeight: 700,
+          fontSize: "0.78rem",
+          cursor: "pointer",
+          flexShrink: 0,
+        }}
+      >
+        🚪 Sair
+      </button>
+    </header>
+  );
+}
 
 /* ---------- Páginas de Auth (públicas) ---------- */
 import Login from "../pages/Auth/Login";
@@ -49,6 +266,8 @@ import VendasPage from "../pages/Vendas/VendasPage";
 import ConsultaProdutoQRCodePage from "../pages/Estoque/ConsultaProdutoQRCodePage";
 import CombustivelHerbicidasPage from "../pages/Combustivel/CombustivelHerbicidasPage";
 import SalaoBelezaPage from "../pages/SalaoBeleza/SalaoBelezaPage";
+import PecuariaPage from "../pages/Pecuaria/PecuariaPage";
+import JsaAgroPage from "../pages/Agro/JsaAgroPage";
 
 /* ---------- Chamados ---------- */
 import ChamadosAdmin from "../pages/Chamados/ChamadosAdmin";
@@ -95,8 +314,10 @@ function DashboardRouter() {
     const u = getUser();
     if (!u) return <Navigate to="/login" replace />;
 
-    // Validação obrigatória de WhatsApp: libera o sistema apenas se cadastrado
-    const digitsZap = String(u.whatsapp || u.telefone || "").replace(/\D/g, "");
+    // Validação obrigatória de WhatsApp: libera o sistema apenas se cadastrado (verifica todos os campos)
+    const digitsZap = String(
+      u.whatsapp || u.whatsapp_numero || u.telefone || u.celular || u.phone || ""
+    ).replace(/\D/g, "");
     if (digitsZap.length < 10) {
       return <Navigate to="/completar-cadastro" replace />;
     }
@@ -177,12 +398,18 @@ function Layout({ children }) {
     path.startsWith("/completar-cadastro") ||
     path.startsWith("/admissao");
 
-  const showMobileNav = isMobilePort() && !isAuthPage;
+  const isApkPrevencao = isBigPrevencaoApk();
+  const isApkStd = isJsaStdApk();
+  const isApkStandalone = isApkPrevencao || isApkStd;
+  const showMobileNav = !isApkStandalone && isMobilePort() && !isAuthPage;
+  const apkVersaoAtual = isApkStd
+    ? (apkVersionStdInfo?.version || "JSA-001#1")
+    : (apkVersionInfo?.version || "JSA-001#1");
 
   return (
-    <div className="app-main-layout">
+    <div className={`app-main-layout${isApkStd ? " apk-jsa-std-root" : ""}`}>
       {/* ANIMAÇÃO DE 3 SEGUNDOS LOGO APÓS SAIR DO LOGIN */}
-      {showIntroAnimation && (
+      {!isApkStandalone && showIntroAnimation && (
         <JsaLoginIntroAnimation
           onComplete={() => {
             sessionStorage.removeItem("play_login_intro");
@@ -191,16 +418,41 @@ function Layout({ children }) {
         />
       )}
 
-      {!isAuthPage && <Navbar />}
+      {!isAuthPage && (
+        isApkStd ? <JsaStdApkHeader /> : isApkPrevencao ? <BigPrevencaoApkHeader /> : <Navbar />
+      )}
 
-      <main className="app-main-content">
+      <main className={`app-main-content${isApkStd ? " apk-jsa-std-main" : ""}`}>
         {children}
       </main>
 
-      {!isAuthPage && <Footer />}
-      {!isAuthPage && <ChatbotIA />}
-      {!isAuthPage && <GerenciadorTutoriaisGlobal />}
+      {!isAuthPage && !isApkStandalone && <Footer />}
+      {!isAuthPage && !isApkStandalone && <ChatbotIA />}
+      {!isAuthPage && !isApkStandalone && <GerenciadorTutoriaisGlobal />}
       {showMobileNav && <MobileBottomNav />}
+      {isApkStandalone && (
+        <footer
+          style={{
+            width: "100%",
+            display: "flex",
+            justifyContent: "flex-end",
+            alignItems: "center",
+            textAlign: "right",
+            padding: "12px 16px 18px 140px",
+            fontSize: "0.78rem",
+            fontWeight: 700,
+            color: "#cbd5e1",
+            letterSpacing: "0.4px",
+            borderTop: "1px solid rgba(51, 65, 85, 0.45)",
+            background: "rgba(9, 13, 22, 0.92)",
+            boxSizing: "border-box",
+          }}
+        >
+          <span>
+            Versão <strong style={{ color: isApkStd ? "#f472b6" : "#38bdf8" }}>{apkVersaoAtual}</strong>
+          </span>
+        </footer>
+      )}
     </div>
   );
 }
@@ -209,6 +461,94 @@ function Layout({ children }) {
    Componente Principal de Rotas
 ========================================================= */
 export default function AppRoutes({ ordens, adicionarOrdem, excluirOrdem }) {
+  // Modo exclusivo do APK JSA-STD: somente Login + Salão de Beleza
+  if (isJsaStdApk()) {
+    return (
+      <Layout>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route
+            path="/completar-cadastro"
+            element={
+              <ProtectedRoute>
+                <CompletarWhatsapp />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/salao-beleza"
+            element={
+              <ProtectedRoute>
+                <SalaoBelezaPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/salao"
+            element={
+              <ProtectedRoute>
+                <SalaoBelezaPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="*"
+            element={
+              checkIsLoggedIn() ? (
+                <Navigate to="/salao-beleza" replace />
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
+          />
+        </Routes>
+      </Layout>
+    );
+  }
+
+  // Modo exclusivo do APK BIG-PREVENÇÃO: somente Login + Prevenção de Perdas e Roubos
+  if (isBigPrevencaoApk()) {
+    return (
+      <Layout>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route
+            path="/completar-cadastro"
+            element={
+              <ProtectedRoute>
+                <CompletarWhatsapp />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/prevencao"
+            element={
+              <ProtectedRoute>
+                <PrevencaoPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="*"
+            element={
+              checkIsLoggedIn() ? (
+                <Navigate to="/prevencao" replace />
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
+          />
+        </Routes>
+      </Layout>
+    );
+  }
+
   return (
     <Layout>
       <Routes>
@@ -415,6 +755,34 @@ export default function AppRoutes({ ordens, adicionarOrdem, excluirOrdem }) {
           element={
             <ProtectedRoute requiredPermission="salao-beleza">
               <SalaoBelezaPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* PECUÁRIA (TELA DO PEÃO — CAMPO / CURRAL) */}
+        <Route
+          path="/pecuaria"
+          element={
+            <ProtectedRoute requiredPermission="pecuaria">
+              <PecuariaPage />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* JSA-AGRO (GESTÃO AGRÍCOLA COMPLETA) */}
+        <Route
+          path="/jsa-agro"
+          element={
+            <ProtectedRoute requiredPermission="jsa-agro">
+              <JsaAgroPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/agro"
+          element={
+            <ProtectedRoute requiredPermission="jsa-agro">
+              <JsaAgroPage />
             </ProtectedRoute>
           }
         />

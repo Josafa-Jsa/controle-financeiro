@@ -62,10 +62,19 @@ export async function excluirOrdem(numeroOS, motivo = '', adminUser = null) {
   const atualizadas = atuais.filter((o) => o.numeroOS !== numeroOS && String(o.id) !== String(numeroOS));
   salvarOrdensLocal(atualizadas);
 
+  const idParaDeletar = alvo?.id !== undefined && alvo?.id !== null && String(alvo.id).trim() !== ''
+    ? alvo.id
+    : numeroOS;
+
   try {
-    await api.delete(`/os/${numeroOS}`);
+    await api.delete(`/os/${encodeURIComponent(idParaDeletar)}`);
   } catch (e) {
     console.warn('Aviso ao excluir OS via API:', e.message);
+    if (String(idParaDeletar) !== String(numeroOS)) {
+      try {
+        await api.delete(`/os/${encodeURIComponent(numeroOS)}`);
+      } catch {}
+    }
   }
 
   try {

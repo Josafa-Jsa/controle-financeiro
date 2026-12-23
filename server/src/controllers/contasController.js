@@ -128,45 +128,70 @@ async function ensureContasTable() {
 // Inicializa verificação de tabela
 ensureContasTable();
 
+// Resolve lista de e-mails equivalentes do usuário (unifica os aliases oficiais do Admin)
+function resolverEmailsEquivalentes(reqEmail, req) {
+  const clean = String(reqEmail || '').trim().toLowerCase();
+  const role = String(req?.headers?.['x-user-role'] || '').trim().toUpperCase();
+  if (ADMIN_EMAILS.includes(clean) || role === 'ADMIN') {
+    return Array.from(new Set([...ADMIN_EMAILS, ...(clean ? [clean] : [])]));
+  }
+  return clean ? [clean] : [];
+}
+
 // Filtra a lista de contas estritamente pelo usuário autenticado
+// (somente retorna de todos os usuários quando verTodas=true for explicitamente solicitado pelo ADMIN)
 function filtrarContasPorUsuario(lista = [], req) {
   const reqEmail = String(req.headers['x-user-email'] || req.query.userEmail || req.query.user_email || '').trim().toLowerCase();
-  const reqId = String(req.headers['x-user-id'] || req.query.userId || req.query.user_id || '').trim();
+  const reqId = String(req.headers['x-user-id'] || req.headers['x-user-uid'] || req.query.userId || req.query.user_id || '').trim();
+  const role = String(req.headers['x-user-role'] || '').trim().toUpperCase();
   const verTodas = String(req.query.verTodas || '').toLowerCase() === 'true';
+  const emailsPermitidos = resolverEmailsEquivalentes(reqEmail, req);
+  const isAdminReq =
+    role === 'ADMIN' ||
+    String(req.query.isAdmin || '').toLowerCase() === 'true' ||
+    emailsPermitidos.some((e) => ADMIN_EMAILS.includes(e));
 
-  if (verTodas && (ADMIN_EMAILS.includes(reqEmail) || String(req.query.isAdmin) === 'true')) {
+  if (verTodas && isAdminReq) {
     return lista;
   }
 
-  if (!reqEmail && !reqId) return [];
+  if (emailsPermitidos.length === 0 && !reqId) return [];
 
   return lista.filter((c) => {
     const cEmail = String(c.userEmail || c.user_email || '').trim().toLowerCase();
     const cId = String(c.userId || c.user_id || '').trim();
 
-    if (cEmail && reqEmail && cEmail === reqEmail) return true;
-    if (cId && reqId && cId === reqId) return true;
+    if (cEmail && emailsPermitidos.includes(cEmail)) return true;
+    if (!cEmail && cId && reqId && cId === reqId) return true;
     return false;
   });
 }
 
 export async function listContas(req, res) {
   const reqEmail = String(req.headers['x-user-email'] || req.query.userEmail || req.query.user_email || '').trim().toLowerCase();
-  const reqId = String(req.headers['x-user-id'] || req.query.userId || req.query.user_id || '').trim();
+  const reqId = String(req.headers['x-user-id'] || req.headers['x-user-uid'] || req.query.userId || req.query.user_id || '').trim();
+  const role = String(req.headers['x-user-role'] || '').trim().toUpperCase();
   const verTodas = String(req.query.verTodas || '').toLowerCase() === 'true';
+  const emailsPermitidos = resolverEmailsEquivalentes(reqEmail, req);
+  const isAdminReq =
+    role === 'ADMIN' ||
+    String(req.query.isAdmin || '').toLowerCase() === 'true' ||
+    emailsPermitidos.some((e) => ADMIN_EMAILS.includes(e));
 
   try {
     await ensureContasTable();
     let query = 'SELECT * FROM contas';
     const params = [];
 
-    if (!verTodas) {
-      if (reqEmail && reqId) {
-        query += ' WHERE (LOWER(user_email) = LOWER(?) OR (user_email IS NULL AND user_id = ?))';
-        params.push(reqEmail, reqId);
-      } else if (reqEmail) {
-        query += ' WHERE LOWER(user_email) = LOWER(?)';
-        params.push(reqEmail);
+    if (!(verTodas && isAdminReq)) {
+      if (emailsPermitidos.length > 0 && reqId) {
+        const placeholders = emailsPermitidos.map(() => 'LOWER(?)').join(', ');
+        query += ` WHERE (LOWER(user_email) IN (${placeholders}) OR ((user_email IS NULL OR TRIM(user_email) = '') AND user_id = ?))`;
+        params.push(...emailsPermitidos, reqId);
+      } else if (emailsPermitidos.length > 0) {
+        const placeholders = emailsPermitidos.map(() => 'LOWER(?)').join(', ');
+        query += ` WHERE LOWER(user_email) IN (${placeholders})`;
+        params.push(...emailsPermitidos);
       } else if (reqId) {
         query += ' WHERE user_id = ?';
         params.push(reqId);
@@ -325,7 +350,8 @@ export async function createConta(req, res) {
 export async function updateConta(req, res) {
   const { id } = req.params;
   const updateData = req.body;
-  const reqEmail = String(req.body.userEmail || req.headers['x-user-email'] || '').trim().toLowerCase();
+  // Só altera user_email se enviado explicitamente no body (evita sobrescrever dono ao editar espelho como Admin)
+  const reqEmail = String(req.body.userEmail || req.body.user_email || '').trim().toLowerCase();
 
   try {
     await ensureContasTable();

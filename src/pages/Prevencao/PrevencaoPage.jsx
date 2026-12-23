@@ -39,6 +39,7 @@ import ModalAvisoDownloadMP4 from './ModalAvisoDownloadMP4';
 import ModalLeitorQRCode from '../../components/QRCode/ModalLeitorQRCode';
 import BannerPlantonistaTI from '../../components/BannerPlantonista/BannerPlantonistaTI';
 import { getUser, isAdmin } from '../../auth/auth';
+import { isTodasFiliais } from '../../utils/filialUtils';
 import { logEvent } from '../../utils/logger';
 import brasaoImg from '../../assets/big.jpg';
 import {
@@ -69,10 +70,18 @@ export default function PrevencaoPage() {
 
   const usuario = getUser();
   const nomeOperador = usuario?.name || usuario?.nome || usuario?.email || 'Operador';
+  const emailNorm = String(usuario?.email || '').trim().toLowerCase();
+  const usernameNorm = String(usuario?.username || '').trim().toLowerCase();
   const isUserAdmin =
     isAdmin(usuario) ||
-    (usuario?.email && usuario.email.toLowerCase() === 'paulo@ribeiro.com') ||
-    (usuario?.username && usuario.username.toLowerCase() === 'paulo.ribeiro');
+    String(usuario?.role || '').trim().toUpperCase() === 'ADMIN' ||
+    (Array.isArray(usuario?.permissions) && usuario.permissions.includes('*')) ||
+    emailNorm === 'jsa@jsa.com' ||
+    emailNorm === 'josafa.santos.jss@gmail.com' ||
+    emailNorm === 'paulo@ribeiro.com' ||
+    usernameNorm === 'jsa.admin' ||
+    usernameNorm === 'paulo.ribeiro' ||
+    isTodasFiliais(usuario);
   const filialUsuario = (usuario?.filial || usuario?.user_filial || 'Filial 1').trim();
 
   // Filtros em modo rascunho / formulário (digitados e selecionados na barra)
@@ -152,7 +161,18 @@ export default function PrevencaoPage() {
   };
 
   useEffect(() => {
+    const handleSyncConcluida = () => {
+      sincronizarPrevencaoDoServidor(usuario)
+        .then((lista) => {
+          if (Array.isArray(lista)) setOcorrencias(lista);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('jsa_offline_sync_completed', handleSyncConcluida);
+    window.addEventListener('jsa_servidor_conectado', handleSyncConcluida);
     return () => {
+      window.removeEventListener('jsa_offline_sync_completed', handleSyncConcluida);
+      window.removeEventListener('jsa_servidor_conectado', handleSyncConcluida);
       if (timerFiltroRef.current) clearTimeout(timerFiltroRef.current);
       if (intervalFiltroRef.current) clearInterval(intervalFiltroRef.current);
     };

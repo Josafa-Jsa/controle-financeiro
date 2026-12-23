@@ -84,19 +84,35 @@ import '../../components/Visual/simulador.css';
 // };
 
 // // Margens de lucros 145%
+// const tabelaJuros = {
+//   1: 19.7569,
+//   2: 25.6056,
+//   3: 28.5228,
+//   4: 25.9769,
+//   5: 24.6433,
+//   6: 25.0537,
+//   7: 25.5699,
+//   8: 24.9320,
+//   9: 25.7336,
+//   10: 34.0059,
+//   11: 49.8865,
+//   12: 78.4050,
+// };
+
+// Margem de lucro 147%
 const tabelaJuros = {
-  1: 19.7569,
-  2: 25.6056,
-  3: 28.5228,
-  4: 25.9769,
-  5: 24.6433,
-  6: 25.0537,
-  7: 25.5699,
-  8: 24.9320,
-  9: 25.7336,
-  10: 34.0059,
-  11: 49.8865,
-  12: 78.4050,
+  1: 20.7345,
+  2: 26.6309,
+  3: 29.5720,
+  4: 27.0053,
+  5: 25.6608,
+  6: 26.0745,
+  7: 26.5949,
+  8: 25.9518,
+  9: 26.7600,
+  10: 35.0998,
+  11: 51.1101,
+  12: 79.8614,
 };
 
 // // Margens de lucros 150%
@@ -131,6 +147,22 @@ const tabelaJuros = {
 //   12: 81.6052,
 // };
 
+// Margem de lucro 157%
+// const tabelaJuros = {
+//   1: 25.6225,
+//   2: 31.7577,
+//   3: 34.8178,
+//   4: 32.1472,
+//   5: 30.7483,
+//   6: 31.1788,
+//   7: 31.7203,
+//   8: 31.0511,
+//   9: 31.8920,
+//   10: 40.5695,
+//   11: 57.2279,
+//   12: 87.1432,
+// };
+
 // // Margens de lucros 165%
 // const tabelaJuros = {
 //   1: 23.5411,
@@ -145,6 +177,22 @@ const tabelaJuros = {
 //   10: 40.5183,
 //   11: 59.4709,
 //   12: 93.3583,
+// };
+
+// Margem de lucro 167%
+// const tabelaJuros = {
+//   1: 30.5106,
+//   2: 36.8845,
+//   3: 40.0636,
+//   4: 37.2892,
+//   5: 35.8358,
+//   6: 36.2831,
+//   7: 36.8456,
+//   8: 36.1504,
+//   9: 37.0240,
+//   10: 46.0391,
+//   11: 63.3457,
+//   12: 94.4250,
 // };
 
 export default function SimuladorPage() {
@@ -479,7 +527,7 @@ export default function SimuladorPage() {
     const dataHoraStr = sim.data || new Date().toLocaleString('pt-BR');
 
     return (
-`💳 Nova Simulação de Crédito (Moderninha) - ${opNome}
+      `💳 Nova Simulação de Crédito (Moderninha) - ${opNome}
 👤 Operador: ${opNome} (${opLogin})
 Valor solicitado: ${formatarBRL(P)}
 Juros mensal: ${jurosMensalStr}
@@ -527,7 +575,7 @@ Data/Hora: ${dataHoraStr}`
           },
           false
         );
-      } catch (_) {}
+      } catch (_) { }
 
       toast.success(`Simulação enviada com sucesso para o WhatsApp (${telefoneWhatsApp})!`);
       setShowModalWhatsApp(false);
@@ -864,8 +912,8 @@ Data/Hora: ${dataHoraStr}`
                   (sim.userName && sim.userName.toLowerCase() !== 'usuario' && sim.userName.toLowerCase() !== 'operador')
                     ? sim.userName
                     : (sim.userLogin && sim.userLogin.toLowerCase() !== 'usuario' && sim.userLogin.toLowerCase() !== 'operador')
-                    ? sim.userLogin
-                    : (sim.userEmail ? sim.userEmail.split('@')[0] : (userName || 'Operador'));
+                      ? sim.userLogin
+                      : (sim.userEmail ? sim.userEmail.split('@')[0] : (userName || 'Operador'));
 
                 return (
                   <div

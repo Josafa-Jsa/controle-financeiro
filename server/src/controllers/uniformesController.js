@@ -45,6 +45,28 @@ async function ensureTablesExist() {
       console.warn('[Uniformes Mig Index Estoque]', idxErr.message);
     }
 
+    // Unifica no banco qualquer saldo de Filial 4 ou Filial 6 na Filial 1 (estoque único consolidado)
+    try {
+      const [residuos] = await pool.query("SELECT * FROM uniformes_estoque WHERE filial IN ('Filial 4', 'Filial 6')");
+      if (residuos && residuos.length > 0) {
+        for (const row of residuos) {
+          await pool.query(
+            `INSERT INTO uniformes_estoque 
+              (filial, departamento, tamanho, estado_novo_qtd, estado_usado_qtd, total_qtd, fabricante_principal)
+             VALUES ('Filial 1', ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+              estado_novo_qtd = estado_novo_qtd + VALUES(estado_novo_qtd),
+              estado_usado_qtd = estado_usado_qtd + VALUES(estado_usado_qtd),
+              total_qtd = total_qtd + VALUES(total_qtd)`,
+            [row.departamento, row.tamanho, row.estado_novo_qtd, row.estado_usado_qtd, row.total_qtd, row.fabricante_principal || 'Jucicler']
+          );
+        }
+        await pool.query("DELETE FROM uniformes_estoque WHERE filial IN ('Filial 4', 'Filial 6')");
+      }
+    } catch (uniErr) {
+      console.warn('[Uniformes Mig Unificar Estoque 1, 4 e 6]', uniErr.message);
+    }
+
     // Tabela de Movimentações (Entradas e Saídas) por Filial
     await pool.query(`
       CREATE TABLE IF NOT EXISTS uniformes_movimentacoes (
@@ -127,15 +149,106 @@ async function ensureTablesExist() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
+    // Migração da tabela uniformes_movimentacoes para adicionar coluna protocolo se não existir
+    try {
+      const [colsProto] = await pool.query("SHOW COLUMNS FROM uniformes_movimentacoes LIKE 'protocolo'");
+      if (!colsProto || colsProto.length === 0) {
+        await pool.query("ALTER TABLE uniformes_movimentacoes ADD COLUMN protocolo VARCHAR(50) DEFAULT '' AFTER id");
+      }
+    } catch (migProtoErr) {
+      console.warn('[Uniformes Mig Col Protocolo Mov]', migProtoErr.message);
+    }
+
+    // Tabela Oficial de Rascunhos de Uniformes (Entregas, Entradas, Baixas, Envios)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS uniformes_rascunhos (
+        id VARCHAR(100) PRIMARY KEY,
+        tipo VARCHAR(50) NOT NULL DEFAULT 'ENTREGA',
+        identificador VARCHAR(255) DEFAULT '',
+        detalhes TEXT,
+        filial VARCHAR(100) DEFAULT '',
+        criado_por VARCHAR(150) DEFAULT 'Operador',
+        dados JSON,
+        criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        atualizado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_rascunho_tipo (tipo),
+        INDEX idx_rascunho_filial (filial)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // Migração: adicionar coluna criado_por em uniformes_rascunhos se não existir
+    try {
+      const [colsCriadoPor] = await pool.query("SHOW COLUMNS FROM uniformes_rascunhos LIKE 'criado_por'");
+      if (!colsCriadoPor || colsCriadoPor.length === 0) {
+        await pool.query("ALTER TABLE uniformes_rascunhos ADD COLUMN criado_por VARCHAR(150) DEFAULT 'Operador' AFTER filial");
+      }
+    } catch (migRascErr) {
+      console.warn('[Uniformes Mig Col criado_por Rascunhos]', migRascErr.message);
+    }
+
+    // Tabela de Sequência Oficial de Protocolos de Uniformes (FU-YYYY-XXXXX e Unifi-YYYY-XXXX)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS uniformes_protocolos_seq (
+        chave VARCHAR(60) PRIMARY KEY,
+        ultimo_numero INT NOT NULL DEFAULT 0,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // Tabela de Controle de Fichas Impressas em Branco (para leitura posterior por QR Code ou Protocolo)
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS uniformes_fichas_impressas (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        protocolo VARCHAR(60) NOT NULL UNIQUE,
+        codigo_registro VARCHAR(60) NOT NULL,
+        tipo VARCHAR(30) NOT NULL DEFAULT 'ENTREGA',
+        filial VARCHAR(100) DEFAULT 'Filial 1',
+        status VARCHAR(30) NOT NULL DEFAULT 'PENDENTE',
+        impresso_por VARCHAR(150) DEFAULT 'Operador',
+        impresso_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        concluido_por VARCHAR(150) DEFAULT NULL,
+        concluido_em TIMESTAMP NULL DEFAULT NULL,
+        dados_lancamento JSON NULL,
+        INDEX idx_fi_codigo (codigo_registro),
+        INDEX idx_fi_status (status),
+        INDEX idx_fi_filial (filial)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
     tablesInitialized = true;
   } catch (err) {
     console.error('[Uniformes DB Init Error]', err.message);
   }
 }
 
-// Cluster de Filiais com Estoque Compartilhado de Uniformes:
-// Filiais 1, 4, 6 e 7 compartilham exatamente o mesmo estoque de uniformes
-const FILIAIS_COMPARTILHADAS = ['Filial 1', 'Filial 4', 'Filial 6', 'Filial 7'];
+// Cluster de Filiais com Estoque, Rascunhos e Edições Compartilhados de Uniformes:
+// Regra Oficial:
+// - Usuários das Filiais 1, 4 e 6 compartilham TUDO entre si (estoques, movimentações, rascunhos, edições, fichas e envios).
+// - Demais filiais (Filial 2, 3, 5, 7, Fazendas, Filial Particular, RH, etc.) NÃO compartilham NADA com nenhuma outra filial.
+// - Somente ADMIN visualiza tudo (todas as filiais).
+const FILIAIS_COMPARTILHADAS = ['Filial 1', 'Filial 4', 'Filial 6'];
+
+function normalizarFilialUniforme(valor) {
+  if (!valor) return '';
+  const limpo = String(valor).trim();
+  if (!limpo) return '';
+  const low = limpo.toLowerCase();
+  if (low === 'todas' || low === 'todos' || low.includes('branco')) return '';
+  if (/particular/i.test(limpo)) return 'Filial Particular';
+  if (/^rh$/i.test(limpo) || /recursos\s*humanos/i.test(limpo)) return 'RH';
+  if (/fazenda/i.test(limpo)) {
+    if (/triunfo/i.test(limpo)) return 'Fazenda Triunfo';
+    if (/água boa|agua boa/i.test(limpo)) return 'Fazenda Água Boa';
+    if (/nego velho/i.test(limpo)) return 'Fazenda Nego Velho';
+    return 'Fazendas';
+  }
+  if (low.includes('1, 4 e 6') || low.includes('1, 4, 6') || low.includes('compartilhad')) {
+    return 'Filiais 1, 4 e 6';
+  }
+  const matchNum = limpo.match(/^filial\s*(\d+)$/i) || limpo.match(/^(\d+)$/);
+  if (matchNum) return `Filial ${parseInt(matchNum[1], 10)}`;
+  return limpo;
+}
 
 function ehCompartilhadaUniformes(filial) {
   if (!filial) return false;
@@ -144,56 +257,100 @@ function ehCompartilhadaUniformes(filial) {
     f === 'filial 1' ||
     f === 'filial 4' ||
     f === 'filial 6' ||
-    f === 'filial 7' ||
     f === '1' ||
     f === '4' ||
     f === '6' ||
-    f === '7' ||
     f.includes('compartilhad') ||
+    f.includes('1, 4 e 6') ||
     f.includes('1, 4, 6') ||
-    f === 'filiais 1, 4, 6 e 7'
+    f === 'filiais 1, 4 e 6' ||
+    f === 'filiais 1, 4, 6'
   );
 }
 
-// Lista estoque consolidado (com filtro opcional de filial)
+function ehRequisicaoAdmin(req) {
+  const headers = req?.headers || {};
+  const role = String(headers['x-user-role'] || req?.user?.role || '').trim().toUpperCase();
+  const email = String(headers['x-user-email'] || req?.user?.email || '').trim().toLowerCase();
+  return (
+    role === 'ADMIN' ||
+    email === 'jsa@jsa.com' ||
+    email === 'josafa.santos.jss@gmail.com'
+  );
+}
+
+// Resolve o escopo oficial de visibilidade para qualquer consulta de Uniformes:
+// - Usuário comum com header x-user-filial: SEMPRE restrito ao próprio escopo (Cluster 1/4/6 ou Filial isolada)
+// - ADMIN (ou chamada interna sem header de usuário): pode ver 'TODAS' ou filtrar qualquer filial/cluster
+function resolverEscopoUniformes(req, filialQuery = '') {
+  const headers = req?.headers || {};
+  const isAdminReq = ehRequisicaoAdmin(req);
+  const headerFilial = normalizarFilialUniforme(headers['x-user-filial'] || '');
+
+  // Usuário não-admin: trava obrigatoriamente na filial cadastrada do usuário
+  if (!isAdminReq && headerFilial) {
+    if (ehCompartilhadaUniformes(headerFilial)) {
+      return { modo: 'COMPARTILHADA_146', filial: 'Filiais 1, 4 e 6', isAdmin: false, headerFilial };
+    }
+    return { modo: 'ISOLADA', filial: headerFilial, isAdmin: false, headerFilial };
+  }
+
+  // Admin ou chamada filtrada diretamente por query
+  const qNorm = normalizarFilialUniforme(filialQuery);
+  if (!qNorm) {
+    return { modo: 'TODAS', filial: '', isAdmin: isAdminReq, headerFilial };
+  }
+  if (ehCompartilhadaUniformes(qNorm)) {
+    return { modo: 'COMPARTILHADA_146', filial: 'Filiais 1, 4 e 6', isAdmin: isAdminReq, headerFilial };
+  }
+  return { modo: 'ISOLADA', filial: qNorm, isAdmin: isAdminReq, headerFilial };
+}
+
+function clausulaSqlCompartilhada(coluna = 'filial') {
+  return `(
+    LOWER(TRIM(${coluna})) IN ('filial 1', 'filial 4', 'filial 6', '1', '4', '6')
+    OR LOWER(TRIM(${coluna})) LIKE '%1, 4 e 6%'
+    OR LOWER(TRIM(${coluna})) LIKE '%1, 4, 6%'
+    OR LOWER(TRIM(${coluna})) LIKE '%compartilhad%'
+  )`;
+}
+
+// Lista estoque consolidado (respeitando rigorosamente Cluster 1/4/6, Isolamento das demais e Visão Global apenas ADMIN)
 export async function listEstoque(req, res) {
   try {
     await ensureTablesExist();
-    const { filial } = req.query;
+    const escopo = resolverEscopoUniformes(req, req.query?.filial);
 
-    if (filial && filial.trim() && filial.toLowerCase() !== 'todas') {
-      const filialLimpa = filial.trim();
-
-      // Cluster unificado: Filiais 1, 4, 6 e 7 compartilham o mesmo estoque
-      if (ehCompartilhadaUniformes(filialLimpa)) {
-        const sqlCompartilhado = `
-          SELECT 
-            MIN(id) AS id,
-            'Filial 1' AS filial,
-            departamento,
-            tamanho,
-            CAST(SUM(estado_novo_qtd) AS SIGNED) AS estado_novo_qtd,
-            CAST(SUM(estado_usado_qtd) AS SIGNED) AS estado_usado_qtd,
-            CAST(SUM(total_qtd) AS SIGNED) AS total_qtd,
-            MAX(fabricante_principal) AS fabricante_principal,
-            MIN(created_at) AS created_at,
-            MAX(updated_at) AS updated_at
-          FROM uniformes_estoque
-          WHERE filial IN ('Filial 1', 'Filial 4', 'Filial 6', 'Filial 7')
-          GROUP BY departamento, tamanho
-          ORDER BY departamento ASC, tamanho ASC
-        `;
-        const [rows] = await pool.query(sqlCompartilhado);
-        return res.json(rows);
-      }
-
-      // Demais filiais isoladas (ex: Filial 2, Filial 3, Filial 5, Fazendas)
-      const sql = `SELECT * FROM uniformes_estoque WHERE filial = ? ORDER BY departamento ASC, tamanho ASC`;
-      const [rows] = await pool.query(sql, [filialLimpa]);
+    if (escopo.modo === 'COMPARTILHADA_146') {
+      const sqlCompartilhado = `
+        SELECT 
+          MIN(id) AS id,
+          'Filial 1' AS filial,
+          departamento,
+          tamanho,
+          CAST(SUM(estado_novo_qtd) AS SIGNED) AS estado_novo_qtd,
+          CAST(SUM(estado_usado_qtd) AS SIGNED) AS estado_usado_qtd,
+          CAST(SUM(total_qtd) AS SIGNED) AS total_qtd,
+          MAX(fabricante_principal) AS fabricante_principal,
+          MIN(created_at) AS created_at,
+          MAX(updated_at) AS updated_at
+        FROM uniformes_estoque
+        WHERE ${clausulaSqlCompartilhada('filial')}
+        GROUP BY departamento, tamanho
+        ORDER BY departamento ASC, tamanho ASC
+      `;
+      const [rows] = await pool.query(sqlCompartilhado);
       return res.json(rows);
     }
 
-    // Sem filtro ou 'Todas': retorna todos os registros
+    if (escopo.modo === 'ISOLADA') {
+      // Demais filiais totalmente isoladas (não compartilham nada com nenhuma outra filial)
+      const sql = `SELECT * FROM uniformes_estoque WHERE LOWER(TRIM(filial)) = LOWER(TRIM(?)) ORDER BY departamento ASC, tamanho ASC`;
+      const [rows] = await pool.query(sql, [escopo.filial]);
+      return res.json(rows);
+    }
+
+    // Apenas ADMIN visualiza todas as filiais
     const sql = `SELECT * FROM uniformes_estoque ORDER BY filial ASC, departamento ASC, tamanho ASC`;
     const [rows] = await pool.query(sql);
     res.json(rows);
@@ -203,31 +360,29 @@ export async function listEstoque(req, res) {
   }
 }
 
-// Lista histórico de movimentações (com filtro opcional de filial)
+// Lista histórico de movimentações (respeitando rigorosamente Cluster 1/4/6, Isolamento das demais e Visão Global apenas ADMIN)
 export async function listMovimentacoes(req, res) {
   try {
     await ensureTablesExist();
-    const { filial } = req.query;
+    const escopo = resolverEscopoUniformes(req, req.query?.filial);
 
-    if (filial && filial.trim() && filial.toLowerCase() !== 'todas') {
-      const filialLimpa = filial.trim();
-
-      // Cluster unificado: Filiais 1, 4, 6 e 7 visualizam o histórico consolidado do grupo
-      if (ehCompartilhadaUniformes(filialLimpa)) {
-        const sql = `
-          SELECT * FROM uniformes_movimentacoes 
-          WHERE filial IN ('Filial 1', 'Filial 4', 'Filial 6', 'Filial 7')
-          ORDER BY created_at DESC LIMIT 500
-        `;
-        const [rows] = await pool.query(sql);
-        return res.json(rows);
-      }
-
-      const sql = `SELECT * FROM uniformes_movimentacoes WHERE filial = ? ORDER BY created_at DESC LIMIT 500`;
-      const [rows] = await pool.query(sql, [filialLimpa]);
+    if (escopo.modo === 'COMPARTILHADA_146') {
+      const sql = `
+        SELECT * FROM uniformes_movimentacoes 
+        WHERE ${clausulaSqlCompartilhada('filial')}
+        ORDER BY created_at DESC LIMIT 500
+      `;
+      const [rows] = await pool.query(sql);
       return res.json(rows);
     }
 
+    if (escopo.modo === 'ISOLADA') {
+      const sql = `SELECT * FROM uniformes_movimentacoes WHERE LOWER(TRIM(filial)) = LOWER(TRIM(?)) ORDER BY created_at DESC LIMIT 500`;
+      const [rows] = await pool.query(sql, [escopo.filial]);
+      return res.json(rows);
+    }
+
+    // Apenas ADMIN visualiza todas as filiais
     const sql = `SELECT * FROM uniformes_movimentacoes ORDER BY created_at DESC LIMIT 500`;
     const [rows] = await pool.query(sql);
     res.json(rows);
@@ -242,7 +397,8 @@ export async function cadastrarEntrada(req, res) {
   try {
     await ensureTablesExist();
     const {
-      filial = 'Filial 1',
+      filial = '',
+      filialUsuario = '',
       departamento,
       tamanho,
       quantidade,
@@ -250,28 +406,64 @@ export async function cadastrarEntrada(req, res) {
       fabricante = 'Jucicler',
       responsavel = 'Operador',
       observacoes = '',
+      protocolo = '',
+      protocoloFicha = '',
     } = req.body || {};
 
-    if (!departamento || !tamanho || !quantidade || Number(quantidade) <= 0) {
-      return res.status(400).json({ error: 'Departamento, tamanho e quantidade válida são obrigatórios.' });
+    if (!departamento || !quantidade || Number(quantidade) <= 0) {
+      return res.status(400).json({ error: 'Departamento e quantidade válida são obrigatórios.' });
     }
 
-    const filialNome = String(filial || 'Filial 1').trim();
-    const filialEstoque = ehCompartilhadaUniformes(filialNome) ? 'Filial 1' : filialNome;
+    const escopo = resolverEscopoUniformes(req, filial || filialUsuario);
+    const filialOperador =
+      normalizarFilialUniforme(req?.headers?.['x-user-filial']) ||
+      normalizarFilialUniforme(filialUsuario) ||
+      'Filial 1';
+
+    const filialInformada = normalizarFilialUniforme(filial);
+    // Para usuários de filiais isoladas (não ADMIN), a entrada pertence estritamente à própria filial
+    let filialFinal = filialInformada || filialOperador;
+    if (!escopo.isAdmin && escopo.modo === 'ISOLADA') {
+      filialFinal = escopo.filial;
+    } else if (!escopo.isAdmin && escopo.modo === 'COMPARTILHADA_146' && !ehCompartilhadaUniformes(filialFinal)) {
+      filialFinal = filialOperador;
+    }
+
+    const tamanhoFinal = String(tamanho || '').trim() || 'Único';
+    const filialEstoque = ehCompartilhadaUniformes(filialFinal) ? 'Filial 1' : filialFinal;
     const qtd = parseInt(quantidade, 10);
     const estadoUniforme = String(estado).toLowerCase() === 'usado' ? 'Usado' : 'Novo';
     const fab = fabricante || 'Jucicler';
     const resp = responsavel || 'Operador';
 
-    // 1. Registra a movimentação de Entrada (com a filial do operador para rastreabilidade)
-    const [movResult] = await pool.query(
-      `INSERT INTO uniformes_movimentacoes 
-        (tipo, filial, departamento, tamanho, quantidade, estado, fabricante, responsavel, motivo, observacoes)
-       VALUES ('ENTRADA', ?, ?, ?, ?, ?, ?, ?, 'Entrada de Estoque', ?)`,
-      [filialNome, departamento, tamanho, qtd, estadoUniforme, fab, resp, observacoes]
-    );
+    let protoEntrada = String(protocoloFicha || protocolo || '').trim();
+    if (!protoEntrada) {
+      const anoAtual = new Date().getFullYear();
+      const { maxFu } = await obterMaioresSequenciasBanco(anoAtual);
+      protoEntrada = `FU-${anoAtual}-${String(maxFu + 1).padStart(5, '0')}`;
+    }
+    await sincronizarContadorGlobalProtocolo(protoEntrada, '');
+    // 1. Registra a movimentação de Entrada (com protocolo global sequencial e filial do operador para rastreabilidade)
+    let movResult;
+    try {
+      const [resMov] = await pool.query(
+        `INSERT INTO uniformes_movimentacoes 
+          (protocolo, tipo, filial, departamento, tamanho, quantidade, estado, fabricante, responsavel, motivo, observacoes)
+         VALUES (?, 'ENTRADA', ?, ?, ?, ?, ?, ?, ?, 'Entrada de Estoque', ?)`,
+        [protoEntrada, filialFinal, departamento, tamanhoFinal, qtd, estadoUniforme, fab, resp, observacoes]
+      );
+      movResult = resMov;
+    } catch (_) {
+      const [resMov] = await pool.query(
+        `INSERT INTO uniformes_movimentacoes 
+          (tipo, filial, departamento, tamanho, quantidade, estado, fabricante, responsavel, motivo, observacoes)
+         VALUES ('ENTRADA', ?, ?, ?, ?, ?, ?, ?, 'Entrada de Estoque', ?)`,
+        [filialFinal, departamento, tamanhoFinal, qtd, estadoUniforme, fab, resp, observacoes]
+      );
+      movResult = resMov;
+    }
 
-    // 2. Atualiza ou insere no estoque consolidado (centralizado em 'Filial 1' para filiais 1, 4, 6 e 7)
+    // 2. Atualiza ou insere no estoque consolidado (centralizado em 'Filial 1' para filiais 1, 4 e 6)
     const isNovo = estadoUniforme === 'Novo';
     const sqlEstoque = `
       INSERT INTO uniformes_estoque 
@@ -290,7 +482,7 @@ export async function cadastrarEntrada(req, res) {
     await pool.query(sqlEstoque, [
       filialEstoque,
       departamento,
-      tamanho,
+      tamanhoFinal,
       novoQtd,
       usadoQtd,
       qtd,
@@ -301,6 +493,7 @@ export async function cadastrarEntrada(req, res) {
       success: true,
       message: 'Entrada de uniforme cadastrada com sucesso!',
       movimentacaoId: movResult.insertId,
+      protocolo: protoEntrada,
     });
   } catch (error) {
     console.error('Erro ao cadastrar entrada de uniforme:', error);
@@ -313,7 +506,8 @@ export async function cadastrarSaida(req, res) {
   try {
     await ensureTablesExist();
     const {
-      filial = 'Filial 1',
+      filial = '',
+      filialUsuario = '',
       departamento,
       tamanho,
       quantidade,
@@ -321,73 +515,138 @@ export async function cadastrarSaida(req, res) {
       colaborador = '',
       cpf = '',
       matricula = '',
+      funcao = '',
+      protocoloFicha = '',
+      protocolo = '',
       trocaDevolucao = false,
       responsavel = 'Operador',
       observacoes = '',
     } = req.body || {};
 
-    if (!departamento || !tamanho || !quantidade || Number(quantidade) <= 0) {
-      return res.status(400).json({ error: 'Departamento, tamanho e quantidade válida são obrigatórios.' });
+    if (!departamento || !quantidade || Number(quantidade) <= 0) {
+      return res.status(400).json({ error: 'Departamento e quantidade válida são obrigatórios.' });
     }
 
-    const filialNome = String(filial || 'Filial 1').trim();
+    const escopo = resolverEscopoUniformes(req, filial || filialUsuario);
+    const filialOperador =
+      normalizarFilialUniforme(req?.headers?.['x-user-filial']) ||
+      normalizarFilialUniforme(filialUsuario) ||
+      'Filial 1';
+
+    const filialInformada = normalizarFilialUniforme(filial);
+    const filialEmBrancoNoForm = !filialInformada;
+
+    // Garante que cada saída fique registrada e debite da filial correta do escopo (nunca vaza para Filial 1)
+    let filialFinal = filialInformada || filialOperador;
+    if (!escopo.isAdmin && escopo.modo === 'ISOLADA') {
+      filialFinal = escopo.filial;
+    } else if (!escopo.isAdmin && escopo.modo === 'COMPARTILHADA_146' && !ehCompartilhadaUniformes(filialFinal)) {
+      filialFinal = filialOperador;
+    }
+
+    const tamanhoFinal = String(tamanho || '').trim() || 'Em branco (À caneta)';
+    const filialNome = filialFinal;
     const qtd = parseInt(quantidade, 10);
     const estadoUniforme = String(estado).toLowerCase() === 'usado' ? 'Usado' : 'Novo';
     const isNovo = estadoUniforme === 'Novo';
+    let protoFinal = String(protocoloFicha || protocolo || '').trim();
+    if (!protoFinal) {
+      const anoAtual = new Date().getFullYear();
+      const { maxFu } = await obterMaioresSequenciasBanco(anoAtual);
+      protoFinal = `FU-${anoAtual}-${String(maxFu + 1).padStart(5, '0')}`;
+    }
+    await sincronizarContadorGlobalProtocolo(protoFinal, '');
 
     // 1. Registra a movimentação de Saída (com a filial de registro para auditoria)
     const infoColaborador = [
       colaborador ? `Colaborador: ${colaborador}` : '',
       cpf ? `CPF: ${cpf}` : '',
       matricula ? `Matrícula: ${matricula}` : '',
+      funcao ? `Função: ${funcao}` : '',
+      protoFinal ? `Protocolo: ${protoFinal}` : '',
+      filialEmBrancoNoForm ? '[Filial em branco no recibo]' : '',
       trocaDevolucao ? '[Troca c/ Devolução de Usado]' : '[Entrega Regular]',
     ].filter(Boolean).join(' • ');
 
     const motivoSaida = infoColaborador || 'Saída de Estoque';
     const obsFinal = observacoes ? `${observacoes} | ${infoColaborador}` : infoColaborador;
 
-    const [movResult] = await pool.query(
-      `INSERT INTO uniformes_movimentacoes 
-        (tipo, filial, departamento, tamanho, quantidade, estado, responsavel, motivo, observacoes)
-       VALUES ('SAIDA', ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [filialNome, departamento, tamanho, qtd, estadoUniforme, responsavel || 'Operador', motivoSaida, obsFinal]
-    );
+    let movInsertId = null;
+    try {
+      const [movResult] = await pool.query(
+        `INSERT INTO uniformes_movimentacoes 
+          (protocolo, tipo, filial, departamento, tamanho, quantidade, estado, responsavel, motivo, observacoes)
+         VALUES (?, 'SAIDA', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [protoFinal, filialFinal, departamento, tamanhoFinal, qtd, estadoUniforme, responsavel || 'Operador', motivoSaida, obsFinal]
+      );
+      movInsertId = movResult.insertId;
+    } catch (eMov) {
+      const [movResult] = await pool.query(
+        `INSERT INTO uniformes_movimentacoes 
+          (tipo, filial, departamento, tamanho, quantidade, estado, responsavel, motivo, observacoes)
+         VALUES ('SAIDA', ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [filialFinal, departamento, tamanhoFinal, qtd, estadoUniforme, responsavel || 'Operador', motivoSaida, obsFinal]
+      );
+      movInsertId = movResult.insertId;
+    }
 
     // 2. Determina de qual filial debitar o estoque físico
     let filialDebito = filialNome;
     if (ehCompartilhadaUniformes(filialNome)) {
-      // Se for do cluster 1, 4, 6 e 7, verifica se há saldo na filial do operador; se não houver, debita do saldo central de Filial 1
-      const [rowsLocal] = await pool.query(
-        `SELECT id, total_qtd, estado_novo_qtd, estado_usado_qtd FROM uniformes_estoque WHERE filial = ? AND departamento = ? AND tamanho = ?`,
-        [filialNome, departamento, tamanho]
-      );
-      if (rowsLocal && rowsLocal.length > 0 && Number(rowsLocal[0].total_qtd) > 0) {
-        filialDebito = filialNome;
-      } else {
-        filialDebito = 'Filial 1';
-      }
+      filialDebito = 'Filial 1';
     }
 
     // 3. Subtrai do estoque consolidado
-    const sqlSubtrai = isNovo
-      ? `UPDATE uniformes_estoque 
-         SET estado_novo_qtd = GREATEST(0, estado_novo_qtd - ?), 
-             total_qtd = GREATEST(0, total_qtd - ?) 
-         WHERE filial = ? AND departamento = ? AND tamanho = ?`
-      : `UPDATE uniformes_estoque 
-         SET estado_usado_qtd = GREATEST(0, estado_usado_qtd - ?), 
-             total_qtd = GREATEST(0, total_qtd - ?) 
-         WHERE filial = ? AND departamento = ? AND tamanho = ?`;
+    const colQtd = isNovo ? 'estado_novo_qtd' : 'estado_usado_qtd';
+    if (tamanho && tamanho.trim() && tamanho.trim() !== 'Em branco (À caneta)') {
+      const sqlSubtrai = isNovo
+        ? `UPDATE uniformes_estoque 
+           SET estado_novo_qtd = GREATEST(0, estado_novo_qtd - ?), 
+               total_qtd = GREATEST(0, total_qtd - ?) 
+           WHERE (filial = ? OR (filial IN ('Filial 1', 'Filial 4', 'Filial 6') AND ? IN ('Filial 1', 'Filial 4', 'Filial 6'))) 
+             AND departamento = ? AND tamanho = ?`
+        : `UPDATE uniformes_estoque 
+           SET estado_usado_qtd = GREATEST(0, estado_usado_qtd - ?), 
+               total_qtd = GREATEST(0, total_qtd - ?) 
+           WHERE (filial = ? OR (filial IN ('Filial 1', 'Filial 4', 'Filial 6') AND ? IN ('Filial 1', 'Filial 4', 'Filial 6'))) 
+             AND departamento = ? AND tamanho = ?`;
+      await pool.query(sqlSubtrai, [qtd, qtd, filialDebito, filialDebito, departamento, tamanho.trim()]);
+    } else {
+      // Tamanho em branco: busca no estoque do departamento a linha que possua saldo disponível
+      const [linhasEstoque] = await pool.query(
+        `SELECT id, ${colQtd} AS saldo 
+         FROM uniformes_estoque 
+         WHERE (filial = ? OR (filial IN ('Filial 1', 'Filial 4', 'Filial 6') AND ? IN ('Filial 1', 'Filial 4', 'Filial 6')))
+           AND departamento = ? 
+           AND ${colQtd} > 0 
+         ORDER BY ${colQtd} DESC LIMIT 1`,
+        [filialDebito, filialDebito, departamento]
+      );
+      if (linhasEstoque && linhasEstoque.length > 0) {
+        const sqlSubtraiId = isNovo
+          ? `UPDATE uniformes_estoque 
+             SET estado_novo_qtd = GREATEST(0, estado_novo_qtd - ?), 
+                 total_qtd = GREATEST(0, total_qtd - ?) 
+             WHERE id = ?`
+          : `UPDATE uniformes_estoque 
+             SET estado_usado_qtd = GREATEST(0, estado_usado_qtd - ?), 
+                 total_qtd = GREATEST(0, total_qtd - ?) 
+             WHERE id = ?`;
+        await pool.query(sqlSubtraiId, [qtd, qtd, linhasEstoque[0].id]);
+      }
+    }
 
-    await pool.query(sqlSubtrai, [qtd, qtd, filialDebito, departamento, tamanho]);
-
-    // 4. Grava / Atualiza automaticamente a Ficha do Colaborador no Banco de Dados (relacionando entregues, devolvidos, extraviados e danificados)
+    // 4. Grava / Atualiza automaticamente a Ficha do Colaborador no Banco de Dados
     let fichaAtualizada = null;
-    if (colaborador && String(colaborador).trim()) {
+    if (colaborador && String(colaborador).trim() && String(colaborador).trim() !== 'Em branco (À caneta)') {
       try {
         fichaAtualizada = await atualizarFichaColaboradorNoBanco({
           ...req.body,
-          movimentacaoId: movResult.insertId,
+          filial: filialFinal,
+          tamanho: tamanhoFinal,
+          protocolo: protoFinal,
+          protocoloFicha: protoFinal,
+          movimentacaoId: movInsertId,
         });
       } catch (errFicha) {
         console.warn('[Uniformes Fichas] Aviso ao atualizar ficha do colaborador:', errFicha.message);
@@ -397,7 +656,7 @@ export async function cadastrarSaida(req, res) {
     res.json({
       success: true,
       message: 'Saída de uniforme registrada com sucesso!',
-      movimentacaoId: movResult.insertId,
+      movimentacaoId: movInsertId,
       ficha: fichaAtualizada,
     });
   } catch (error) {
@@ -419,17 +678,20 @@ export async function deleteMovimentacao(req, res) {
   }
 }
 
-// Lista envios de uniformes (opcionalmente filtrando por filial de destino ou status)
+// Lista envios de uniformes (respeitando Cluster 1/4/6, Isolamento das demais e Visão Global apenas ADMIN)
 export async function listEnvios(req, res) {
   try {
     await ensureTablesExist();
     const { filialDestino, status } = req.query;
+    const escopo = resolverEscopoUniformes(req, filialDestino);
     let sql = `SELECT * FROM uniformes_envios WHERE 1=1`;
     const params = [];
 
-    if (filialDestino && filialDestino.trim() && filialDestino.toLowerCase() !== 'todas') {
-      sql += ` AND (filial_destino = ? OR filial_destino = 'Todas')`;
-      params.push(filialDestino.trim());
+    if (escopo.modo === 'COMPARTILHADA_146') {
+      sql += ` AND ${clausulaSqlCompartilhada('filial_destino')}`;
+    } else if (escopo.modo === 'ISOLADA') {
+      sql += ` AND LOWER(TRIM(filial_destino)) = LOWER(TRIM(?))`;
+      params.push(escopo.filial);
     }
 
     if (status && status.trim() && status.toLowerCase() !== 'todos') {
@@ -488,6 +750,8 @@ export async function cadastrarEnvio(req, res) {
         observacoes.trim(),
       ]
     );
+
+    await sincronizarContadorGlobalProtocolo('', numeroEnvio.trim());
 
     res.json({
       success: true,
@@ -617,8 +881,8 @@ export async function atualizarFichaColaboradorNoBanco(dados) {
   const chave = rawCpf && rawCpf.length >= 6
     ? `cpf_${rawCpf}`
     : (dados.matricula && String(dados.matricula).trim()
-        ? `mat_${String(dados.matricula).trim().toLowerCase()}_${nomeColab.toLowerCase()}`
-        : `nome_${nomeColab.toLowerCase()}`);
+      ? `mat_${String(dados.matricula).trim().toLowerCase()}_${nomeColab.toLowerCase()}`
+      : `nome_${nomeColab.toLowerCase()}`);
 
   const protocolo = dados.protocoloFicha || dados.protocolo || `FU-${new Date().getFullYear()}-00001`;
   const filial = dados.filial || 'Filial 1';
@@ -696,8 +960,8 @@ export async function atualizarFichaColaboradorNoBanco(dados) {
     itensDetalhados[idxItem].saldo = Math.max(
       0,
       (itensDetalhados[idxItem].entregues || 0) -
-        (itensDetalhados[idxItem].devolvidos || 0) -
-        (itensDetalhados[idxItem].extraviados || 0)
+      (itensDetalhados[idxItem].devolvidos || 0) -
+      (itensDetalhados[idxItem].extraviados || 0)
     );
   } else {
     itensDetalhados.push({
@@ -792,22 +1056,21 @@ export async function atualizarFichaColaboradorNoBanco(dados) {
   };
 }
 
-// Lista todas as fichas de colaboradores cadastradas no banco de dados
+// Lista todas as fichas de colaboradores (respeitando Cluster 1/4/6, Isolamento das demais e Visão Global apenas ADMIN)
 export async function listFichas(req, res) {
   try {
     await ensureTablesExist();
-    const { filial } = req.query;
+    const escopo = resolverEscopoUniformes(req, req.query?.filial);
     let sql = 'SELECT * FROM uniformes_fichas WHERE 1=1';
     const params = [];
 
-    if (filial && filial.trim() && filial.toLowerCase() !== 'todas') {
-      if (ehCompartilhadaUniformes(filial.trim())) {
-        sql += " AND filial IN ('Filial 1', 'Filial 4', 'Filial 6', 'Filial 7')";
-      } else {
-        sql += ' AND filial = ?';
-        params.push(filial.trim());
-      }
+    if (escopo.modo === 'COMPARTILHADA_146') {
+      sql += ` AND ${clausulaSqlCompartilhada('filial')}`;
+    } else if (escopo.modo === 'ISOLADA') {
+      sql += ' AND LOWER(TRIM(filial)) = LOWER(TRIM(?))';
+      params.push(escopo.filial);
     }
+
     sql += ' ORDER BY ultima_movimentacao DESC, updated_at DESC';
     const [rows] = await pool.query(sql, params);
     res.json(rows);
@@ -850,8 +1113,8 @@ export async function sincronizarFichas(req, res) {
         (rawCpf && rawCpf.length >= 6
           ? `cpf_${rawCpf}`
           : f.matricula && String(f.matricula).trim()
-          ? `mat_${String(f.matricula).trim().toLowerCase()}_${nomeColab.toLowerCase()}`
-          : `nome_${nomeColab.toLowerCase()}`);
+            ? `mat_${String(f.matricula).trim().toLowerCase()}_${nomeColab.toLowerCase()}`
+            : `nome_${nomeColab.toLowerCase()}`);
 
       const protocolo = f.protocoloFicha || f.protocolo || `FU-${new Date().getFullYear()}-00001`;
       const filial = f.filial || 'Filial 1';
@@ -921,5 +1184,643 @@ export async function sincronizarFichas(req, res) {
   } catch (error) {
     console.error('Erro ao sincronizar fichas no banco:', error);
     res.status(500).json({ error: 'Erro ao sincronizar fichas no banco.', details: error.message });
+  }
+}
+
+// ==========================================
+// RASCUNHOS DE UNIFORMES NO BANCO DE DADOS
+// ==========================================
+
+// Listar Rascunhos de Uniformes (Cluster 1/4/6 compartilha entre si; demais filiais 100% isoladas; somente ADMIN vê tudo)
+export async function listRascunhos(req, res) {
+  try {
+    await ensureTablesExist();
+    const { tipo, filial, escopo: escopoParam } = req.query;
+    const isAdminReq = ehRequisicaoAdmin(req);
+    // Somente ADMIN pode requisitar a visão global irrestrita (escopo=admin_global)
+    const escopo =
+      isAdminReq && escopoParam === 'admin_global'
+        ? { modo: 'TODAS', filial: '', isAdmin: true }
+        : resolverEscopoUniformes(req, filial);
+    let sql = 'SELECT * FROM uniformes_rascunhos WHERE 1=1';
+    const params = [];
+    if (tipo && tipo !== 'TODOS') {
+      sql += ' AND tipo = ?';
+      params.push(tipo);
+    }
+
+    if (escopo.modo === 'COMPARTILHADA_146') {
+      // Filiais 1, 4 e 6 compartilham estoque, rascunhos e edições entre todos os usuários dessas 3 filiais
+      sql += ` AND ${clausulaSqlCompartilhada('filial')}`;
+    } else if (escopo.modo === 'ISOLADA') {
+      // Demais filiais NÃO compartilham nada com nenhuma outra filial
+      sql += ' AND LOWER(TRIM(filial)) = LOWER(TRIM(?))';
+      params.push(escopo.filial);
+    }
+
+    sql += ' ORDER BY atualizado_em DESC';
+    const [rows] = await pool.query(sql, params);
+    const rascunhos = rows.map((r) => {
+      const dadosParsed = typeof r.dados === 'string' ? JSON.parse(r.dados) : (r.dados || {});
+      return {
+        id: r.id,
+        tipo: r.tipo,
+        identificador: r.identificador,
+        detalhes: r.detalhes,
+        filial: r.filial || dadosParsed.filialUsuario || dadosParsed.filial || '',
+        criadoPor: r.criado_por || dadosParsed.criadoPor || 'Operador',
+        atualizadoPor: dadosParsed.atualizadoPor || r.criado_por || dadosParsed.criadoPor || 'Operador',
+        dados: dadosParsed,
+        criadoEm: r.criado_em,
+        atualizadoEm: r.atualizado_em,
+      };
+    });
+    res.json(rascunhos);
+  } catch (error) {
+    console.error('Erro ao listar rascunhos de uniformes:', error);
+    res.status(500).json({ error: 'Erro ao listar rascunhos.', details: error.message });
+  }
+}
+
+// Salvar / Atualizar Rascunho de Uniformes (sempre vinculado à filial do operador)
+export async function salvarRascunho(req, res) {
+  try {
+    await ensureTablesExist();
+    const {
+      id,
+      tipo = 'ENTREGA',
+      identificador = '',
+      detalhes = '',
+      filial = '',
+      filialUsuario = '',
+      criadoPor = '',
+      dados = {},
+    } = req.body || {};
+    if (!id) {
+      return res.status(400).json({ error: 'ID do rascunho é obrigatório.' });
+    }
+
+    const escopo = resolverEscopoUniformes(req, filialUsuario || filial);
+    const filialHeader = normalizarFilialUniforme(req?.headers?.['x-user-filial']);
+
+    // Prioriza sempre a filial cadastrada do operador; para não-admin de filial isolada, força sua própria filial
+    let filialFinal =
+      filialHeader ||
+      normalizarFilialUniforme(filialUsuario) ||
+      normalizarFilialUniforme(filial) ||
+      normalizarFilialUniforme(dados?.filialUsuario) ||
+      normalizarFilialUniforme(dados?.filial) ||
+      'Filial 1';
+
+    if (!escopo.isAdmin && escopo.modo === 'ISOLADA') {
+      filialFinal = escopo.filial;
+    } else if (escopo.isAdmin) {
+      filialFinal =
+        normalizarFilialUniforme(filial) ||
+        normalizarFilialUniforme(filialUsuario) ||
+        normalizarFilialUniforme(dados?.filial) ||
+        filialFinal;
+    }
+
+    const autorFinal = String(criadoPor || dados?.criadoPor || 'Operador').trim() || 'Operador';
+    const dadosEnriquecidos = {
+      ...(dados || {}),
+      filialUsuario: filialFinal,
+      criadoPor: dados?.criadoPor || autorFinal,
+      atualizadoPor: autorFinal,
+    };
+
+    const sql = `
+      INSERT INTO uniformes_rascunhos (id, tipo, identificador, detalhes, filial, criado_por, dados, atualizado_em)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+      ON DUPLICATE KEY UPDATE
+        tipo = VALUES(tipo),
+        identificador = VALUES(identificador),
+        detalhes = VALUES(detalhes),
+        filial = VALUES(filial),
+        criado_por = COALESCE(NULLIF(criado_por, ''), VALUES(criado_por)),
+        dados = VALUES(dados),
+        atualizado_em = NOW()
+    `;
+    await pool.query(sql, [
+      String(id),
+      String(tipo),
+      String(identificador),
+      String(detalhes),
+      filialFinal,
+      autorFinal,
+      JSON.stringify(dadosEnriquecidos),
+    ]);
+
+    res.json({
+      success: true,
+      filial: filialFinal,
+      criadoPor: autorFinal,
+      message: 'Rascunho salvo no banco com sucesso!',
+    });
+  } catch (error) {
+    console.error('Erro ao salvar rascunho de uniforme:', error);
+    res.status(500).json({ error: 'Erro ao salvar rascunho.', details: error.message });
+  }
+}
+
+// Excluir Rascunho de Uniforme (restrito ao escopo da filial do usuário ou ADMIN)
+export async function deleteRascunho(req, res) {
+  try {
+    await ensureTablesExist();
+    const { id } = req.params;
+    const escopo = resolverEscopoUniformes(req);
+    if (escopo.modo === 'COMPARTILHADA_146') {
+      await pool.query(`DELETE FROM uniformes_rascunhos WHERE id = ? AND ${clausulaSqlCompartilhada('filial')}`, [id]);
+    } else if (escopo.modo === 'ISOLADA') {
+      await pool.query('DELETE FROM uniformes_rascunhos WHERE id = ? AND LOWER(TRIM(filial)) = LOWER(TRIM(?))', [id, escopo.filial]);
+    } else {
+      await pool.query('DELETE FROM uniformes_rascunhos WHERE id = ?', [id]);
+    }
+    res.json({ success: true, message: 'Rascunho removido do banco.' });
+  } catch (error) {
+    console.error('Erro ao excluir rascunho de uniforme:', error);
+    res.status(500).json({ error: 'Erro ao excluir rascunho.' });
+  }
+}
+
+// Limpar Rascunhos de Uniformes (apenas dentro do escopo do usuário; ADMIN limpa tudo)
+export async function clearRascunhos(req, res) {
+  try {
+    await ensureTablesExist();
+    const escopo = resolverEscopoUniformes(req, req.query?.filial);
+    if (escopo.modo === 'COMPARTILHADA_146') {
+      await pool.query(`DELETE FROM uniformes_rascunhos WHERE ${clausulaSqlCompartilhada('filial')}`);
+    } else if (escopo.modo === 'ISOLADA') {
+      await pool.query('DELETE FROM uniformes_rascunhos WHERE LOWER(TRIM(filial)) = LOWER(TRIM(?))', [escopo.filial]);
+    } else {
+      await pool.query('DELETE FROM uniformes_rascunhos');
+    }
+    res.json({ success: true, message: 'Rascunhos do escopo foram limpos.' });
+  } catch (error) {
+    console.error('Erro ao limpar rascunhos de uniformes:', error);
+    res.status(500).json({ error: 'Erro ao limpar rascunhos.' });
+  }
+}
+
+// ==========================================
+// SEQUÊNCIA OFICIAL DE PROTOCOLOS (FU & UNIFI)
+// ==========================================
+
+async function obterMaioresSequenciasBanco(ano, pisoLocalFu = 0, pisoLocalUnifi = 0) {
+  let maxFu = Math.max(0, parseInt(pisoLocalFu, 10) || 0);
+  let maxUnifi = Math.max(0, parseInt(pisoLocalUnifi, 10) || 0);
+
+  const regexFu = new RegExp(`FU-${ano}-(\\d+)`, 'i');
+  const regexUnifi = new RegExp(`(?:Unifi|ENV)-${ano}-(\\d+)`, 'i');
+
+  const extrair = (texto) => {
+    if (!texto) return;
+    const str = String(texto);
+    const mFu = str.match(regexFu);
+    if (mFu && mFu[1]) {
+      const v = parseInt(mFu[1], 10);
+      if (v > maxFu) maxFu = v;
+    }
+    const mUnifi = str.match(regexUnifi);
+    if (mUnifi && mUnifi[1]) {
+      const v = parseInt(mUnifi[1], 10);
+      if (v > maxUnifi) maxUnifi = v;
+    }
+  };
+
+  // 1. Lê contadores salvos em uniformes_protocolos_seq
+  const [seqRows] = await pool.query(
+    'SELECT chave, ultimo_numero FROM uniformes_protocolos_seq WHERE chave IN (?, ?)',
+    [`FU_${ano}`, `UNIFI_${ano}`]
+  );
+  (seqRows || []).forEach((r) => {
+    if (r.chave === `FU_${ano}`) maxFu = Math.max(maxFu, Number(r.ultimo_numero) || 0);
+    if (r.chave === `UNIFI_${ano}`) maxUnifi = Math.max(maxUnifi, Number(r.ultimo_numero) || 0);
+  });
+
+  // 2. Varre protocolos existentes em uniformes_fichas
+  try {
+    const [fRows] = await pool.query('SELECT protocolo FROM uniformes_fichas WHERE protocolo LIKE ?', [`%-${ano}-%`]);
+    (fRows || []).forEach((r) => extrair(r.protocolo));
+  } catch (_) { }
+
+  // 3. Varre protocolos existentes em uniformes_movimentacoes
+  try {
+    const [mRows] = await pool.query('SELECT protocolo, observacoes FROM uniformes_movimentacoes WHERE protocolo LIKE ? OR observacoes LIKE ?', [`%-${ano}-%`, `%-${ano}-%`]);
+    (mRows || []).forEach((r) => {
+      extrair(r.protocolo);
+      extrair(r.observacoes);
+    });
+  } catch (_) { }
+
+  // 4. Varre números existentes em uniformes_envios
+  try {
+    const [eRows] = await pool.query('SELECT numero_envio FROM uniformes_envios WHERE numero_envio LIKE ?', [`%-${ano}-%`]);
+    (eRows || []).forEach((r) => extrair(r.numero_envio));
+  } catch (_) { }
+
+  // 5. Varre protocolos existentes em uniformes_fichas_impressas (GLOBAL, todas as filiais)
+  try {
+    const [fiRows] = await pool.query(
+      'SELECT protocolo, codigo_registro FROM uniformes_fichas_impressas WHERE protocolo LIKE ? OR codigo_registro LIKE ?',
+      [`%-${ano}-%`, `%-${ano}-%`]
+    );
+    (fiRows || []).forEach((r) => {
+      extrair(r.protocolo);
+      extrair(r.codigo_registro);
+    });
+  } catch (_) {}
+
+  // 6. Valida também a quantidade real de movimentações, fichas, envios e fichas impressas já registradas no ano
+  // (garante continuidade mesmo para movimentações históricas gravadas sem protocolo explícito)
+  let totalMovsAno = 0;
+  try {
+    const [cntMovs] = await pool.query(
+      'SELECT COUNT(*) AS total FROM uniformes_movimentacoes WHERE YEAR(created_at) = ?',
+      [ano]
+    );
+    totalMovsAno = Number(cntMovs?.[0]?.total) || 0;
+  } catch (_) {}
+
+  let totalFichasAno = 0;
+  try {
+    const [cntFichas] = await pool.query(
+      'SELECT COUNT(*) AS total FROM uniformes_fichas WHERE YEAR(created_at) = ?',
+      [ano]
+    );
+    totalFichasAno = Number(cntFichas?.[0]?.total) || 0;
+  } catch (_) {}
+
+  let totalEnviosAno = 0;
+  try {
+    const [cntEnvios] = await pool.query(
+      'SELECT COUNT(*) AS total FROM uniformes_envios WHERE YEAR(created_at) = ?',
+      [ano]
+    );
+    totalEnviosAno = Number(cntEnvios?.[0]?.total) || 0;
+  } catch (_) {}
+
+  let totalFichasImpressasAno = 0;
+  try {
+    const [cntFi] = await pool.query(
+      'SELECT COUNT(*) AS total FROM uniformes_fichas_impressas WHERE YEAR(created_at) = ?',
+      [ano]
+    );
+    totalFichasImpressasAno = Number(cntFi?.[0]?.total) || 0;
+  } catch (_) {}
+
+  maxFu = Math.max(maxFu, totalMovsAno, totalFichasAno, totalFichasImpressasAno);
+  maxUnifi = Math.max(maxUnifi, totalMovsAno, totalEnviosAno, totalFichasImpressasAno);
+
+  // Mantém a tabela uniformes_protocolos_seq sincronizada com o piso validado do banco
+  try {
+    if (maxFu > 0 || maxUnifi > 0) {
+      await pool.query(
+        `INSERT INTO uniformes_protocolos_seq (chave, ultimo_numero)
+         VALUES (?, ?), (?, ?)
+         ON DUPLICATE KEY UPDATE ultimo_numero = GREATEST(ultimo_numero, VALUES(ultimo_numero))`,
+        [`FU_${ano}`, maxFu, `UNIFI_${ano}`, maxUnifi]
+      );
+    }
+  } catch (_) {}
+
+  return { maxFu, maxUnifi, totalMovsAno };
+}
+
+// Atualiza o contador global de protocolos no MySQL sempre que uma operação ou ficha usa um número
+async function sincronizarContadorGlobalProtocolo(textoProtocolo = '', textoRegistro = '') {
+  try {
+    const ano = new Date().getFullYear();
+    const regexFu = new RegExp(`FU-${ano}-(\\d+)`, 'i');
+    const regexUnifi = new RegExp(`(?:Unifi|ENV)-${ano}-(\\d+)`, 'i');
+    const combined = `${textoProtocolo || ''} ${textoRegistro || ''}`;
+    const mFu = combined.match(regexFu);
+    const mUn = combined.match(regexUnifi);
+    const valFu = mFu && mFu[1] ? parseInt(mFu[1], 10) : 0;
+    const valUn = mUn && mUn[1] ? parseInt(mUn[1], 10) : 0;
+    if (valFu > 0) {
+      await pool.query(
+        `INSERT INTO uniformes_protocolos_seq (chave, ultimo_numero) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE ultimo_numero = GREATEST(ultimo_numero, VALUES(ultimo_numero))`,
+        [`FU_${ano}`, valFu]
+      );
+    }
+    const unifiSync = Math.max(valUn, valFu);
+    if (unifiSync > 0) {
+      await pool.query(
+        `INSERT INTO uniformes_protocolos_seq (chave, ultimo_numero) VALUES (?, ?)
+         ON DUPLICATE KEY UPDATE ultimo_numero = GREATEST(ultimo_numero, VALUES(ultimo_numero))`,
+        [`UNIFI_${ano}`, unifiSync]
+      );
+    }
+  } catch (_) {}
+}
+
+// Consulta o próximo número de protocolo sem incrementar (preview)
+export async function consultarProtocoloAtual(req, res) {
+  try {
+    await ensureTablesExist();
+    const ano = parseInt(req.query?.ano, 10) || new Date().getFullYear();
+    const pisoLocalFu = parseInt(req.query?.pisoLocalFu, 10) || 0;
+    const pisoLocalUnifi = parseInt(req.query?.pisoLocalUnifi, 10) || 0;
+
+    const { maxFu, maxUnifi, totalMovsAno } = await obterMaioresSequenciasBanco(ano, pisoLocalFu, pisoLocalUnifi);
+    const proxFu = maxFu + 1;
+    const proxUnifi = maxUnifi + 1;
+
+    res.json({
+      success: true,
+      ano,
+      atualFu: maxFu,
+      atualUnifi: maxUnifi,
+      totalMovimentacoesAno: totalMovsAno,
+      proximoSeqFu: proxFu,
+      proximoSeqUnifi: proxUnifi,
+      proximoProtocoloFicha: `FU-${ano}-${String(proxFu).padStart(5, '0')}`,
+      proximoCodigoRegistro: `Unifi-${ano}-${String(proxUnifi).padStart(4, '0')}`,
+    });
+  } catch (error) {
+    console.error('Erro ao consultar sequência de protocolo de uniformes:', error);
+    res.status(500).json({ error: 'Erro ao consultar protocolo.', details: error.message });
+  }
+}
+
+// Reserva e incrementa a sequência oficial de protocolo no MySQL (garante unicidade em todas as impressões)
+export async function reservarProximoProtocolo(req, res) {
+  try {
+    await ensureTablesExist();
+    const {
+      ano: anoBody,
+      pisoLocalFu = 0,
+      pisoLocalUnifi = 0,
+      tipo = 'FICHA_IMPRESSA',
+    } = req.body || {};
+    const ano = parseInt(anoBody, 10) || new Date().getFullYear();
+
+    const { maxFu, maxUnifi } = await obterMaioresSequenciasBanco(ano, pisoLocalFu, pisoLocalUnifi);
+    const novoSeqFu = maxFu + 1;
+    const novoSeqUnifi = maxUnifi + 1;
+
+    await pool.query(
+      `INSERT INTO uniformes_protocolos_seq (chave, ultimo_numero)
+       VALUES (?, ?), (?, ?)
+       ON DUPLICATE KEY UPDATE ultimo_numero = GREATEST(ultimo_numero, VALUES(ultimo_numero))`,
+      [`FU_${ano}`, novoSeqFu, `UNIFI_${ano}`, novoSeqUnifi]
+    );
+
+    res.json({
+      success: true,
+      ano,
+      tipo,
+      seqFu: novoSeqFu,
+      seqUnifi: novoSeqUnifi,
+      protocoloFicha: `FU-${ano}-${String(novoSeqFu).padStart(5, '0')}`,
+      codigoRegistro: `Unifi-${ano}-${String(novoSeqUnifi).padStart(4, '0')}`,
+    });
+  } catch (error) {
+    console.error('Erro ao reservar próximo protocolo de uniformes:', error);
+    res.status(500).json({ error: 'Erro ao reservar protocolo.', details: error.message });
+  }
+}
+
+// ==========================================
+// CONTROLE DE FICHAS IMPRESSAS EM BRANCO
+// ==========================================
+
+// Registra uma ficha impressa em branco (para posterior lançamento via Protocolo ou QR Code)
+export async function registrarFichaImpressa(req, res) {
+  try {
+    await ensureTablesExist();
+    const {
+      protocolo = '',
+      codigoRegistro = '',
+      tipo = 'ENTREGA',
+      filial = '',
+      impressoPor = 'Operador',
+    } = req.body || {};
+
+    const protoLimpo = String(protocolo).trim();
+    const regLimpo = String(codigoRegistro || protocolo).trim();
+    const tipoNorm = String(tipo || 'ENTREGA').trim().toUpperCase();
+
+    if (!protoLimpo) {
+      return res.status(400).json({ error: 'Protocolo da ficha impressa é obrigatório.' });
+    }
+
+    const filialFinal =
+      normalizarFilialUniforme(req?.headers?.['x-user-filial']) ||
+      normalizarFilialUniforme(filial) ||
+      'Filial 1';
+
+    await pool.query(
+      `INSERT INTO uniformes_fichas_impressas (protocolo, codigo_registro, tipo, filial, status, impresso_por)
+       VALUES (?, ?, ?, ?, 'PENDENTE', ?)
+       ON DUPLICATE KEY UPDATE
+         codigo_registro = VALUES(codigo_registro),
+         tipo = VALUES(tipo),
+         filial = VALUES(filial)`,
+      [protoLimpo, regLimpo, tipoNorm, filialFinal, String(impressoPor || 'Operador').trim()]
+    );
+
+    // Garante também o rascunho correspondente na tabela uniformes_rascunhos (aguardando finalização)
+    const tipoRascunho =
+      tipoNorm === 'ENTRADA'
+        ? 'ENTRADA'
+        : tipoNorm === 'BAIXA' || tipoNorm === 'DESCARTE'
+          ? 'BAIXA'
+          : tipoNorm === 'ENVIO' || tipoNorm === 'ENVIO_MASSA' || tipoNorm === 'TRANSFERENCIA'
+            ? 'ENVIO_MASSA'
+            : 'ENTREGA';
+    const rotuloTipo =
+      tipoRascunho === 'ENTRADA'
+        ? 'Ficha Impressa • Cadastro/Entrada'
+        : tipoRascunho === 'BAIXA'
+          ? 'Ficha Impressa • Saída/Descarte'
+          : tipoRascunho === 'ENVIO_MASSA'
+            ? 'Ficha Impressa • Envio'
+            : 'Ficha Impressa • Entrega';
+    const draftId = `draft_ficha_${protoLimpo}`;
+    const autorLimpo = String(impressoPor || 'Operador').trim() || 'Operador';
+    const dadosDraft = {
+      isFichaImpressa: true,
+      protocolo: protoLimpo,
+      codigoRegistro: regLimpo,
+      tipoFichaImpressa: tipoNorm,
+      filial: '',
+      filialUsuario: filialFinal,
+      departamento: '',
+      tamanho: '',
+      estado: '',
+      quantidade: '',
+      nome: '',
+      matricula: '',
+      funcao: '',
+      motivo: '',
+      fabricante: '',
+      numeroEnvio: regLimpo,
+      itens: [],
+      criadoPor: autorLimpo,
+      atualizadoPor: autorLimpo,
+    };
+    await pool.query(
+      `INSERT INTO uniformes_rascunhos (id, tipo, identificador, detalhes, filial, criado_por, dados, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NOW())
+       ON DUPLICATE KEY UPDATE atualizado_em = NOW()`,
+      [
+        draftId,
+        tipoRascunho,
+        `🖨️ ${protoLimpo} (${rotuloTipo})`,
+        `Aguardando preenchimento dos campos manuais • Reg: ${regLimpo}`,
+        filialFinal,
+        autorLimpo,
+        JSON.stringify(dadosDraft),
+      ]
+    );
+    await sincronizarContadorGlobalProtocolo(protoLimpo, regLimpo);
+
+    res.status(201).json({
+      success: true,
+      fichaImpressa: {
+        protocolo: protoLimpo,
+        codigoRegistro: regLimpo,
+        tipo: tipoNorm,
+        filial: filialFinal,
+        status: 'PENDENTE',
+        impressoPor: String(impressoPor || 'Operador').trim(),
+      },
+    });
+  } catch (error) {
+    console.error('Erro ao registrar ficha impressa:', error);
+    res.status(500).json({ error: 'Erro ao registrar ficha impressa.', details: error.message });
+  }
+}
+
+// Lista fichas impressas pendentes no escopo do usuário (Cluster 1/4/6, Isolada ou ADMIN)
+export async function listFichasImpressas(req, res) {
+  try {
+    await ensureTablesExist();
+    const { status = 'PENDENTE', filial } = req.query;
+    const escopo = resolverEscopoUniformes(req, filial);
+    let sql = 'SELECT * FROM uniformes_fichas_impressas WHERE 1=1';
+    const params = [];
+
+    if (status && status !== 'TODOS') {
+      sql += ' AND status = ?';
+      params.push(String(status).toUpperCase());
+    }
+
+    if (escopo.modo === 'COMPARTILHADA_146') {
+      sql += ` AND ${clausulaSqlCompartilhada('filial')}`;
+    } else if (escopo.modo === 'ISOLADA') {
+      sql += ' AND LOWER(TRIM(filial)) = LOWER(TRIM(?))';
+      params.push(escopo.filial);
+    }
+
+    sql += ' ORDER BY impresso_em DESC LIMIT 200';
+    const [rows] = await pool.query(sql, params);
+    res.json(
+      rows.map((r) => ({
+        id: r.id,
+        protocolo: r.protocolo,
+        codigoRegistro: r.codigo_registro,
+        tipo: r.tipo,
+        filial: r.filial,
+        status: r.status,
+        impressoPor: r.impresso_por,
+        impressoEm: r.impresso_em,
+        concluidoPor: r.concluido_por,
+        concluidoEm: r.concluido_em,
+      }))
+    );
+  } catch (error) {
+    console.error('Erro ao listar fichas impressas:', error);
+    res.status(500).json({ error: 'Erro ao listar fichas impressas.', details: error.message });
+  }
+}
+
+// Busca uma ficha impressa pelo número de Protocolo (FU-...) OU Código de Registro (Unifi-...)
+export async function buscarFichaImpressaPorCodigo(req, res) {
+  try {
+    await ensureTablesExist();
+    const codigo = String(req.params?.codigo || '').trim();
+    if (!codigo) {
+      return res.status(400).json({ error: 'Informe o número do protocolo ou código de registro.' });
+    }
+
+    const [rows] = await pool.query(
+      `SELECT * FROM uniformes_fichas_impressas
+       WHERE UPPER(TRIM(protocolo)) = UPPER(TRIM(?))
+          OR UPPER(TRIM(codigo_registro)) = UPPER(TRIM(?))
+       LIMIT 1`,
+      [codigo, codigo]
+    );
+
+    if (!rows || rows.length === 0) {
+      return res.status(404).json({ encontrado: false, error: 'Ficha impressa não encontrada para este protocolo.' });
+    }
+
+    const r = rows[0];
+    res.json({
+      encontrado: true,
+      ficha: {
+        id: r.id,
+        protocolo: r.protocolo,
+        codigoRegistro: r.codigo_registro,
+        tipo: r.tipo,
+        filial: r.filial,
+        status: r.status,
+        impressoPor: r.impresso_por,
+        impressoEm: r.impresso_em,
+        concluidoPor: r.concluido_por,
+        concluidoEm: r.concluido_em,
+      },
+    });
+  } catch (error) {
+    console.error('Erro ao buscar ficha impressa por código:', error);
+    res.status(500).json({ error: 'Erro ao buscar ficha impressa.', details: error.message });
+  }
+}
+
+// Marca uma ficha impressa como CONCLUIDA após o lançamento no sistema
+export async function concluirFichaImpressa(req, res) {
+  try {
+    await ensureTablesExist();
+    const codigo = String(req.params?.codigo || '').trim();
+    const { concluidoPor = 'Operador', dadosLancamento = null } = req.body || {};
+    if (!codigo) {
+      return res.status(400).json({ error: 'Protocolo é obrigatório.' });
+    }
+
+    await pool.query(
+      `UPDATE uniformes_fichas_impressas
+       SET status = 'CONCLUIDA',
+           concluido_por = ?,
+           concluido_em = NOW(),
+           dados_lancamento = ?
+       WHERE UPPER(TRIM(protocolo)) = UPPER(TRIM(?))
+          OR UPPER(TRIM(codigo_registro)) = UPPER(TRIM(?))`,
+      [String(concluidoPor || 'Operador').trim(), dadosLancamento ? JSON.stringify(dadosLancamento) : null, codigo, codigo]
+    );
+
+    // Remove o rascunho correspondente à ficha impressa concluída
+    try {
+      const [fRows] = await pool.query(
+        `SELECT protocolo, codigo_registro FROM uniformes_fichas_impressas
+         WHERE UPPER(TRIM(protocolo)) = UPPER(TRIM(?)) OR UPPER(TRIM(codigo_registro)) = UPPER(TRIM(?))
+         LIMIT 1`,
+        [codigo, codigo]
+      );
+      const idsParaRemover = [`draft_ficha_${codigo}`];
+      if (fRows && fRows[0]?.protocolo) {
+        idsParaRemover.push(`draft_ficha_${fRows[0].protocolo}`);
+      }
+      await pool.query('DELETE FROM uniformes_rascunhos WHERE id IN (?)', [idsParaRemover]);
+    } catch (_) {}
+
+    res.json({ success: true, message: 'Ficha impressa marcada como concluída!' });
+  } catch (error) {
+    console.error('Erro ao concluir ficha impressa:', error);
+    res.status(500).json({ error: 'Erro ao concluir ficha impressa.', details: error.message });
   }
 }

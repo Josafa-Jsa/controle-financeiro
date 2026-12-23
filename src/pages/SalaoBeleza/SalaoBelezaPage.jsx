@@ -53,10 +53,11 @@ import {
   sincronizarStatusBackend,
   listarContatosWhatsApp,
   sincronizarCatalogoComBackend,
+  sincronizarAgendamentosSalaoComBackend,
   assinarSincronizacaoSalao,
   notificarSincronizacaoSalao,
 } from '../../services/salaoBelezaService';
-import { enviarMensagemWhatsAppReal } from '../../services/whatsappWebService';
+import { enviarMensagemWhatsAppReal, desconectarSessaoWhatsApp } from '../../services/whatsappWebService';
 import ModalNovoAgendamentoSalao from './ModalNovoAgendamentoSalao';
 import ModalConfigSalao from './ModalConfigSalao';
 import ModalEditarSolicitacaoBot from './ModalEditarSolicitacaoBot';
@@ -378,10 +379,17 @@ export default function SalaoBelezaPage() {
 
     recarregarDados();
 
-    // Sincronização imediata no backend ao montar a tela
-    sincronizarCatalogoComBackend()
-      .then(() => recarregarDados())
-      .catch(() => {});
+    // Sincronização imediata no backend ao montar a tela (catálogo + agendamentos do salão)
+    const sincronizarTudoSalao = async () => {
+      await sincronizarCatalogoComBackend().catch(() => {});
+      const sAtual = obterSalaoAtivo(usuarioAtual);
+      const sidAtual = sAtual?.id || obterIdSalaoUsuario(usuarioAtual);
+      if (sidAtual) {
+        await sincronizarAgendamentosSalaoComBackend(sidAtual).catch(() => {});
+      }
+      recarregarDados();
+    };
+    sincronizarTudoSalao();
 
     // Assina canal de sincronização em tempo real (BroadcastChannel + eventos)
     const cancelarAssinatura = assinarSincronizacaoSalao(() => {
@@ -404,11 +412,9 @@ export default function SalaoBelezaPage() {
       }
     };
 
-    // Polling ativo a cada 3 segundos com o backend para sincronização entre computadores/navegadores distintos
+    // Polling ativo a cada 3 segundos com o backend para sincronização entre computadores/navegadores/APK distintos
     const timerPolling = setInterval(() => {
-      sincronizarCatalogoComBackend()
-        .then(() => recarregarDados())
-        .catch(() => {});
+      sincronizarTudoSalao();
     }, 3000);
 
     // Sincroniza imediatamente ao alternar ou focar a aba da janela
@@ -471,16 +477,16 @@ export default function SalaoBelezaPage() {
   }, [sessaoWpp.conectado, abaAtiva]);
 
   // Carrega QR Code oficial do WhatsApp Web quando abre aba se desconectado
-  const carregarQRCode = async () => {
-    if (sessaoWpp.conectado) return;
+  const carregarQRCode = async (forcar = false) => {
+    if (!forcar && sessaoWpp.conectado) return;
     try {
       setLoadingQR(true);
       const res = await gerarQRCodeWhatsappSalao();
-      if (res?.conectada) {
+      if (res?.conectada && !forcar) {
         const sid = salaoAtivo?.id || obterIdSalaoUsuario(usuarioAtual);
         const novaSessao = {
           conectado: true,
-          numero: configSalao.telefone || '',
+          numero: res.numero || configSalao.telefone || '',
           nomeDispositivo: 'WhatsApp Web Multi-Device (Pareado)',
           conectadoEm: new Date().toISOString(),
           bateria: 95,
@@ -503,6 +509,32 @@ export default function SalaoBelezaPage() {
       setLoadingQR(false);
     }
   };
+
+  // Ao abrir a aba WhatsApp, sincroniza imediatamente com o status real do backend
+  // (se o backend estiver desconectado, limpa o estado local e exibe o QR Code)
+  useEffect(() => {
+    if (abaAtiva !== 'whatsapp') return;
+    let ativo = true;
+    sincronizarStatusBackend()
+      .then((status) => {
+        if (!ativo || !status) return;
+        const sid = salaoAtivo?.id || obterIdSalaoUsuario(usuarioAtual);
+        if (!status.conectada) {
+          const desconectada = desconectarWhatsappSalao(sid);
+          setSessaoWpp(desconectada);
+          if (status.qrCodeDataUrl) {
+            setQrCodeDataUrl(status.qrCodeDataUrl);
+            setQrCountdown(60);
+          } else {
+            carregarQRCode(true);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      ativo = false;
+    };
+  }, [abaAtiva]);
 
   useEffect(() => {
     if (abaAtiva === 'whatsapp' && !sessaoWpp.conectado) {
@@ -600,13 +632,29 @@ export default function SalaoBelezaPage() {
     carregarContatosWpp();
   };
 
-  // Desconectar WhatsApp
-  const handleDesconectarWhatsapp = () => {
-    const desconectada = desconectarWhatsappSalao();
-    setSessaoWpp(desconectada);
-    setCodigoPareamento(null);
-    toast.info('WhatsApp desconectado.');
-    carregarQRCode();
+  // Desconectar WhatsApp (desvincula no backend Baileys + limpa sessão local + gera novo QR Code)
+  const handleDesconectarWhatsapp = async () => {
+    try {
+      setLoadingQR(true);
+      const resBackend = await desconectarSessaoWhatsApp();
+      const sid = salaoAtivo?.id || obterIdSalaoUsuario(usuarioAtual);
+      const desconectada = desconectarWhatsappSalao(sid);
+      setSessaoWpp(desconectada);
+      setContatosWpp([]);
+      setCodigoPareamento(null);
+      if (resBackend?.qrCodeDataUrl) {
+        setQrCodeDataUrl(resBackend.qrCodeDataUrl);
+        setQrCountdown(60);
+      } else {
+        setQrCodeDataUrl(null);
+        await carregarQRCode(true);
+      }
+    } catch (err) {
+      console.error('[SalaoBelezaPage] Erro ao desconectar WhatsApp:', err);
+      toast.error('Não foi possível desconectar a sessão do WhatsApp. Tente novamente.');
+    } finally {
+      setLoadingQR(false);
+    }
   };
 
   // Enviar Mensagem no Simulador de IA WhatsApp
@@ -1145,7 +1193,7 @@ export default function SalaoBelezaPage() {
                   type="button"
                   onClick={() => {
                     const textoZap = `Olá JSA Soluções Tecnológicas! Acompanho o Chamado #${chamadoCriacaoConcluido.protocolo} para criação do container do salão "${chamadoCriacaoConcluido.clienteNome}".`;
-                    window.open(`https://wa.me/5565984027342?text=${encodeURIComponent(textoZap)}`, '_blank');
+                    window.open(`https://wa.me/5565920040409?text=${encodeURIComponent(textoZap)}`, '_blank');
                   }}
                   style={{
                     background: '#25D366',

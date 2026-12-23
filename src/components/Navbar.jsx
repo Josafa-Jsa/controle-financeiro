@@ -160,6 +160,8 @@ export default function Navbar({ onOpenAccessModal }) {
     { id: "contrato-internet", path: "/contrato-internet", label: "Contrato Internet", icon: "🌐" },
     { id: "estoque", path: "/estoque", label: "Controle de Estoque", icon: "📦" },
     { id: "combustivel", path: "/combustivel", label: "Combustível & Herbicidas", icon: "⛽" },
+    { id: "pecuaria", path: "/pecuaria", label: "Pecuária (Campo / Curral)", icon: "🐄" },
+    { id: "jsa-agro", path: "/jsa-agro", label: "JSA-AGRO", icon: "🚜" },
     { id: "consulta-produtos", path: "/consulta-produtos", label: "Consulta de Produtos (QR)", icon: "📷" },
     { id: "vendas", path: "/vendas", label: "Venda (PDV)", icon: "🛒" },
     { id: "prevencao", path: "/prevencao", label: "Prevenção de Perdas", icon: "🛡️" },

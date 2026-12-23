@@ -134,7 +134,14 @@ export function criarURLConsultaDocumento({ modulo, tipo, id, numero, extra = {}
   }
 
   // URL curta e eficiente: apenas os parâmetros essenciais
-  return `${baseUrl}${rotaModulo}?consultaDoc=${encodeURIComponent(docId)}&mod=${encodeURIComponent(modulo || '')}&tipo=${encodeURIComponent(tipo || '')}`;
+  let url = `${baseUrl}${rotaModulo}?consultaDoc=${encodeURIComponent(docId)}&mod=${encodeURIComponent(modulo || '')}&tipo=${encodeURIComponent(tipo || '')}`;
+  if (extra?.modoEmBranco) {
+    url += `&branco=1`;
+    if (extra?.protocolo) {
+      url += `&proto=${encodeURIComponent(String(extra.protocolo).trim())}`;
+    }
+  }
+  return url;
 }
 
 /**
@@ -200,6 +207,8 @@ export function sanitizarEntradaScannerLeitor(raw) {
     s = s.replace(/[:;]consultaDoc=/gi, '?consultaDoc=');
     s = s.replace(/[:;]mod=/gi, '&mod=');
     s = s.replace(/[:;]tipo=/gi, '&tipo=');
+    s = s.replace(/[:;]branco=/gi, '&branco=');
+    s = s.replace(/[:;]proto=/gi, '&proto=');
   }
 
   return s;
@@ -220,13 +229,17 @@ export function decodificarQRCode(textoBruto) {
   const mConsultaDoc = str.match(/consultaDoc=([^&;#\s]+)/i);
   const mMod = str.match(/(?:mod|modulo)=([^&;#\s]+)/i);
   const mTipo = str.match(/tipo=([^&;#\s]+)/i);
+  const mBranco = str.match(/branco=([^&;#\s]+)/i);
+  const mProto = str.match(/proto=([^&;#\s]+)/i);
 
-  // Extração direta de código padrão (OS-..., OC-..., UNIFI-..., etc.)
-  const mCodigoPadrao = str.match(/\b(OS-[0-9a-zA-Z_\-]+|OC-[0-9a-zA-Z_\-]+|UNIFI-[0-9a-zA-Z_\-]+|ENV-[0-9a-zA-Z_\-]+|ROM-[0-9a-zA-Z_\-]+|ENT-[0-9a-zA-Z_\-]+|DES-[0-9a-zA-Z_\-]+|VD-[0-9a-zA-Z_\-]+|VIMP-[0-9a-zA-Z_\-]+|CAC-[0-9a-zA-Z_\-]+)\b/i);
+  // Extração direta de código padrão (OS-..., OC-..., FU-..., UNIFI-..., etc.)
+  const mCodigoPadrao = str.match(/\b(OS-[0-9a-zA-Z_\-]+|OC-[0-9a-zA-Z_\-]+|FU-[0-9a-zA-Z_\-]+|UNIFI-[0-9a-zA-Z_\-]+|ENV-[0-9a-zA-Z_\-]+|ROM-[0-9a-zA-Z_\-]+|ENT-[0-9a-zA-Z_\-]+|DES-[0-9a-zA-Z_\-]+|VD-[0-9a-zA-Z_\-]+|VIMP-[0-9a-zA-Z_\-]+|CAC-[0-9a-zA-Z_\-]+)\b/i);
 
   const docIdExtraido = mConsultaDoc ? decodeURIComponent(mConsultaDoc[1]) : (mCodigoPadrao ? mCodigoPadrao[1] : null);
   const modExtraido = mMod ? decodeURIComponent(mMod[1]) : null;
   const tipoExtraido = mTipo ? decodeURIComponent(mTipo[1]) : null;
+  const brancoExtraido = mBranco ? mBranco[1] === '1' || mBranco[1] === 'true' : false;
+  const protoExtraido = mProto ? decodeURIComponent(mProto[1]) : (docIdExtraido && docIdExtraido.toUpperCase().startsWith('FU-') ? docIdExtraido : '');
 
   // Se encontrou identificador explícito de documento via query ou padrão
   if (docIdExtraido) {
@@ -237,6 +250,7 @@ export function decodificarQRCode(textoBruto) {
     } else if (idUpper.startsWith('OC-') || idUpper.startsWith('OC_') || modFinal === 'prevencao') {
       modFinal = 'prevencao';
     } else if (
+      idUpper.startsWith('FU-') ||
       idUpper.startsWith('UNIFI-') ||
       idUpper.startsWith('ENV-') ||
       idUpper.startsWith('ROM-') ||
@@ -261,7 +275,16 @@ export function decodificarQRCode(textoBruto) {
       tipo: tipoFinal,
       id: docIdExtraido,
       numero: docIdExtraido,
-      payload: { id: docIdExtraido, numero: docIdExtraido, modulo: modFinal, tipo: tipoFinal },
+      protocolo: protoExtraido || docIdExtraido,
+      modoEmBranco: brancoExtraido,
+      payload: {
+        id: docIdExtraido,
+        numero: docIdExtraido,
+        protocolo: protoExtraido || docIdExtraido,
+        modoEmBranco: brancoExtraido,
+        modulo: modFinal,
+        tipo: tipoFinal,
+      },
       urlOriginal: str,
     };
   }

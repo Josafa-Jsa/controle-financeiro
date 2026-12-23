@@ -1,5 +1,6 @@
 // src/components/Modais/ModalExcluirControleNota.jsx
 import React, { useEffect, useState } from 'react';
+import { toast } from 'react-toastify';
 import { formatCurrencyBRL, formatDateBR } from '../../utils/telegram';
 import { getUser } from '../../auth/auth';
 import '../../components/Visual Geral do Sistema/modal.css';
@@ -11,6 +12,8 @@ export default function ModalExcluirControleNota({
   nota = null,
 }) {
   const [processando, setProcessando] = useState(false);
+  const [motivo, setMotivo] = useState('');
+  const [erroMotivo, setErroMotivo] = useState('');
 
   const usuarioLogado = getUser();
   const nomeUsuarioLogado =
@@ -34,6 +37,8 @@ export default function ModalExcluirControleNota({
   useEffect(() => {
     if (isOpen) {
       setProcessando(false);
+      setMotivo('');
+      setErroMotivo('');
     }
   }, [isOpen]);
 
@@ -43,11 +48,20 @@ export default function ModalExcluirControleNota({
     e?.preventDefault?.();
     e?.stopPropagation?.();
     if (processando) return;
+    const motivoLimpo = motivo.trim();
+    if (motivoLimpo.length < 3) {
+      const msg = 'É obrigatório informar o motivo da exclusão (mínimo 3 caracteres).';
+      setErroMotivo(msg);
+      toast.error(msg);
+      return;
+    }
+    setErroMotivo('');
     setProcessando(true);
     onConfirm(nota, {
       usuario: nomeUsuarioLogado,
       email: emailUsuarioLogado,
       dataHora: new Date().toISOString(),
+      motivo: motivoLimpo,
     });
   };
 
@@ -258,15 +272,57 @@ export default function ModalExcluirControleNota({
           </div>
         </div>
 
+        {/* Campo Obrigatório: Motivo da Exclusão */}
+        <div style={{ marginBottom: '14px' }}>
+          <label
+            style={{
+              display: 'block',
+              fontSize: '0.82rem',
+              fontWeight: 700,
+              color: '#fca5a5',
+              marginBottom: '6px',
+            }}
+          >
+            📝 Motivo da Exclusão: <span style={{ color: '#ef4444' }}>* (Obrigatório)</span>
+          </label>
+          <textarea
+            rows={3}
+            value={motivo}
+            onChange={(e) => {
+              setMotivo(e.target.value);
+              if (erroMotivo && e.target.value.trim().length >= 3) setErroMotivo('');
+            }}
+            placeholder="Descreva o motivo pelo qual esta nota está sendo excluída (ex: lançada em duplicidade, NF cancelada pelo fornecedor, filial incorreta...)"
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              padding: '10px 12px',
+              borderRadius: '8px',
+              border: `1.5px solid ${erroMotivo ? '#ef4444' : motivo.trim().length >= 3 ? '#10b981' : '#334155'}`,
+              backgroundColor: '#0f172a',
+              color: '#f8fafc',
+              fontSize: '0.84rem',
+              fontFamily: 'inherit',
+              resize: 'vertical',
+              outline: 'none',
+            }}
+          />
+          {erroMotivo && (
+            <div style={{ marginTop: '4px', fontSize: '0.76rem', color: '#f87171', fontWeight: 600 }}>
+              ⚠️ {erroMotivo}
+            </div>
+          )}
+        </div>
+
         {/* Mensagem de Aviso Crítico */}
         <div
           style={{
             background: 'rgba(239, 68, 68, 0.08)',
             border: '1px solid rgba(239, 68, 68, 0.25)',
             borderRadius: '10px',
-            padding: '12px 14px',
-            marginBottom: '20px',
-            fontSize: '0.82rem',
+            padding: '10px 14px',
+            marginBottom: '18px',
+            fontSize: '0.8rem',
             color: '#fca5a5',
             lineHeight: 1.45,
             display: 'flex',
@@ -274,9 +330,9 @@ export default function ModalExcluirControleNota({
             alignItems: 'flex-start',
           }}
         >
-          <span style={{ fontSize: '1.2rem', lineHeight: 1 }}>🛑</span>
+          <span style={{ fontSize: '1.15rem', lineHeight: 1 }}>🛑</span>
           <div>
-            <strong>Confirmação de Exclusão:</strong> Tem certeza que deseja excluir esta nota do controle? Esta ação removerá a nota e o anexo DANFE permanentemente.
+            <strong>Auditoria & WhatsApp:</strong> A exclusão ficará registrada nos relatórios com seu nome e motivo, e uma confirmação será enviada via Bot no WhatsApp.
           </div>
         </div>
 

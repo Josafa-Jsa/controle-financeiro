@@ -14,6 +14,9 @@ import {
   listarTanques,
   listarEntradas,
   listarAplicacoesHerbicidas,
+  listarRequisicoesFrota,
+  validarRequisicaoFrota,
+  marcarRequisicaoUtilizada,
 } from '../../services/combustivelHerbicidasService';
 import ModalRelatorioAbastecimento from '../Combustivel/ModalRelatorioAbastecimento';
 import '../../components/Visual Geral do Sistema/modal.css';
@@ -67,6 +70,12 @@ export default function ModalControleAbastecimento({ isOpen, onClose, onSucesso,
   const [tipoCombustivel, setTipoCombustivel] = useState('Diesel S10');
   const [observacao, setObservacao] = useState('');
 
+  // Validação obrigatória de Requisição de Abastecimento
+  const [reqNumeroInput, setReqNumeroInput] = useState('');
+  const [reqValidada, setReqValidada] = useState(null);
+  const [reqErro, setReqErro] = useState('');
+  const [requisicoesAbertas, setRequisicoesAbertas] = useState([]);
+
   // Carregar registros e preencher valores padrão ao abrir
   useEffect(() => {
     if (isOpen) {
@@ -90,6 +99,15 @@ export default function ModalControleAbastecimento({ isOpen, onClose, onSucesso,
       setLitros('');
       setTipoCombustivel('Diesel S10');
       setObservacao('');
+      setReqNumeroInput('');
+      setReqValidada(null);
+      setReqErro('');
+      const reqs = (listarRequisicoesFrota('todas') || []).filter(
+        (r) =>
+          String(r.tipo || '').toLowerCase() === 'abastecimento' &&
+          String(r.status || 'ABERTA').toUpperCase() !== 'UTILIZADA'
+      );
+      setRequisicoesAbertas(reqs);
       setAbaAtiva('novo');
       setTermoBusca('');
     }
@@ -106,25 +124,54 @@ export default function ModalControleAbastecimento({ isOpen, onClose, onSucesso,
     return () => window.removeEventListener('keydown', handleEsc);
   }, [isOpen, modalExcluir.isOpen, onClose]);
 
-  // Listener para sincronização de abastecimentos em tempo real
+  // Listener para sincronização de abastecimentos em tempo real (sempre respeitando o filtro da filial ativa)
   useEffect(() => {
-    const handleAtualizacao = (e) => {
-      if (e.detail) {
-        setRegistros(e.detail);
-      } else {
-        setRegistros(listarAbastecimentos(filial));
-      }
+    const handleAtualizacao = () => {
+      setRegistros(listarAbastecimentos(filial));
     };
     window.addEventListener('jsa:abastecimentos_atualizados', handleAtualizacao);
-    return () => window.removeEventListener('jsa:abastecimentos_atualizados', handleAtualizacao);
+    window.addEventListener('jsa:combustivel_atualizado', handleAtualizacao);
+    return () => {
+      window.removeEventListener('jsa:abastecimentos_atualizados', handleAtualizacao);
+      window.removeEventListener('jsa:combustivel_atualizado', handleAtualizacao);
+    };
   }, [filial]);
 
   if (!isOpen) return null;
 
   const metricas = calcularMetricasAbastecimento(registros);
 
+  const aplicarRequisicaoValidada = (numero) => {
+    const check = validarRequisicaoFrota(numero, ['abastecimento']);
+    if (!check.valida) {
+      setReqValidada(null);
+      setReqErro(check.erro);
+      toast.warn(`⚠️ ${check.erro}`);
+      return;
+    }
+    const r = check.requisicao;
+    setReqValidada(r);
+    setReqNumeroInput(r.numero);
+    setReqErro('');
+    if (r.placa) setPlaca(formatarPlaca(r.placa));
+    if (r.motorista) setMotorista(r.motorista);
+    if (r.km) setKm(String(r.km));
+    if (r.tipoCombustivel) setTipoCombustivel(r.tipoCombustivel);
+    if (r.litros) setLitros(String(r.litros));
+    toast.success(`✅ Requisição ${r.numero} validada com sucesso!`);
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
+
+    // Validação obrigatória da Requisição de Abastecimento
+    const checkReq = validarRequisicaoFrota(reqValidada?.numero || reqNumeroInput, ['abastecimento']);
+    if (!checkReq.valida) {
+      setReqValidada(null);
+      setReqErro(checkReq.erro);
+      toast.warn(`⚠️ ${checkReq.erro}`);
+      return;
+    }
 
     const litrosNum = Number(litros);
     if (!litrosNum || litrosNum <= 0) {
@@ -158,11 +205,19 @@ export default function ModalControleAbastecimento({ isOpen, onClose, onSucesso,
         colaborador: colaborador.trim() || 'Operador',
         litros: litrosNum,
         tipoCombustivel,
-        observacao: observacao.trim(),
+        observacao: observacao.trim()
+          ? `[Req: ${checkReq.requisicao.numero}] ${observacao.trim()}`
+          : `[Req: ${checkReq.requisicao.numero}]`,
+        requisicaoNumero: checkReq.requisicao.numero,
         filial,
       });
 
-      toast.success(`⛽ Abastecimento de ${litrosNum}L para o caminhão ${novoRegistro.placa} registrado com sucesso!`);
+      marcarRequisicaoUtilizada(checkReq.requisicao.numero, {
+        origem: 'Abastecimento de Frota',
+        registroId: novoRegistro.id,
+      });
+
+      toast.success(`⛽ Abastecimento de ${litrosNum}L (Req. ${checkReq.requisicao.numero}) registrado com sucesso!`);
       const listaAtualizada = listarAbastecimentos(filial);
       setRegistros(listaAtualizada);
 
@@ -405,6 +460,93 @@ export default function ModalControleAbastecimento({ isOpen, onClose, onSucesso,
         {/* Conteúdo da Aba 1: NOVO ABASTECIMENTO */}
         {abaAtiva === 'novo' && (
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px', flex: 1, overflowY: 'auto' }}>
+            {/* Bloco Obrigatório de Validação de Requisição */}
+            <div
+              style={{
+                background: reqValidada ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)',
+                border: `1.5px solid ${reqValidada ? 'rgba(16, 185, 129, 0.5)' : 'rgba(245, 158, 11, 0.5)'}`,
+                borderRadius: '10px',
+                padding: '12px 14px',
+              }}
+            >
+              <div style={{ fontSize: '12.5px', fontWeight: 800, color: reqValidada ? '#6ee7b7' : '#fbbf24', marginBottom: '8px' }}>
+                🔐 Validação Obrigatória de Requisição de Abastecimento *
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                {requisicoesAbertas.length > 0 && (
+                  <select
+                    value={reqValidada?.numero || ''}
+                    onChange={(e) => {
+                      if (e.target.value) aplicarRequisicaoValidada(e.target.value);
+                    }}
+                    style={{
+                      flex: 1,
+                      minWidth: '210px',
+                      padding: '9px 11px',
+                      background: '#0f172a',
+                      border: '1px solid #334155',
+                      borderRadius: '8px',
+                      color: '#f8fafc',
+                      fontSize: '12.5px',
+                    }}
+                  >
+                    <option value="">-- Selecionar requisição aberta ({requisicoesAbertas.length}) --</option>
+                    {requisicoesAbertas.map((r) => (
+                      <option key={r.id || r.numero} value={r.numero}>
+                        {r.numero} • {r.placa || 'S/ Placa'} • {r.motorista || 'Motorista'} ({r.litros ? `${r.litros}L` : 'Completar'})
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <input
+                  type="text"
+                  placeholder="Ou digite o protocolo (ex: REQ-2026-0001)"
+                  value={reqNumeroInput}
+                  onChange={(e) => {
+                    setReqNumeroInput(e.target.value.toUpperCase());
+                    setReqValidada(null);
+                    setReqErro('');
+                  }}
+                  style={{
+                    flex: 1,
+                    minWidth: '200px',
+                    padding: '9px 11px',
+                    background: '#0f172a',
+                    border: '1px solid #334155',
+                    borderRadius: '8px',
+                    color: '#f8fafc',
+                    fontSize: '12.5px',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => aplicarRequisicaoValidada(reqNumeroInput)}
+                  style={{
+                    padding: '9px 14px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #0284c7, #0369a1)',
+                    color: '#ffffff',
+                    fontWeight: 800,
+                    fontSize: '12.5px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  🔍 Validar Requisição
+                </button>
+              </div>
+              {reqValidada && (
+                <div style={{ marginTop: '8px', fontSize: '12px', color: '#6ee7b7', fontWeight: 700 }}>
+                  ✅ Requisição {reqValidada.numero} validada! Autorizada por: {reqValidada.autorizadoPor || 'Gestor'} • Placa: {reqValidada.placa || '—'}
+                </div>
+              )}
+              {reqErro && (
+                <div style={{ marginTop: '8px', fontSize: '12px', color: '#fca5a5', fontWeight: 700 }}>
+                  ❌ {reqErro}
+                </div>
+              )}
+            </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, color: '#cbd5e1', marginBottom: '6px' }}>

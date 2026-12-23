@@ -1,10 +1,67 @@
 {
   "botAtivo": false,
   "autoResponder": false,
+  "botSalaoAtivo": false,
   "mensagemTransferencia": "Por favor aguarde, estou te transferindo para um (a) atendente que possa estar te auxiliando!",
   "autoLembreteEntrevista": true,
   "autoCobrancaDocumentos": true,
   "logs": [
+    {
+      "id": "bot_log_1796224896221_45e5",
+      "tipo": "bot_salao_procedimento",
+      "descricao": "Bot respondeu procedimento para 122561773990020 (Reyliscar)",
+      "telefone": "122561773990020",
+      "horario": "11:21",
+      "dataIso": "2026-12-02T15:21:36.221Z"
+    },
+    {
+      "id": "bot_log_1796224895972_qc8m",
+      "tipo": "bot_salao_procedimento",
+      "descricao": "Bot respondeu procedimento para 66232757801027 (tefe)",
+      "telefone": "66232757801027",
+      "horario": "11:21",
+      "dataIso": "2026-12-02T15:21:35.972Z"
+    },
+    {
+      "id": "bot_log_1796221891284_jop3",
+      "tipo": "bot_salao_procedimento",
+      "descricao": "Bot respondeu procedimento para 66232757801027 (tefe)",
+      "telefone": "66232757801027",
+      "horario": "10:31",
+      "dataIso": "2026-12-02T14:31:31.284Z"
+    },
+    {
+      "id": "bot_log_1796218887656_oocf",
+      "tipo": "bot_salao_procedimento",
+      "descricao": "Bot respondeu procedimento para 220366282698819 (☀️🌙⭐🌍🌎🌏)",
+      "telefone": "220366282698819",
+      "horario": "09:41",
+      "dataIso": "2026-12-02T13:41:27.656Z"
+    },
+    {
+      "id": "bot_log_1796215883716_qnh9",
+      "tipo": "bot_salao_procedimento",
+      "descricao": "Bot respondeu procedimento para 220366282698819 (☀️🌙⭐🌍🌎🌏)",
+      "telefone": "220366282698819",
+      "horario": "08:51",
+      "dataIso": "2026-12-02T12:51:23.717Z"
+    },
+    {
+      "id": "bot_log_1796212879382_nuac",
+      "tipo": "bot_salao_procedimento",
+      "descricao": "Bot respondeu procedimento para 551555183824 (Romilton)",
+      "telefone": "551555183824",
+      "horario": "08:01",
+      "dataIso": "2026-12-02T12:01:19.382Z"
+    },
+    {
+      "id": "bot_log_1796212878856_962f",
+      "tipo": "bot_salao_procedimento",
+      "descricao": "Bot respondeu procedimento para 84507893964911 (Ketully)",
+      "telefone": "84507893964911",
+      "horario": "08:01",
+      "dataIso": "2026-12-02T12:01:18.856Z"
+    },
     {
       "id": "bot_log_1794854621116_y1e6",
       "tipo": "auto_resposta",

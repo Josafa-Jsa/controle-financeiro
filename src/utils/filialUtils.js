@@ -24,6 +24,19 @@ export function normalizarNomeFilial(f) {
   return s;
 }
 
+/**
+ * Verifica se o usuário ou a filial informada possui permissão global "Todas as Filiais".
+ */
+export function isTodasFiliais(userOrFilial) {
+  if (!userOrFilial) return false;
+  const raw =
+    typeof userOrFilial === 'object'
+      ? (userOrFilial.filial || userOrFilial.user_filial || '')
+      : String(userOrFilial);
+  const clean = String(raw || '').trim().toLowerCase();
+  return clean === 'todas' || clean === 'todas as filiais' || clean === 'todas filiais' || clean.startsWith('todas as filiais');
+}
+
 export const LISTA_FILIAIS_SISTEMA = [
   'Filial 1',
   'Filial 2',
@@ -42,16 +55,16 @@ export const LISTA_FILIAIS_SISTEMA = [
 
 /**
  * Filiais que compartilham o mesmo estoque atual no módulo de Controle de Uniformes
- * Regra: Filiais 1, 4, 6 e 7 visualizam e movimentam o mesmo estoque unificado.
+ * Regra: Filiais 1, 4 e 6 visualizam e movimentam o mesmo estoque unificado.
+ * As demais filiais (Filial 2, 3, 5, 7, Fazendas, RH) são independentes.
  */
 export const FILIAIS_COMPARTILHADAS_UNIFORMES = [
   'Filial 1',
   'Filial 4',
   'Filial 6',
-  'Filial 7',
 ];
 
-export const ROTULO_FILIAIS_COMPARTILHADAS = 'Filiais 1, 4, 6 e 7 (Estoque Compartilhado)';
+export const ROTULO_FILIAIS_COMPARTILHADAS = 'Filiais 1, 4 e 6 (Estoque Compartilhado)';
 
 export function ehFilialCompartilhadaUniformes(f) {
   if (!f) return false;

@@ -55,7 +55,7 @@ import botAvatarImg from "../../assets/assistente-jsa.png";
 import './chatbot.css';
 
 const LINK_WHATSAPP_DEV =
-  "https://wa.me/5565984027342?text=Ol%C3%A1%2C%20referente%20ao%20Sistema%20JSA...%0Aestou%20com%20uma%20duvida%20no...";
+  "https://wa.me/5565920040409?text=Ol%C3%A1%2C%20referente%20ao%20Sistema%20JSA...%0Aestou%20com%20uma%20duvida%20no...";
 
 export const salvarUltimaPesquisa = (dadosPesquisa) => {
   try {
@@ -78,7 +78,7 @@ export const obterUltimaPesquisa = () => {
 };
 
 export const gerarLinkWhatsDesenvolvedor = (termoPesquisa, moduloOuTitulo, linkPesquisa) => {
-  const base = "https://wa.me/5565984027342";
+  const base = "https://wa.me/5565920040409";
   let texto = "Olá desenvolvedor, referente ao Sistema JSA Soluções Tecnológicas...";
   if (termoPesquisa || moduloOuTitulo || linkPesquisa) {
     if (termoPesquisa) {
@@ -3591,43 +3591,64 @@ export default function ChatbotIA() {
           limpa.includes("desfazer") ||
           limpa.includes("finalizar");
 
-        // Identifica qual tela o administrador citou
+        // Identifica qual tela o administrador citou usando correspondência por palavra inteira + maior especificidade
+        const normalizarTextoMatch = (str) =>
+          String(str || "")
+            .toLowerCase()
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .replace(/[^a-z0-9]+/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+
+        const textoNormalizado = normalizarTextoMatch(limpa);
+        const contemTermoInteiro = (texto, termo) => {
+          if (!termo) return false;
+          const escaped = termo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+          return new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`).test(texto);
+        };
+
         let telaAlvoConfig = null;
 
-        if (
-          limpa.includes("geral") ||
-          limpa.includes("todas as telas") ||
-          limpa.includes("sistema todo") ||
-          limpa.includes("todo o sistema") ||
-          limpa.includes("todo sistema") ||
-          limpa.includes("todas") ||
-          (limpa.includes("sistema") && !limpa.includes("contas") && !limpa.includes("notas") && !limpa.includes("ordens") && !limpa.includes("estoque"))
-        ) {
-          telaAlvoConfig = { nome: "Sistema (Todas as Telas)", key: "*", icon: "🛠️" };
-        } else {
-          for (const t of TELAS_SISTEMA_CONFIG) {
-            const nomeClean = t.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-            const keyClean = t.key.toLowerCase();
-            const aliasesClean = (t.aliases || []).map((a) => a.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+        // Primeiro tenta localizar uma tela específica (maior match vence, ex: "consulta de produtos", "controle de notas", "contrato de internet")
+        let melhorScore = 0;
+        for (const t of TELAS_SISTEMA_CONFIG) {
+          const candidatos = [
+            t.nome,
+            t.key,
+            String(t.key || "").replace(/-/g, " "),
+            ...(t.aliases || []),
+          ]
+            .map(normalizarTextoMatch)
+            .filter((c) => c.length >= 2);
 
-            // Match estrito para evitar colisão entre Notas Fiscais e Controle de Notas
-            if (t.key === "controle-notas") {
-              if (limpa.includes("controle de notas") || limpa.includes("controle notas") || limpa.includes("controle de nota")) {
-                telaAlvoConfig = t;
-                break;
+          for (const cand of candidatos) {
+            if (contemTermoInteiro(textoNormalizado, cand)) {
+              // Evita colisão entre "notas" e "controle de notas"
+              if (t.key === "notas" && contemTermoInteiro(textoNormalizado, "controle")) {
+                continue;
               }
-            } else if (t.key === "notas") {
-              if ((limpa.includes("notas fiscais") || limpa.includes("nota fiscal") || limpa.includes("nfe") || limpa.includes("tela de notas") || limpa.includes("tela notas") || limpa.includes("notas")) && !limpa.includes("controle")) {
+              const score = cand.length + (cand.includes(" ") ? 10 : 0);
+              if (score > melhorScore) {
+                melhorScore = score;
                 telaAlvoConfig = t;
-                break;
-              }
-            } else {
-              if (limpa.includes(nomeClean) || limpa.includes(keyClean) || aliasesClean.some((al) => limpa.includes(al))) {
-                telaAlvoConfig = t;
-                break;
               }
             }
           }
+        }
+
+        // Só aplica manutenção global ("Todas as Telas") se o usuário pediu explicitamente todo o sistema e nenhuma tela específica foi citada
+        if (
+          !telaAlvoConfig &&
+          (contemTermoInteiro(textoNormalizado, "todas as telas") ||
+            contemTermoInteiro(textoNormalizado, "sistema todo") ||
+            contemTermoInteiro(textoNormalizado, "todo o sistema") ||
+            contemTermoInteiro(textoNormalizado, "todo sistema") ||
+            contemTermoInteiro(textoNormalizado, "geral") ||
+            contemTermoInteiro(textoNormalizado, "todas") ||
+            contemTermoInteiro(textoNormalizado, "sistema"))
+        ) {
+          telaAlvoConfig = { nome: "Sistema (Todas as Telas)", key: "*", icon: "🛠️" };
         }
 
         const nomeAdmin = user?.name || user?.nome || user?.email || "Administrador Master";
@@ -3644,9 +3665,18 @@ export default function ChatbotIA() {
             temBotaoWhats: false,
           };
         } else {
-          // Ativação da Manutenção
-          const nomeTela = telaAlvoConfig ? telaAlvoConfig.nome : "Gestão de Contas";
-          const iconTela = telaAlvoConfig ? telaAlvoConfig.icon || "🛠️" : "💳";
+          // Ativação da Manutenção — exige identificação válida da tela para nunca aplicar na tela errada
+          if (!telaAlvoConfig) {
+            const listaTelas = TELAS_SISTEMA_CONFIG.map((t) => `• ${t.icon || "💻"} **${t.nome}**`).join("\n");
+            return {
+              sucesso: false,
+              texto: `⚠️ **Não consegui identificar exatamente qual tela você deseja colocar em manutenção.**\n\nPor segurança, não apliquei manutenção em nenhuma tela. Informe o nome exato de uma das telas abaixo:\n\n${listaTelas}\n\n💡 *Exemplo: "Colocar tela Consulta de Produtos em manutenção"*`,
+              temBotaoWhats: false,
+            };
+          }
+
+          const nomeTela = telaAlvoConfig.nome;
+          const iconTela = telaAlvoConfig.icon || "🛠️";
 
           let tipoManutencao = "ajuste";
           if (limpa.includes("urgente") || limpa.includes("critico") || limpa.includes("emergencia")) {

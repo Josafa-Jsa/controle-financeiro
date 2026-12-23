@@ -46,10 +46,31 @@ export const MENSAGEM_BOAS_VINDAS_CONEXAO = gerarMensagemBoasVindasConexao('Usu�
 export const MENSAGEM_TRANSFERENCIA_PADRAO =
   'Por favor aguarde, estou te transferindo para um (a) atendente que possa estar te auxiliando!';
 
+// =========================================================================
+// NÚMERO OFICIAL DO WHATSAPP DO ADMIN / BOT CENTRAL (todas as mensagens e disparos)
+// =========================================================================
+export const ADMIN_BOT_NUMERO_LOCAL = '65920040409';
+export const ADMIN_BOT_NUMERO = '5565920040409'; // Canônico (DDI + DDD + 9 dígitos)
+export const ADMIN_BOT_NUMERO_SEM_NONO = '556520040409'; // Formato JID legado do WhatsApp
+export const ADMIN_BOT_NUMERO_FORMATADO = '(65) 92004-0409';
+const ADMIN_BOT_VARIANTES = new Set([
+  ADMIN_BOT_NUMERO_LOCAL,
+  ADMIN_BOT_NUMERO,
+  ADMIN_BOT_NUMERO_SEM_NONO,
+  '6520040409',
+]);
+
+export function ehNumeroAdminBot(numero = '') {
+  const limpo = String(numero || '').replace(/\D/g, '');
+  if (!limpo) return false;
+  return ADMIN_BOT_VARIANTES.has(limpo) || limpo.endsWith('65920040409') || limpo.endsWith('6520040409');
+}
+
 // Configuração Padrão do Bot de Automação
 const BOT_CONFIG_PADRAO = {
   botAtivo: false,
   autoResponder: false,
+  botSalaoAtivo: false, // Pausado: impede envio automático do menu de procedimentos de Beleza & Bem-Estar
   mensagemTransferencia: MENSAGEM_TRANSFERENCIA_PADRAO,
   autoLembreteEntrevista: true,
   autoCobrancaDocumentos: true,
@@ -90,9 +111,8 @@ export function normalizarUserKey(userKey = '') {
     clean === 'josafa.santos.jss@gmail.com' ||
     clean === '4' ||
     clean === '16413' ||
-    clean === '65984027342' ||
-    clean === '5565984027342' ||
-    clean === '556584027342'
+    clean === '16453' ||
+    ADMIN_BOT_VARIANTES.has(clean)
   ) {
     return 'admin';
   }
@@ -280,6 +300,12 @@ export async function processarBotProcedimentosSalao({
   textoRecebido,
   pushNameSender,
 }) {
+  // Pausa/trava de segurança: só envia se o bot do salão e o auto-responder estiverem explicitamente ativos
+  const botConfig = obterBotConfig();
+  if (!botConfig?.botSalaoAtivo || !botConfig?.botAtivo || !botConfig?.autoResponder) {
+    return;
+  }
+
   const agora = Date.now();
   const ultimoEnvio = ultimasRespostasBotPorTelefone.get(telefoneNormalizado) || 0;
   // Se respondeu há menos de 4 segundos para o mesmo contato, evita flood
@@ -482,6 +508,9 @@ export function padronizarTelefoneBR(tel = '') {
   if (!clean) return '';
   if (clean.startsWith('0')) clean = clean.slice(1);
 
+  // Número oficial do Admin/Bot: unifica todas as variantes (com/sem 9, com/sem DDI) no formato canônico
+  if (ADMIN_BOT_VARIANTES.has(clean)) return ADMIN_BOT_NUMERO;
+
   // Se tiver 10 dígitos: DDD (2) + 8 dígitos móveis (iniciando com 6, 7, 8, 9) -> adiciona 9 e DDI 55
   if (clean.length === 10) {
     const ddd = clean.slice(0, 2);
@@ -618,9 +647,15 @@ export async function inicializarWhatsApp(forcarNovo = false, userKey = '') {
     entry.sock = userSock;
     if (norm === 'admin') sock = userSock;
 
-    userSock.ev.on('creds.update', saveCreds);
+    userSock.ev.on('creds.update', async () => {
+      if (entry.desconectandoManualmente || entry.sock !== userSock) return;
+      try {
+        await saveCreds();
+      } catch (_) { }
+    });
 
     userSock.ev.on('connection.update', async (update) => {
+      if (entry.desconectandoManualmente || entry.sock !== userSock) return;
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
@@ -720,7 +755,7 @@ export async function inicializarWhatsApp(forcarNovo = false, userKey = '') {
             await userSock.sendMessage(selfJid, { text: msgBoasVindas });
           } catch (_) { }
 
-          // Se o usuário conectado não for o Admin, o Bot Central do Admin (65984027342) também dispara a confirmação direta
+          // Se o usuário conectado não for o Admin, o Bot Central do Admin (65920040409) também dispara a confirmação direta
           if (norm !== 'admin' && cleanNumber) {
             try {
               const adminSock = userSockets['admin']?.sock || sock;
@@ -901,15 +936,18 @@ export async function inicializarWhatsApp(forcarNovo = false, userKey = '') {
             }
           }
 
-          // Dispara Bot de Atendimento, Saudação e Menu de Procedimentos para o cliente
-          processarBotProcedimentosSalao({
-            userKey: norm,
-            userSock,
-            remoteJid,
-            telefoneNormalizado,
-            textoRecebido,
-            pushNameSender: msg.pushName || '',
-          }).catch((e) => console.warn('[whatsappService] Erro no bot de procedimentos:', e.message));
+          // Dispara Bot de Atendimento, Saudação e Menu de Procedimentos apenas se estiver explicitamente ativado na config
+          const botConfigAtual = obterBotConfig();
+          if (botConfigAtual?.botSalaoAtivo && botConfigAtual?.botAtivo && botConfigAtual?.autoResponder) {
+            processarBotProcedimentosSalao({
+              userKey: norm,
+              userSock,
+              remoteJid,
+              telefoneNormalizado,
+              textoRecebido,
+              pushNameSender: msg.pushName || '',
+            }).catch((e) => console.warn('[whatsappService] Erro no bot de procedimentos:', e.message));
+          }
         }
 
         salvarConversas(conversas);
@@ -967,7 +1005,7 @@ export async function obterStatus(userKey = '') {
   const isConectado = (entry.sessionStatus.conectada && isWsOpen) || Boolean(credsSalvas) || Boolean(userSess && userSess.conectada);
 
   if (isConectado) {
-    const num = entry.sessionStatus.numero || credsSalvas?.numero || userSess?.numero || (norm === 'admin' ? '556584027342' : '');
+    const num = entry.sessionStatus.numero || credsSalvas?.numero || userSess?.numero || (norm === 'admin' ? ADMIN_BOT_NUMERO : '');
     const nome = entry.sessionStatus.nomeUsuario || credsSalvas?.nomeUsuario || userSess?.nomeUsuario || (norm === 'admin' ? 'TI - Josafá Santos 🖥️⏳' : 'Usuário WhatsApp');
 
     return {
@@ -1234,19 +1272,49 @@ export async function enviarMensagemAtendente(telefoneDestino, texto, atendenteN
 export async function desconectar(userKey = '') {
   const norm = normalizarUserKey(userKey);
   const entry = getOrCreateUserEntry(norm);
+  entry.desconectandoManualmente = true;
+
+  const oldSock = entry.sock;
+  entry.sock = null;
+  if (norm === 'admin') sock = null;
 
   try {
-    if (entry.sock) {
-      await entry.sock.logout().catch(() => { });
-      entry.sock.end(undefined);
-      entry.sock = null;
+    if (oldSock) {
+      try { oldSock.ev.removeAllListeners('creds.update'); } catch (_) { }
+      try { oldSock.ev.removeAllListeners('connection.update'); } catch (_) { }
+      try { oldSock.ev.removeAllListeners('messages.upsert'); } catch (_) { }
+      try { oldSock.ev.removeAllListeners('contacts.upsert'); } catch (_) { }
+      await oldSock.logout().catch(() => { });
+      try { oldSock.end(undefined); } catch (_) { }
     }
   } catch (e) { }
 
+  // Pequena pausa para liberar handles de arquivos no Windows
+  await new Promise((r) => setTimeout(r, 250));
+
+  const limparPastaAuth = (dirPath) => {
+    try {
+      if (fs.existsSync(dirPath)) {
+        const files = fs.readdirSync(dirPath);
+        for (const f of files) {
+          try {
+            fs.rmSync(path.join(dirPath, f), { recursive: true, force: true });
+          } catch (_) { }
+        }
+        fs.rmSync(dirPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      }
+    } catch (_) { }
+  };
+
   const userDir = getAuthDirForUser(norm);
-  try {
-    fs.rmSync(userDir, { recursive: true, force: true });
-  } catch (e) { }
+  limparPastaAuth(userDir);
+
+  // Se for admin, limpa também eventual pasta legada isolada (ex: user_16453)
+  if (norm === 'admin') {
+    for (const legacyId of ['user_16453', 'user_16413']) {
+      limparPastaAuth(path.join(AUTH_USERS_DIR, legacyId));
+    }
+  }
 
   entry.sessionStatus = {
     conectada: false,
@@ -1259,9 +1327,11 @@ export async function desconectar(userKey = '') {
   entry.qrCodeRaw = null;
   entry.qrCodeDataUrl = null;
   entry.pairingCode = null;
+  entry.isConnecting = false;
 
   if (norm === 'admin') {
     sock = null;
+    isConnecting = false;
     sessionStatus = entry.sessionStatus;
     qrCodeRaw = null;
     qrCodeDataUrl = null;
@@ -1271,24 +1341,42 @@ export async function desconectar(userKey = '') {
   // Remove do registro de sessões
   const sessions = lerUserSessions();
   delete sessions[norm];
+  if (norm === 'admin') {
+    delete sessions['16453'];
+    delete sessions['16413'];
+  }
   salvarUserSessions(sessions);
 
   // Atualiza banco de dados
   try {
-    const isNumId = !isNaN(Number(norm));
-    if (isNumId) {
-      await pool.query('UPDATE users SET whatsapp_conectado = 0 WHERE id = ?', [Number(norm)]).catch(() => { });
+    if (norm === 'admin') {
+      await pool.query("UPDATE users SET whatsapp_conectado = 0 WHERE UPPER(role) = 'ADMIN' OR LOWER(username) = 'jsa.admin' OR LOWER(email) IN ('jsa@jsa.com', 'josafa.santos.jss@gmail.com')").catch(() => { });
     } else {
-      await pool.query('UPDATE users SET whatsapp_conectado = 0 WHERE LOWER(username) = ? OR LOWER(email) = ?', [norm, norm]).catch(() => { });
+      const isNumId = !isNaN(Number(norm));
+      if (isNumId) {
+        await pool.query('UPDATE users SET whatsapp_conectado = 0 WHERE id = ?', [Number(norm)]).catch(() => { });
+      } else {
+        await pool.query('UPDATE users SET whatsapp_conectado = 0 WHERE LOWER(username) = ? OR LOWER(email) = ?', [norm, norm]).catch(() => { });
+      }
     }
   } catch (_) { }
 
-  // Reinicia para gerar um novo QR Code pronto para a próxima conexão
-  setTimeout(() => {
-    inicializarWhatsApp(true, norm).catch(() => { });
-  }, 1000);
+  // Libera trava manual e reinicia imediatamente para gerar um novo QR Code limpo
+  entry.desconectandoManualmente = false;
+  inicializarWhatsApp(true, norm).catch(() => { });
 
-  return { success: true, message: 'WhatsApp desconectado com sucesso.' };
+  // Aguarda brevemente (até 6s) o novo QR Code já ser emitido para devolver direto na resposta
+  const maxWait = Date.now() + 6000;
+  while (!entry.qrCodeDataUrl && !entry.sessionStatus.conectada && Date.now() < maxWait) {
+    await new Promise((r) => setTimeout(r, 200));
+  }
+
+  return {
+    success: true,
+    conectada: false,
+    qrCodeDataUrl: entry.qrCodeDataUrl || null,
+    message: 'WhatsApp desconectado com sucesso. Escaneie o novo QR Code para reconectar.',
+  };
 }
 
 /**
@@ -1546,7 +1634,7 @@ export async function obterTodasConexoesAdmin() {
   // 3. Fallback: Se a sessão padrão do Baileys está conectada ou há credenciais salvas em disco
   const credsSalvas = obterCredenciaisBaileysSalvas();
   const isWppAdminConectado = sessionStatus.conectada || Boolean(credsSalvas);
-  const numAdmin = sessionStatus.numero || credsSalvas?.numero || '556584027342';
+  const numAdmin = sessionStatus.numero || credsSalvas?.numero || ADMIN_BOT_NUMERO;
   const nomeAdmin = sessionStatus.nomeUsuario || credsSalvas?.nomeUsuario || 'JSA Admin';
 
   let adminExistente = listaFinal.find(
@@ -1805,7 +1893,7 @@ export async function desconectarSistemaUsuarioAdmin(dados = {}) {
 
 /* ===================================================== */
 /* NOTIFICAÇÕES AUTOMÁTICAS DE LOGIN E LOGOUT DE USUÁRIOS */
-/* DISPARADAS PELO BOT WHATSAPP DO ADMIN (65984027342)  */
+/* DISPARADAS PELO BOT WHATSAPP DO ADMIN (65920040409)  */
 /* ===================================================== */
 
 const notificacoesSessaoDebounce = new Map();
@@ -1842,7 +1930,7 @@ export const MENSAGEM_LOGOUT_MANUAL =
   'Obrigado por utilizar a plataforma da JSA Soluções Tecnológicas.';
 
 /**
- * Envia mensagem automática pelo bot WhatsApp oficial do Admin (65984027342)
+ * Envia mensagem automática pelo bot WhatsApp oficial do Admin (65920040409)
  * ao usuário que realizou login no sistema ou acabou de cadastrar o WhatsApp.
  */
 export async function enviarMensagemLoginWhatsApp(usuario = {}, { force = false } = {}) {
@@ -1908,7 +1996,7 @@ export async function enviarMensagemLoginWhatsApp(usuario = {}, { force = false 
 
     const mensagemParaEnviar = gerarMensagemLoginSucesso(nomeDoUsuario);
 
-    console.log(`[whatsappService] 📲 Disparando mensagem de boas-vindas para ${cleanDest} (${nomeDoUsuario || 'Usuário'}) pelo bot Admin (65984027342)...`);
+    console.log(`[whatsappService] 📲 Disparando mensagem de boas-vindas para ${cleanDest} (${nomeDoUsuario || 'Usuário'}) pelo bot Admin (${ADMIN_BOT_NUMERO_LOCAL})...`);
     const res = await enviarMensagem(cleanDest, mensagemParaEnviar, 'admin');
     console.log(`[whatsappService] ✅ Mensagem de boas-vindas enviada para ${cleanDest}!`);
     return { ok: true, res };
@@ -1919,7 +2007,7 @@ export async function enviarMensagemLoginWhatsApp(usuario = {}, { force = false 
 }
 
 /**
- * Envia mensagem automática pelo bot WhatsApp oficial do Admin (65984027342)
+ * Envia mensagem automática pelo bot WhatsApp oficial do Admin (65920040409)
  * ao usuário que se desconectou do sistema (por limite de 12h ou saída manual).
  */
 export async function enviarMensagemLogoutWhatsApp(usuario = {}, { motivo = '', expirada = false } = {}) {
@@ -2006,7 +2094,7 @@ export async function enviarMensagemLogoutWhatsApp(usuario = {}, { motivo = '', 
     }
     notificacoesSessaoDebounce.set(debounceKey, now);
 
-    console.log(`[whatsappService] 📲 Disparando mensagem de logout (${tipo}) para ${cleanDest} pelo bot Admin (65984027342)...`);
+    console.log(`[whatsappService] 📲 Disparando mensagem de logout (${tipo}) para ${cleanDest} pelo bot Admin (${ADMIN_BOT_NUMERO_LOCAL})...`);
     const res = await enviarMensagem(cleanDest, texto, 'admin');
     console.log(`[whatsappService] ✅ Mensagem de logout enviada para ${cleanDest}!`);
     return { ok: true, res };

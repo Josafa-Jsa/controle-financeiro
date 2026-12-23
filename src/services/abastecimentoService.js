@@ -228,8 +228,8 @@ export function excluirAbastecimento(id) {
 /**
  * Calcula métricas gerais de abastecimento
  */
-export function calcularMetricasAbastecimento(abastecimentos = []) {
-  const lista = Array.isArray(abastecimentos) && abastecimentos.length > 0 ? abastecimentos : safeRead();
+export function calcularMetricasAbastecimento(abastecimentos = null) {
+  const lista = Array.isArray(abastecimentos) ? abastecimentos : safeRead();
   const hoje = new Date().toISOString().slice(0, 10);
 
   const totalLitros = lista.reduce((acc, item) => acc + (Number(item.litros) || 0), 0);

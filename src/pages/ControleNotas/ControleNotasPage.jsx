@@ -9,8 +9,11 @@ import {
   sincronizarControleNotasDoServidor,
 } from '../../services/controleNotasService';
 import { formatCurrencyBRL, formatDateBR } from '../../utils/telegram';
-import { getUser, isAdmin } from '../../auth/auth';
-import { normalizarNomeFilial } from '../../utils/filialUtils';
+import { getUser, isAdmin, listUsers } from '../../auth/auth';
+import { api } from '../../api/client';
+import { canUserAccessScreen } from '../../services/permissionService';
+import { enviarMensagemWhatsAppReal } from '../../services/whatsappWebService';
+import { normalizarNomeFilial, isTodasFiliais } from '../../utils/filialUtils';
 import ModalInserirControleNota from './ModalInserirControleNota';
 import ModalCadastrarFornecedor from './ModalCadastrarFornecedor';
 import ModalAnexarDanfe from './ModalAnexarDanfe';
@@ -23,6 +26,21 @@ import BannerPlantonistaTI from '../../components/BannerPlantonista/BannerPlanto
 import { sincronizarFornecedoresDoServidor } from '../../services/fornecedoresService';
 import '../../components/Visual/filtrosPesquisaGlobal.css';
 import './controleNotas.css';
+
+const MESES_REFERENCIA_NOTAS = [
+  { num: 1, sigla: 'Jan', nome: 'Janeiro' },
+  { num: 2, sigla: 'Fev', nome: 'Fevereiro' },
+  { num: 3, sigla: 'Mar', nome: 'Março' },
+  { num: 4, sigla: 'Abr', nome: 'Abril' },
+  { num: 5, sigla: 'Mai', nome: 'Maio' },
+  { num: 6, sigla: 'Jun', nome: 'Junho' },
+  { num: 7, sigla: 'Jul', nome: 'Julho' },
+  { num: 8, sigla: 'Ago', nome: 'Agosto' },
+  { num: 9, sigla: 'Set', nome: 'Setembro' },
+  { num: 10, sigla: 'Out', nome: 'Outubro' },
+  { num: 11, sigla: 'Nov', nome: 'Novembro' },
+  { num: 12, sigla: 'Dez', nome: 'Dezembro' },
+];
 
 export default function ControleNotasPage() {
   const usuarioLogado = getUser();
@@ -97,6 +115,12 @@ export default function ControleNotasPage() {
   const [modalRelatorioAberto, setModalRelatorioAberto] = useState(false);
   const [notasRelatorio, setNotasRelatorio] = useState([]);
   const [dataRelatorio, setDataRelatorio] = useState('');
+  const [metaRelatorio, setMetaRelatorio] = useState(null);
+
+  /* Separação das notas inseridas por Mês de Referência (Jan..Dez + Todos) */
+  const [anoReferencia, setAnoReferencia] = useState(() => new Date().getFullYear());
+  const [mesReferencia, setMesReferencia] = useState(() => new Date().getMonth() + 1); // 1..12 ou 0 = Todos
+  const [abaNotas, setAbaNotas] = useState('aguardo'); // 'aguardo' | 'liberadas'
 
   const carregarNotas = () => {
     const dados = listarControleNotas(usuarioLogado);
@@ -212,6 +236,74 @@ export default function ControleNotasPage() {
     });
   };
 
+  /**
+   * Dispara mensagem via Bot WhatsApp para TODOS os usuários cadastrados na mesma filial da nota
+   * que possuem acesso à tela Controle de Notas.
+   */
+  const notificarUsuariosFilialControleNotasWhatsApp = async (filialNota, mensagemBot) => {
+    try {
+      const filialAlvoNorm = normalizarNomeFilial(filialNota || filialUsuario || '').toLowerCase();
+      if (!filialAlvoNorm) return 0;
+
+      let listaUsuarios = [];
+      try {
+        const resp = await api.get('/users');
+        if (Array.isArray(resp?.data) && resp.data.length > 0) {
+          listaUsuarios = resp.data;
+        }
+      } catch {}
+
+      if (listaUsuarios.length === 0) {
+        const locais = listUsers();
+        if (Array.isArray(locais)) listaUsuarios = locais;
+      }
+
+      const telefonesEnviados = new Set();
+      let totalEnviados = 0;
+
+      for (const u of listaUsuarios) {
+        if (!u) continue;
+        // 1. Somente usuários da MESMA filial da nota
+        const filialUserRaw = u.filial || u.user_filial || '';
+        if (!filialUserRaw) continue;
+        const filialUserNorm = normalizarNomeFilial(filialUserRaw).toLowerCase();
+        if (filialUserNorm !== filialAlvoNorm) continue;
+
+        // 2. Somente usuários com acesso à tela Controle de Notas
+        let permsUsuario = u.permissions ?? u.permissoes ?? [];
+        if (typeof permsUsuario === 'string') {
+          try {
+            permsUsuario = JSON.parse(permsUsuario);
+          } catch {
+            permsUsuario = permsUsuario.split(',').map((s) => s.trim()).filter(Boolean);
+          }
+        }
+        const usuarioNormalizado = { ...u, permissions: Array.isArray(permsUsuario) ? permsUsuario : [] };
+        const temAcessoControleNotas = canUserAccessScreen(usuarioNormalizado, 'controle-notas', isAdmin(usuarioNormalizado));
+        if (!temAcessoControleNotas) continue;
+
+        // 3. Telefone / WhatsApp válido e sem duplicidade
+        const telRaw = u.telefone || u.whatsapp || u.celular || u.phone || '';
+        const telLimpo = String(telRaw).replace(/\D+/g, '');
+        if (telLimpo.length < 10) continue;
+        if (telefonesEnviados.has(telLimpo)) continue;
+        telefonesEnviados.add(telLimpo);
+
+        try {
+          await enviarMensagemWhatsAppReal(telLimpo, mensagemBot, 'Bot JSA • Controle de Notas');
+          totalEnviados++;
+        } catch (errSend) {
+          console.warn(`[ControleNotas] Falha ao enviar WhatsApp para ${u.name || u.email} (${telLimpo}):`, errSend?.message);
+        }
+      }
+
+      return totalEnviados;
+    } catch (err) {
+      console.warn('[ControleNotas] Erro ao notificar usuários da filial via WhatsApp:', err?.message);
+      return 0;
+    }
+  };
+
   const handleSalvarNota = (notaPayload) => {
     try {
       if (notaPayload.id && notas.some((n) => String(n.id) === String(notaPayload.id))) {
@@ -222,6 +314,37 @@ export default function ControleNotasPage() {
       } else {
         const nova = salvarControleNota(notaPayload);
         toast.success(`Nota #${nova.numero || nova.id} registrada no Controle de Notas!`);
+
+        // Dispara mensagem via Bot WhatsApp para todos da mesma filial com acesso ao Controle de Notas
+        const usuarioInseriu =
+          usuarioLogado?.name ||
+          usuarioLogado?.nome ||
+          usuarioLogado?.username ||
+          nova.quemRecebeu ||
+          'Usuário';
+        const numNf = nova.numero ? `NF #${nova.numero}` : `NF #${nova.id}`;
+        const dataHoraEntregaFmt = formatarDataHoraEntrega(nova.dataHoraEntrega || nova.createdAt);
+        const estaLiberada =
+          String(nova.situacaoNota || '').trim().toLowerCase() === 'liberada' ||
+          Boolean(nova.dataHoraLiberacao);
+        const statusLiberacaoTexto = estaLiberada
+          ? '✅ LIBERADA'
+          : `⏳ NÃO LIBERADA${nova.situacaoNota ? ` (${nova.situacaoNota})` : ' (Em Aguardo)'}`;
+
+        const mensagemNovaNota = [
+          `📋 *NOVA NOTA INSERIDA • CONTROLE DE NOTAS*`,
+          ``,
+          `🏢 *Filial:* ${nova.filial || filialUsuario}`,
+          `👤 *Inserida por:* ${usuarioInseriu}`,
+          `📅 *Data/Hora de Entrega:* ${dataHoraEntregaFmt}`,
+          `📄 *Número da Nota:* ${numNf}`,
+          `🏭 *Fornecedor:* ${nova.fornecedor || 'Não informado'}`,
+          `💰 *Valor da Nota:* ${formatCurrencyBRL(nova.valor || 0)}`,
+          `🔑 *Chave de Acesso:* ${nova.chavedeacesso || 'Não informada'}`,
+          `📌 *Situação:* ${statusLiberacaoTexto}`,
+        ].join('\n');
+
+        notificarUsuariosFilialControleNotasWhatsApp(nova.filial || filialUsuario, mensagemNovaNota);
       }
       carregarNotas();
       setModalInserirAberto(false);
@@ -240,27 +363,62 @@ export default function ControleNotasPage() {
   const handleConfirmarExclusaoNota = (nota, auditoria) => {
     if (!nota) return;
     try {
-      excluirControleNota(nota.id);
-      
+      const motivoExclusao = String(auditoria?.motivo || '').trim() || 'Não informado';
+      const usuarioExcluiu =
+        auditoria?.usuario ||
+        usuarioLogado?.name ||
+        usuarioLogado?.nome ||
+        usuarioLogado?.username ||
+        'Usuário Logado';
+      const dataHoraIso = auditoria?.dataHora || new Date().toISOString();
+
+      excluirControleNota(nota.id, {
+        ...auditoria,
+        usuario: usuarioExcluiu,
+        dataHora: dataHoraIso,
+        motivo: motivoExclusao,
+      });
+
       if (notaDestacada && String(notaDestacada.id) === String(nota.id)) {
         setNotaDestacada(null);
       }
-      
+
       carregarNotas();
       setModalExcluirAberto(false);
       setNotaParaExcluir(null);
 
-      // Prepara e exibe o modal de alerta com o número da nota e quem excluiu
+      // Prepara e exibe o modal de alerta com o número da nota, quem excluiu e o motivo
       setInfoNotaExcluida({
         numero: nota.numero ? `NF #${nota.numero}` : `NF #${nota.id}`,
         fornecedor: nota.fornecedor || 'Fornecedor',
-        usuario: auditoria?.usuario || getUser()?.name || getUser()?.nome || getUser()?.username || 'Usuário Logado',
-        dataHora: auditoria?.dataHora || new Date().toISOString(),
+        usuario: usuarioExcluiu,
+        dataHora: dataHoraIso,
         valor: nota.valor,
+        motivo: motivoExclusao,
       });
       setModalAlertaExclusaoAberto(true);
 
-      toast.info(`Nota #${nota.numero || nota.id} foi excluída com sucesso por ${auditoria?.usuario || 'usuário'}.`);
+      // Dispara mensagem de confirmação via Bot WhatsApp para todos da mesma filial com acesso ao Controle de Notas
+      const numNf = nota.numero ? `NF #${nota.numero}` : `NF #${nota.id}`;
+      const dataBr = new Date(dataHoraIso).toLocaleString('pt-BR');
+      const filialNota = nota.filial || filialUsuario;
+      const mensagemExclusao = [
+        `🗑️ *CONFIRMAÇÃO DE EXCLUSÃO DE NOTA FISCAL*`,
+        ``,
+        `🏢 *Filial:* ${filialNota}`,
+        `📄 *Número da Nota:* ${numNf}`,
+        `🏭 *Fornecedor:* ${nota.fornecedor || 'Não informado'}`,
+        `💰 *Valor:* ${formatCurrencyBRL(nota.valor || 0)}`,
+        `📝 *Motivo da Exclusão:* ${motivoExclusao}`,
+        `👤 *Excluída por:* ${usuarioExcluiu}`,
+        `🕒 *Data/Hora:* ${dataBr}`,
+        ``,
+        `_Esta nota permanecerá registrada nos relatórios para auditoria._`,
+      ].join('\n');
+
+      notificarUsuariosFilialControleNotasWhatsApp(filialNota, mensagemExclusao);
+
+      toast.info(`Nota #${nota.numero || nota.id} excluída por ${usuarioExcluiu}. Notificação enviada via WhatsApp para a filial.`);
     } catch (err) {
       console.error('Erro ao excluir nota:', err);
       toast.error('Erro ao excluir nota do controle.');
@@ -315,12 +473,12 @@ export default function ControleNotasPage() {
       setVisualizadorConfig({
         dataUrl: nota.anexoDanfe.dataUrl,
         nomeArquivo: nota.anexoDanfe.nome || `DANFE_NF_${nota.numero || nota.id}.pdf`,
-        titulo: `DANFE - NF #${nota.numero || nota.id}`,
-        subtitulo: `Fornecedor: ${nota.fornecedor || 'Fornecedor'} • Protocolo de Entrega`,
+        titulo: `Espelho da Nota (DANFE) - NF #${nota.numero || nota.id}`,
+        subtitulo: `Fornecedor: ${nota.fornecedor || 'Fornecedor'} • Espelho gerado automaticamente pelo XML`,
       });
       setModalVisualizadorAberto(true);
     } else {
-      toast.info('Esta nota ainda não possui DANFE anexada do FSIST.');
+      toast.info('Esta nota ainda não possui XML anexado.');
       setNotaParaAnexar(nota);
       setModalAnexarDanfeAberto(true);
     }
@@ -328,28 +486,15 @@ export default function ControleNotasPage() {
 
   const handleImprimirNota = (nota) => {
     if (nota?.anexoDanfe?.dataUrl) {
-      const dataUrl = nota.anexoDanfe.dataUrl;
-      const ehPdf = nota.anexoDanfe.tipo === 'application/pdf' || (nota.anexoDanfe.nome || '').toLowerCase().endsWith('.pdf');
-      
-      if (ehPdf) {
-        setVisualizadorConfig({
-          dataUrl,
-          nomeArquivo: nota.anexoDanfe.nome || `DANFE_NF_${nota.numero || nota.id}.pdf`,
-          titulo: `Imprimir DANFE - NF #${nota.numero || nota.id}`,
-          subtitulo: `Fornecedor: ${nota.fornecedor || 'Fornecedor'}`,
-        });
-        setModalVisualizadorAberto(true);
-      } else {
-        const win = window.open('', '_blank');
-        if (win) {
-          win.document.write(
-            `<html><head><title>Imprimir DANFE - NF #${nota.numero || nota.id}</title></head><body style="margin:0; display:flex; justify-content:center;"><img src="${dataUrl}" style="max-width:100%; height:auto;" onload="window.print();"/></body></html>`
-          );
-          win.document.close();
-        }
-      }
+      setVisualizadorConfig({
+        dataUrl: nota.anexoDanfe.dataUrl,
+        nomeArquivo: nota.anexoDanfe.nome || `DANFE_NF_${nota.numero || nota.id}.pdf`,
+        titulo: `Espelho da Nota (DANFE) - NF #${nota.numero || nota.id}`,
+        subtitulo: `Fornecedor: ${nota.fornecedor || 'Fornecedor'} • Pronto para impressão`,
+      });
+      setModalVisualizadorAberto(true);
     } else {
-      toast.warning('Esta nota não possui DANFE baixada/anexada do FSIST para impressão. Deseja anexar agora?');
+      toast.warning('Esta nota não possui XML anexado para impressão. Deseja anexar agora?');
       setNotaParaAnexar(nota);
       setModalAnexarDanfeAberto(true);
     }
@@ -440,7 +585,8 @@ export default function ControleNotasPage() {
   };
 
   const notasPorFilial = useMemo(() => {
-    if (!isUserAdmin) {
+    const podeVerTodas = isUserAdmin || isTodasFiliais(usuarioLogado);
+    if (!podeVerTodas) {
       const userFilialNorm = normalizarNomeFilial(filialUsuario || 'Filial 1').toLowerCase();
       return notas.filter((n) => normalizarNomeFilial(n.filial || 'Filial 1').toLowerCase() === userFilialNorm);
     }
@@ -449,7 +595,7 @@ export default function ControleNotasPage() {
       return notas.filter((n) => normalizarNomeFilial(n.filial || 'Filial 1').toLowerCase() === filialFiltroNorm);
     }
     return notas;
-  }, [notas, isUserAdmin, filialUsuario, appliedFilialAdmin]);
+  }, [notas, isUserAdmin, usuarioLogado, filialUsuario, appliedFilialAdmin]);
 
   const metricas = useMemo(() => {
     const totalNotas = notasPorFilial.length;
@@ -476,8 +622,34 @@ export default function ControleNotasPage() {
     return count;
   }, [appliedBusca, appliedFilialAdmin, appliedSituacao, appliedDanfe, appliedDataInicio, appliedDataFim]);
 
-  const notasFiltradas = useMemo(() => {
+  const contagemNotasPorMes = useMemo(() => {
+    const mapa = {};
+    for (let m = 1; m <= 12; m++) mapa[m] = 0;
+    notasPorFilial.forEach((n) => {
+      const ym = String(n.dataHoraEntrega || n.createdAt || n.dataEmissao || '').slice(0, 7);
+      if (ym.startsWith(`${anoReferencia}-`)) {
+        const mNum = parseInt(ym.slice(5, 7), 10);
+        if (mNum >= 1 && mNum <= 12) mapa[mNum] = (mapa[mNum] || 0) + 1;
+      }
+    });
+    return mapa;
+  }, [notasPorFilial, anoReferencia]);
+
+  const ehNotaLiberada = (n) =>
+    String(n?.situacaoNota || '').trim().toLowerCase() === 'liberada' || Boolean(n?.dataHoraLiberacao);
+
+  const notasBaseMes = useMemo(() => {
+    const mesAnoKey = mesReferencia
+      ? `${anoReferencia}-${String(mesReferencia).padStart(2, '0')}`
+      : '';
+
     return notasPorFilial.filter((n) => {
+      // Mês de Referência (quando não estiver em "Todos")
+      if (mesAnoKey) {
+        const ymItem = String(n.dataHoraEntrega || n.createdAt || n.dataEmissao || '').slice(0, 7);
+        if (ymItem !== mesAnoKey) return false;
+      }
+
       // Situação
       if (appliedSituacao !== 'Todas') {
         if (n.situacaoNota !== appliedSituacao) return false;
@@ -518,7 +690,22 @@ export default function ControleNotasPage() {
 
       return true;
     });
-  }, [notasPorFilial, appliedBusca, appliedSituacao, appliedDanfe, appliedDataInicio, appliedDataFim]);
+  }, [notasPorFilial, anoReferencia, mesReferencia, appliedBusca, appliedSituacao, appliedDanfe, appliedDataInicio, appliedDataFim]);
+
+  const notasEmAguardo = useMemo(
+    () => notasBaseMes.filter((n) => !ehNotaLiberada(n)),
+    [notasBaseMes]
+  );
+
+  const notasLiberadas = useMemo(
+    () => notasBaseMes.filter((n) => ehNotaLiberada(n)),
+    [notasBaseMes]
+  );
+
+  const notasFiltradas = useMemo(
+    () => (abaNotas === 'liberadas' ? notasLiberadas : notasEmAguardo),
+    [abaNotas, notasLiberadas, notasEmAguardo]
+  );
 
   return (
     <div className="controle-notas-page">
@@ -653,6 +840,218 @@ export default function ControleNotasPage() {
         <div className="prevencao-filter-count-badge">
           📊 Mostrando <strong>{notasFiltradas.length}</strong> de <strong>{notasPorFilial.length}</strong> notas
         </div>
+      </div>
+
+      {/* BARRA DE SEPARAÇÃO POR MÊS DE REFERÊNCIA (JAN..DEZ + TODOS) */}
+      <div
+        style={{
+          marginBottom: '14px',
+          background: 'rgba(15, 23, 42, 0.75)',
+          border: '1px solid rgba(148, 163, 184, 0.18)',
+          borderRadius: '12px',
+          padding: '10px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '8px',
+          justifyContent: 'space-between',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: '#94a3b8', marginRight: '4px' }}>
+            📅 Mês das Notas:
+          </span>
+          <button
+            type="button"
+            onClick={() => setAnoReferencia((y) => y - 1)}
+            style={{
+              background: 'rgba(30, 41, 59, 0.9)',
+              border: '1px solid rgba(148, 163, 184, 0.28)',
+              color: '#e2e8f0',
+              borderRadius: '6px',
+              padding: '4px 8px',
+              cursor: 'pointer',
+              fontSize: '12px',
+              fontWeight: 700,
+            }}
+            title="Ano anterior"
+          >
+            ◀
+          </button>
+          <span style={{ fontSize: '13.5px', fontWeight: 800, color: '#38bdf8', minWidth: '46px', textAlign: 'center' }}>
+            {anoReferencia}
+          </span>
+          <button
+            type="button"
+            onClick={() => setAnoReferencia((y) => y + 1)}
+            style={{
+              background: 'rgba(30, 41, 59, 0.9)',
+              border: '1px solid rgba(148, 163, 184, 0.28)',
+              color: '#e2e8f0',
+              borderRadius: '6px',
+              padding: '4px 8px',
+              cursor: 'pointer',
+              fontSize: '12px',
+              fontWeight: 700,
+            }}
+            title="Próximo ano"
+          >
+            ▶
+          </button>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px', flex: 1, justifyContent: 'center' }}>
+          {MESES_REFERENCIA_NOTAS.map((m) => {
+            const ativo = mesReferencia === m.num;
+            const qtd = contagemNotasPorMes[m.num] || 0;
+            return (
+              <button
+                key={m.num}
+                type="button"
+                onClick={() => setMesReferencia(m.num)}
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  border: ativo ? '1px solid #38bdf8' : '1px solid rgba(148, 163, 184, 0.2)',
+                  background: ativo
+                    ? 'linear-gradient(135deg, #0284c7, #0369a1)'
+                    : qtd > 0
+                    ? 'rgba(16, 185, 129, 0.14)'
+                    : 'rgba(15, 23, 42, 0.7)',
+                  color: ativo ? '#ffffff' : qtd > 0 ? '#6ee7b7' : '#94a3b8',
+                }}
+                title={`Exibir notas inseridas em ${m.nome} de ${anoReferencia}`}
+              >
+                <span>{m.sigla}</span>
+                {qtd > 0 && (
+                  <span
+                    style={{
+                      fontSize: '10.5px',
+                      fontWeight: 800,
+                      padding: '1px 5px',
+                      borderRadius: '999px',
+                      background: ativo ? 'rgba(0,0,0,0.35)' : 'rgba(16, 185, 129, 0.28)',
+                      color: ativo ? '#fff' : '#34d399',
+                    }}
+                  >
+                    {qtd}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setMesReferencia(0)}
+            style={{
+              padding: '5px 11px',
+              borderRadius: '8px',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              border: mesReferencia === 0 ? '1px solid #38bdf8' : '1px solid rgba(148, 163, 184, 0.22)',
+              background: mesReferencia === 0 ? 'linear-gradient(135deg, #0284c7, #0369a1)' : 'rgba(30, 41, 59, 0.7)',
+              color: mesReferencia === 0 ? '#ffffff' : '#cbd5e1',
+            }}
+            title="Mostrar notas de todos os meses"
+          >
+            Todos
+          </button>
+        </div>
+      </div>
+
+      {/* ABAS: NOTAS EM AGUARDO vs NOTAS LIBERADAS */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px',
+          marginBottom: '14px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setAbaNotas('aguardo')}
+          style={{
+            padding: '9px 18px',
+            borderRadius: '10px',
+            fontSize: '13px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            transition: 'all 0.2s',
+            border: abaNotas === 'aguardo' ? '1.5px solid #f59e0b' : '1px solid rgba(148, 163, 184, 0.22)',
+            background:
+              abaNotas === 'aguardo'
+                ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(217, 119, 6, 0.16))'
+                : 'rgba(15, 23, 42, 0.72)',
+            color: abaNotas === 'aguardo' ? '#fde68a' : '#94a3b8',
+            boxShadow: abaNotas === 'aguardo' ? '0 4px 14px rgba(245, 158, 11, 0.2)' : 'none',
+          }}
+        >
+          <span>⏳</span>
+          <span>Notas em Aguardo</span>
+          <span
+            style={{
+              fontSize: '11.5px',
+              fontWeight: 800,
+              padding: '2px 8px',
+              borderRadius: '999px',
+              background: abaNotas === 'aguardo' ? 'rgba(245, 158, 11, 0.3)' : 'rgba(148, 163, 184, 0.16)',
+              color: abaNotas === 'aguardo' ? '#fef08a' : '#cbd5e1',
+            }}
+          >
+            {notasEmAguardo.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAbaNotas('liberadas')}
+          style={{
+            padding: '9px 18px',
+            borderRadius: '10px',
+            fontSize: '13px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            transition: 'all 0.2s',
+            border: abaNotas === 'liberadas' ? '1.5px solid #10b981' : '1px solid rgba(148, 163, 184, 0.22)',
+            background:
+              abaNotas === 'liberadas'
+                ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(5, 150, 105, 0.16))'
+                : 'rgba(15, 23, 42, 0.72)',
+            color: abaNotas === 'liberadas' ? '#6ee7b7' : '#94a3b8',
+            boxShadow: abaNotas === 'liberadas' ? '0 4px 14px rgba(16, 185, 129, 0.22)' : 'none',
+          }}
+        >
+          <span>✅</span>
+          <span>Notas Liberadas</span>
+          <span
+            style={{
+              fontSize: '11.5px',
+              fontWeight: 800,
+              padding: '2px 8px',
+              borderRadius: '999px',
+              background: abaNotas === 'liberadas' ? 'rgba(16, 185, 129, 0.32)' : 'rgba(148, 163, 184, 0.16)',
+              color: abaNotas === 'liberadas' ? '#a7f3d0' : '#cbd5e1',
+            }}
+          >
+            {notasLiberadas.length}
+          </span>
+        </button>
       </div>
 
       {/* PAINEL EXPANSÍVEL DE FILTROS */}
@@ -1526,13 +1925,14 @@ export default function ControleNotasPage() {
         infoExclusao={infoNotaExcluida}
       />
 
-      {/* Modal de Seleção de Data para Consulta no Banco de Dados */}
+      {/* Modal de Seleção de Tipo de Relatório (Dia / Semanal / Mensal / Anual) */}
       <ModalSelecionarDataRelatorio
         isOpen={modalSelecionarDataAberto}
         onClose={() => setModalSelecionarDataAberto(false)}
-        onConfirm={(notasDoBanco, dataEscolhida) => {
+        onConfirm={(notasDoBanco, dataEscolhida, meta) => {
           setNotasRelatorio(notasDoBanco || []);
           setDataRelatorio(dataEscolhida || '');
+          setMetaRelatorio(meta || null);
           setModalSelecionarDataAberto(false);
           setModalRelatorioAberto(true);
         }}
@@ -1544,6 +1944,7 @@ export default function ControleNotasPage() {
         onClose={() => setModalRelatorioAberto(false)}
         notas={notasRelatorio}
         dataReferencia={dataRelatorio}
+        metaRelatorio={metaRelatorio}
       />
     </div>
   );

@@ -330,6 +330,136 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rh-search-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 320px;
+  min-width: 240px;
+  max-width: 100%;
+}
+
+.rh-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.rh-search-icon {
+  position: absolute;
+  left: 11px;
+  font-size: 13px;
+  pointer-events: none;
+  opacity: 0.75;
+}
+
+.rh-search-input-clean {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  background: #0b1120;
+  border: 1px solid #334155;
+  color: #f8fafc;
+  padding: 0 32px 0 34px;
+  border-radius: 9px;
+  font-size: 13px;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rh-search-input-clean:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.16);
+}
+
+.rh-search-clear-btn {
+  position: absolute;
+  right: 8px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 5px;
+}
+
+.rh-search-clear-btn:hover {
+  color: #f8fafc;
+}
+
+.rh-btn-pesquisar {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: filter 0.2s ease, transform 0.15s ease;
+}
+
+.rh-btn-pesquisar:hover {
+  filter: brightness(1.1);
+  transform: translateY(-1px);
+}
+
+.rh-select-filter {
+  height: 38px;
+  background: #0b1120;
+  border: 1px solid #334155;
+  color: #f8fafc;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  flex: 0 1 190px;
+  min-width: 155px;
+  max-width: 220px;
+  box-sizing: border-box;
+}
+
+.rh-select-filter:focus {
+  border-color: #10b981;
+}
+
+.rh-btn-limpar-filtro {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.rh-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-left: 1px solid #334155;
+  padding-left: 10px;
+  flex-shrink: 0;
 }
 
 .rh-search-input {
@@ -346,17 +476,6 @@
 
 .rh-search-input:focus {
   border-color: #10b981;
-}
-
-.rh-select-filter {
-  background: #1e293b;
-  border: 1px solid #334155;
-  color: #f8fafc;
-  padding: 8px 12px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  outline: none;
-  cursor: pointer;
 }
 
 /* --- GRID DE CARDS DE COLABORADORES --- */

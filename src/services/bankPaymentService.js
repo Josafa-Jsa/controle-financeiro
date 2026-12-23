@@ -13,6 +13,8 @@ const EMAILJS_SERVICE_ID = "jsasolucoestecnologicas";
 const EMAILJS_TEMPLATE_ID = "template_qra8gli";
 const EMAILJS_PUBLIC_KEY = "YUEhSf74n7z0_XT30";
 
+export const CHAVE_PIX_FIXA = "63.061.124/0001-05";
+
 /**
  * Retorna as configurações bancárias do ambiente (.env)
  */
@@ -21,7 +23,7 @@ export function getBankConfig() {
     provider: import.meta.env.VITE_BANK_PROVIDER || "custom",
     apiUrl: import.meta.env.VITE_BANK_API_URL || "",
     apiKey: import.meta.env.VITE_BANK_API_KEY || "",
-    pixKey: import.meta.env.VITE_BANK_PIX_KEY || "jsa.tech.jsa@gmail.com",
+    pixKey: CHAVE_PIX_FIXA,
     beneficiario: import.meta.env.VITE_BANK_BENEFICIARIO || "JSA Soluções Tecnológicas",
   };
 }

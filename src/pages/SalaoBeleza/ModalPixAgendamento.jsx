@@ -5,7 +5,6 @@ import {
   obterConfiguracaoSalao,
   salvarConfiguracaoSalao,
   gerarPixCopiaECola,
-  gerarQRCodePixDataURL,
   formatarMensagemWhatsappCobrancaPix,
   atualizarStatusAgendamento,
 } from '../../services/salaoBelezaService';
@@ -16,25 +15,31 @@ export default function ModalPixAgendamento({ isOpen, onClose, agendamento, onPa
   const [chavePix, setChavePix] = useState(configSalao.chavePix || configSalao.telefone || '');
   const [titularPix, setTitularPix] = useState(configSalao.titularPix || configSalao.nomeSalao || '');
   const [pixCopiaECola, setPixCopiaECola] = useState('');
-  const [qrCodeDataUrl, setQrCodeDataUrl] = useState(null);
-  const [gerando, setGerando] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const [editandoChave, setEditandoChave] = useState(false);
 
   const valorNum = Number(agendamento?.valor || 0);
   const chaveAtual = (chavePix || configSalao.chavePix || configSalao.telefone || '').trim();
 
-  // Recalcula o Pix e gera o QR Code com a chave cadastrada
+  const formatarTitularPix = (nome) => {
+    const norm = String(nome || '').toLowerCase();
+    if (norm.includes('cristina') || norm.includes('candido') || norm.includes('cândido')) {
+      return 'Cristina Cândido';
+    }
+    return String(nome || '').replace(/^(studio|estúdio)\s+/i, '').trim();
+  };
+
+  const titularFormatado = formatarTitularPix(titularPix || configSalao.titularPix || configSalao.responsavel || configSalao.nomeSalao || 'Cristina Cândido');
+
+  // Recalcula o Pix e o código Copia e Cola com a chave cadastrada
   useEffect(() => {
     if (isOpen && agendamento) {
       const cfg = obterConfiguracaoSalao();
       setConfigSalao(cfg);
       const chaveParaUso = (chavePix || cfg.chavePix || cfg.telefone || '').trim();
-      const titularAtual = titularPix || cfg.titularPix || cfg.nomeSalao || 'SALAO BELEZA';
+      const titularAtual = formatarTitularPix(titularPix || cfg.titularPix || cfg.responsavel || cfg.nomeSalao || 'Cristina Cândido');
 
-      setGerando(true);
-
-      // Gera também o código EMV caso necessário em segundo plano
+      // Gera o código EMV caso necessário em segundo plano
       const codigoPix = gerarPixCopiaECola({
         chave: chaveParaUso,
         valor: valorNum,
@@ -44,14 +49,8 @@ export default function ModalPixAgendamento({ isOpen, onClose, agendamento, onPa
         descricao: `${agendamento.servicoNome || 'Procedimento'} - ${agendamento.clienteNome || 'Cliente'}`.slice(0, 35),
       });
       setPixCopiaECola(codigoPix);
-
-      // O QR Code codifica diretamente a chave PIX cadastrada para repassar a chave na leitura
-      gerarQRCodePixDataURL(chaveParaUso).then((url) => {
-        setQrCodeDataUrl(url);
-        setGerando(false);
-      });
     }
-  }, [isOpen, agendamento, chavePix, titularPix]);
+  }, [isOpen, agendamento, chavePix, titularPix, valorNum]);
 
   if (!isOpen || !agendamento) return null;
 
@@ -139,7 +138,7 @@ export default function ModalPixAgendamento({ isOpen, onClose, agendamento, onPa
                 Cobrança Instantânea via PIX
               </h2>
               <p style={{ margin: '2px 0 0 0', fontSize: '12px', color: '#94a3b8' }}>
-                {configSalao.nomeSalao} • QR Code oficial dinâmico e código Copia e Cola
+                {configSalao.nomeSalao} • Pagamento instantâneo via Chave Pix
               </p>
             </div>
           </div>
@@ -297,7 +296,7 @@ export default function ModalPixAgendamento({ isOpen, onClose, agendamento, onPa
               <div>
                 <strong style={{ color: '#38bdf8', fontSize: '13.5px' }}>{chavePix || 'Nenhuma chave cadastrada'}</strong>
                 <span style={{ fontSize: '11.5px', color: '#94a3b8', display: 'block' }}>
-                  Titular: {titularPix || configSalao.nomeSalao}
+                  Titular: {titularFormatado}
                 </span>
               </div>
               <span
@@ -316,119 +315,110 @@ export default function ModalPixAgendamento({ isOpen, onClose, agendamento, onPa
           )}
         </div>
 
-        {/* QR Code e Código Pix Copia e Cola */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '20px', alignItems: 'center', marginBottom: '18px' }}>
-          {/* Card do QR Code */}
-          <div
+        {/* Chave Pix Grande em cor VERDE conforme o nome (Sem QR Code) */}
+        <div
+          style={{
+            background: 'rgba(5, 15, 25, 0.85)',
+            border: '1.5px solid #10b981',
+            borderRadius: '14px',
+            padding: '22px 20px',
+            marginBottom: '18px',
+            textAlign: 'center',
+            boxShadow: '0 8px 24px rgba(16, 185, 129, 0.18)',
+          }}
+        >
+          <span
             style={{
-              background: '#ffffff',
-              padding: '12px',
-              borderRadius: '12px',
-              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.6)',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
+              fontSize: '12px',
+              color: '#94a3b8',
+              textTransform: 'uppercase',
+              fontWeight: 700,
+              letterSpacing: '0.5px',
+              display: 'block',
+              marginBottom: '8px',
             }}
           >
-            {gerando ? (
-              <div style={{ width: '180px', height: '180px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#334155' }}>
-                Gerando QR Code... ⏳
-              </div>
-            ) : qrCodeDataUrl ? (
-              <img src={qrCodeDataUrl} alt="QR Code Pix" style={{ width: '180px', height: '180px', display: 'block' }} />
-            ) : (
-              <div style={{ width: '180px', height: '180px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#ef4444' }}>
-                Chave não definida
-              </div>
-            )}
-            <span style={{ fontSize: '10.5px', color: '#059669', marginTop: '6px', fontWeight: 800, textAlign: 'center' }}>
-              LER QR CODE / CHAVE PIX
-            </span>
-            <small style={{ fontSize: '9px', color: '#64748b', marginTop: '1px', textAlign: 'center' }}>
-              Ao ler repassa a chave PIX
-            </small>
+            🔑 Chave PIX Oficial para Recebimento:
+          </span>
+
+          {/* Chave Pix Grande em cor VERDE */}
+          <div
+            onClick={handleCopiarPix}
+            title="Clique para copiar a Chave Pix"
+            style={{
+              fontSize: '1.85rem',
+              fontWeight: 900,
+              color: '#10b981',
+              letterSpacing: '1px',
+              fontFamily: 'monospace',
+              padding: '12px 22px',
+              background: 'rgba(16, 185, 129, 0.12)',
+              borderRadius: '12px',
+              border: '1.5px dashed #10b981',
+              cursor: 'pointer',
+              userSelect: 'all',
+              wordBreak: 'break-all',
+              display: 'inline-block',
+              margin: '6px 0 10px 0',
+            }}
+          >
+            {chaveAtual || 'Nenhuma chave cadastrada'}
           </div>
 
-          {/* Chave Oficial PIX & Instruções */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '12px', color: '#cbd5e1', fontWeight: 700 }}>
-                🔑 Chave Oficial PIX:
-              </span>
-              <span style={{ fontSize: '10.5px', color: '#10b981', fontWeight: 700 }}>
-                ● Mesma chave cadastrada
-              </span>
-            </div>
+          {/* Conforme o Nome (Titular / Favorecido) */}
+          <div style={{ fontSize: '14px', color: '#cbd5e1', marginBottom: '14px' }}>
+            <span style={{ color: '#94a3b8' }}>Titular / Favorecido: </span>
+            <strong style={{ color: '#34d399', fontSize: '15px' }}>{titularFormatado}</strong>
+          </div>
 
-            <div style={{ position: 'relative' }}>
-              <input
-                type="text"
-                readOnly
-                value={chaveAtual}
-                style={{
-                  width: '100%',
-                  background: '#111827',
-                  border: '1.5px solid #10b981',
-                  borderRadius: '8px',
-                  color: '#34d399',
-                  padding: '12px 14px',
-                  fontSize: '15px',
-                  fontWeight: 800,
-                  fontFamily: 'monospace',
-                  letterSpacing: '0.5px',
-                  boxSizing: 'border-box',
-                }}
-              />
-            </div>
+          <p style={{ margin: '0 0 16px 0', fontSize: '12px', color: '#94a3b8' }}>
+            Copie a chave Pix acima ou envie diretamente no WhatsApp da cliente para transferência imediata.
+          </p>
 
-            <p style={{ margin: 0, fontSize: '11px', color: '#94a3b8' }}>
-              Basta copiar a chave Pix acima ou apontar a câmera para o QR Code para realizar a transferência no seu banco.
-            </p>
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={handleCopiarPix}
+              style={{
+                background: copiado ? '#059669' : '#10b981',
+                color: '#041d14',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '10px 22px',
+                fontSize: '13px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                boxShadow: '0 4px 14px rgba(16, 185, 129, 0.4)',
+                transition: 'all 0.2s',
+              }}
+            >
+              <span>{copiado ? '✓' : '📋'}</span>
+              {copiado ? 'Chave Pix Copiada!' : 'Copiar Chave Pix'}
+            </button>
 
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
-              <button
-                type="button"
-                onClick={handleCopiarPix}
-                style={{
-                  background: copiado ? '#059669' : '#1e293b',
-                  color: '#ffffff',
-                  border: `1px solid ${copiado ? '#34d399' : '#334155'}`,
-                  borderRadius: '8px',
-                  padding: '9px 14px',
-                  fontSize: '12.5px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  transition: 'all 0.2s',
-                }}
-              >
-                <span>{copiado ? '✓' : '📋'}</span>
-                {copiado ? 'Chave Pix Copiada!' : 'Copiar Chave Pix'}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleEnviarWhatsappCobranca}
-                style={{
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                  color: '#ffffff',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  borderRadius: '8px',
-                  padding: '9px 14px',
-                  fontSize: '12.5px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}
-                title="Envia a chave Pix no WhatsApp do cliente"
-              >
-                <span>📲</span> Enviar no WhatsApp do Cliente
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleEnviarWhatsappCobranca}
+              style={{
+                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                color: '#ffffff',
+                border: '1px solid rgba(255, 255, 255, 0.2)',
+                borderRadius: '8px',
+                padding: '10px 22px',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+              }}
+              title="Envia a chave Pix no WhatsApp do cliente"
+            >
+              <span>📲</span> Enviar no WhatsApp do Cliente
+            </button>
           </div>
         </div>
 

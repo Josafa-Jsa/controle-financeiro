@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import pool from '../config/db.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -208,4 +209,141 @@ export function getSalaoUsuario(req, res) {
   }
 
   return res.json({ success: true, salao: null });
+}
+
+// =========================================================================
+// AGENDAMENTOS COMPARTILHADOS POR SALÃO (MySQL + fallback JSON)
+// Todos os usuários vinculados ao mesmo salão veem todos os agendamentos
+// =========================================================================
+const AGENDAMENTOS_SALAO_FILE = path.resolve(__dirname, '../../data/salao_agendamentos.json');
+let tabelaSalaoAgdGarantida = false;
+
+async function garantirTabelaSalaoAgendamentos() {
+  if (tabelaSalaoAgdGarantida) return true;
+  try {
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS salao_agendamentos (
+        id VARCHAR(120) PRIMARY KEY,
+        salao_id VARCHAR(120) NOT NULL,
+        payload_json LONGTEXT NOT NULL,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_salao_agd_salao (salao_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+    tabelaSalaoAgdGarantida = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function lerAgdArquivo() {
+  try {
+    if (fs.existsSync(AGENDAMENTOS_SALAO_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(AGENDAMENTOS_SALAO_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {}
+  return {};
+}
+
+function salvarAgdArquivo(mapa) {
+  try {
+    const dir = path.dirname(AGENDAMENTOS_SALAO_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(AGENDAMENTOS_SALAO_FILE, JSON.stringify(mapa, null, 2), 'utf8');
+  } catch {}
+}
+
+export async function listarAgendamentosSalao(req, res) {
+  const salaoId = String(req.params.salaoId || 'salao_principal').trim();
+  const dbOk = await garantirTabelaSalaoAgendamentos();
+  if (dbOk) {
+    try {
+      const [rows] = await pool.query(
+        'SELECT id, payload_json FROM salao_agendamentos WHERE salao_id = ? ORDER BY updated_at DESC LIMIT 2000',
+        [salaoId]
+      );
+      const lista = rows.map((r) => {
+        try {
+          return { ...JSON.parse(r.payload_json || '{}'), id: r.id, salaoId };
+        } catch {
+          return { id: r.id, salaoId };
+        }
+      });
+      return res.json({ success: true, agendamentos: lista });
+    } catch (err) {
+      console.warn('[SalaoAgd] Fallback arquivo ao listar:', err.message);
+    }
+  }
+  const mapa = lerAgdArquivo();
+  return res.json({ success: true, agendamentos: Array.isArray(mapa[salaoId]) ? mapa[salaoId] : [] });
+}
+
+export async function salvarAgendamentoSalao(req, res) {
+  const salaoId = String(req.params.salaoId || req.body?.salaoId || 'salao_principal').trim();
+  const itens = Array.isArray(req.body?.agendamentos)
+    ? req.body.agendamentos
+    : req.body && typeof req.body === 'object'
+    ? [req.body]
+    : [];
+
+  if (itens.length === 0) {
+    return res.status(400).json({ success: false, error: 'Agendamento inválido.' });
+  }
+
+  const normalizados = itens.map((it) => ({
+    ...it,
+    id: String(it.id || `AGD-${Date.now()}-${Math.floor(Math.random() * 1000)}`),
+    salaoId,
+    atualizadoEm: new Date().toISOString(),
+  }));
+
+  const dbOk = await garantirTabelaSalaoAgendamentos();
+  if (dbOk) {
+    try {
+      for (const item of normalizados) {
+        await pool.query(
+          `INSERT INTO salao_agendamentos (id, salao_id, payload_json)
+           VALUES (?, ?, ?)
+           ON DUPLICATE KEY UPDATE salao_id = VALUES(salao_id), payload_json = VALUES(payload_json)`,
+          [item.id, salaoId, JSON.stringify(item)]
+        );
+      }
+      return res.status(201).json({ success: true, agendamento: normalizados[0], agendamentos: normalizados });
+    } catch (err) {
+      console.warn('[SalaoAgd] Fallback arquivo ao salvar:', err.message);
+    }
+  }
+
+  const mapa = lerAgdArquivo();
+  const atual = Array.isArray(mapa[salaoId]) ? mapa[salaoId] : [];
+  const byId = new Map(atual.map((a) => [a.id, a]));
+  normalizados.forEach((n) => byId.set(n.id, n));
+  mapa[salaoId] = Array.from(byId.values());
+  salvarAgdArquivo(mapa);
+  return res.status(201).json({ success: true, agendamento: normalizados[0], agendamentos: normalizados });
+}
+
+export async function excluirAgendamentoSalao(req, res) {
+  const salaoId = String(req.params.salaoId || 'salao_principal').trim();
+  const id = String(req.params.id || '').trim();
+  if (!id) return res.status(400).json({ success: false, error: 'ID obrigatório.' });
+
+  const dbOk = await garantirTabelaSalaoAgendamentos();
+  if (dbOk) {
+    try {
+      await pool.query('DELETE FROM salao_agendamentos WHERE id = ? AND salao_id = ?', [id, salaoId]);
+      return res.json({ success: true, id });
+    } catch (err) {
+      console.warn('[SalaoAgd] Fallback arquivo ao excluir:', err.message);
+    }
+  }
+
+  const mapa = lerAgdArquivo();
+  if (Array.isArray(mapa[salaoId])) {
+    mapa[salaoId] = mapa[salaoId].filter((a) => a.id !== id);
+    salvarAgdArquivo(mapa);
+  }
+  return res.json({ success: true, id });
 }

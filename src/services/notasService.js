@@ -4,6 +4,15 @@ import { api } from "../api/client";
 import { getUser, isAdmin } from "../auth/auth";
 
 const KEY = "notas_jsa";
+const ADMIN_EMAILS_ALIAS = ["jsa@jsa.com", "jsa.admin@gmail.com", "josafa.santos.jss@gmail.com"];
+
+function _obterEmailsUsuarioNota(u) {
+  const email = String(u?.email || "").trim().toLowerCase();
+  if (u?.isUserAdmin || ADMIN_EMAILS_ALIAS.includes(email)) {
+    return Array.from(new Set([...ADMIN_EMAILS_ALIAS, ...(email ? [email] : [])]));
+  }
+  return email ? [email] : [];
+}
 
 function _resolveUser(provided = null) {
   const u = provided || getUser() || {};
@@ -71,6 +80,7 @@ export function deduplicarListaNotas(lista) {
 // Sincroniza em segundo plano com o banco de dados
 export async function sincronizarNotasDoServidor(customUser = null) {
   const u = _resolveUser(customUser);
+  const emailsPermitidos = _obterEmailsUsuarioNota(u);
   try {
     const params = { user_email: u.email, user_id: u.id };
     const resp = await api.get("/notas", {
@@ -80,20 +90,34 @@ export async function sincronizarNotasDoServidor(customUser = null) {
         'x-user-id': u.id,
       },
     });
-    if (Array.isArray(resp.data)) {
+    let dadosServidor = Array.isArray(resp.data) ? [...resp.data] : null;
+
+    // Garantia de compatibilidade para Admin: mescla também notas gravadas sob o alias canônico 'jsa@jsa.com'
+    if (dadosServidor && (u.isUserAdmin || ADMIN_EMAILS_ALIAS.includes(u.email)) && u.email !== 'jsa@jsa.com') {
+      try {
+        const respAlias = await api.get("/notas", {
+          params: { user_email: 'jsa@jsa.com' },
+          headers: { 'x-user-email': 'jsa@jsa.com' },
+        });
+        if (Array.isArray(respAlias.data) && respAlias.data.length > 0) {
+          dadosServidor = deduplicarListaNotas([...dadosServidor, ...respAlias.data]);
+        }
+      } catch (_) {}
+    }
+
+    if (Array.isArray(dadosServidor)) {
       const currentList = safeParse(localStorage.getItem(KEY));
-      const myEmail = (u.email || '').trim().toLowerCase();
       const myId = u.id ? String(u.id).trim() : '';
 
       const otherUsersNotas = currentList.filter((n) => {
         const nEmail = (n.userEmail || n.user_email || '').trim().toLowerCase();
         const nId = n.userId || n.user_id ? String(n.userId || n.user_id).trim() : '';
-        if (myEmail && nEmail && nEmail === myEmail) return false;
+        if (nEmail && emailsPermitidos.includes(nEmail)) return false;
         if (myId && nId && nId === myId) return false;
         return true;
       });
 
-      const listaMesclada = deduplicarListaNotas([...otherUsersNotas, ...resp.data]);
+      const listaMesclada = deduplicarListaNotas([...otherUsersNotas, ...dadosServidor]);
       persist(listaMesclada);
       return listarNotas(u);
     }
@@ -179,17 +203,17 @@ export function listarNotas(customUser = null) {
   const raw = localStorage.getItem(KEY);
   const list = deduplicarListaNotas(safeParse(raw).map((n) => normalizeNota(n, u)));
 
-  // Cada usuário visualiza apenas as suas próprias notas fiscais
-  const myEmail = (u.email || '').trim().toLowerCase();
+  // Cada usuário visualiza apenas as suas próprias notas fiscais (Admin unifica aliases oficiais)
+  const emailsPermitidos = _obterEmailsUsuarioNota(u);
   const myId = u.id ? String(u.id).trim() : '';
 
-  if (!myEmail && !myId) return [];
+  if (emailsPermitidos.length === 0 && !myId) return [];
 
   const filtradas = list.filter((n) => {
     const notaEmail = (n.userEmail || n.user_email || '').trim().toLowerCase();
     const notaId = n.userId || n.user_id ? String(n.userId || n.user_id).trim() : '';
     
-    if (myEmail && notaEmail && notaEmail === myEmail) return true;
+    if (notaEmail && emailsPermitidos.includes(notaEmail)) return true;
     if (myId && notaId && notaId === myId) return true;
 
     return false;

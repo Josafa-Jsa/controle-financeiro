@@ -154,7 +154,7 @@ export default function ModalCadastrarFuncao({
       <ModalPortal>
         <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
           <div
-            className="modal-box modal-md"
+            className="modal-box modal-md rh-modal-fit"
             onClick={(e) => e.stopPropagation()}
             style={{
               maxWidth: '660px',

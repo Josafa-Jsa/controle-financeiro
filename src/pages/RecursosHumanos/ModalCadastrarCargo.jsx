@@ -12,7 +12,13 @@ const NIVEIS_HIERARQUICOS = [
   'Diretoria',
 ];
 
-const CARGAS_HORARIAS = ['44h Semanais', '40h Semanais', '36h Semanais', '30h Semanais', '20h Semanais'];
+const CARGAS_HORARIAS = [
+  '40h Semanais (Escala 5x2)',
+  '36h Semanais (Escala 5x2)',
+  '30h Semanais (Escala 5x2)',
+  '20h Semanais',
+  '44h Semanais (Legado)',
+];
 
 export default function ModalCadastrarCargo({
   isOpen,
@@ -23,7 +29,7 @@ export default function ModalCadastrarCargo({
   const [formData, setFormData] = useState({
     nome: '',
     nivel: 'Operacional',
-    cargaHoraria: '44h Semanais',
+    cargaHoraria: '40h Semanais (Escala 5x2)',
     salarioBase: '',
     requisitos: '',
     status: 'Ativo',
@@ -36,7 +42,7 @@ export default function ModalCadastrarCargo({
       setFormData({
         nome: cargoEdicao.nome || '',
         nivel: cargoEdicao.nivel || 'Operacional',
-        cargaHoraria: cargoEdicao.cargaHoraria || '44h Semanais',
+        cargaHoraria: cargoEdicao.cargaHoraria || '40h Semanais (Escala 5x2)',
         salarioBase: cargoEdicao.salarioBase || '',
         requisitos: cargoEdicao.requisitos || '',
         status: cargoEdicao.status || 'Ativo',
@@ -45,7 +51,7 @@ export default function ModalCadastrarCargo({
       setFormData({
         nome: '',
         nivel: 'Operacional',
-        cargaHoraria: '44h Semanais',
+        cargaHoraria: '40h Semanais (Escala 5x2)',
         salarioBase: '',
         requisitos: '',
         status: 'Ativo',
@@ -86,7 +92,7 @@ export default function ModalCadastrarCargo({
     <ModalPortal>
     <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
       <div
-        className="modal-box modal-md"
+        className="modal-box modal-md rh-modal-fit"
         onClick={(e) => e.stopPropagation()}
         style={{
           maxWidth: '560px',

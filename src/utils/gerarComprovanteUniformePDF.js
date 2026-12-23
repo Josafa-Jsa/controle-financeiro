@@ -3,13 +3,16 @@ import autoTable from 'jspdf-autotable';
 import { gerarQRCodeParaDocumento } from './qrCodeService.js';
 import { gerarProximoNumeroUniforme } from '../services/uniformesService.js';
 
-export async function gerarComprovanteUniformePDF(dadosEntrega, qrDataUrlParam = null) {
+export async function gerarComprovanteUniformePDF(dadosEntrega = {}, qrDataUrlParam = null) {
+  const modoEmBranco = Boolean(dadosEntrega.modoEmBranco);
   let qrCodeDataUrl = qrDataUrlParam;
   const docId = (dadosEntrega.numero && String(dadosEntrega.numero).toUpperCase().startsWith('UNIFI-'))
     ? dadosEntrega.numero
     : (dadosEntrega.id && String(dadosEntrega.id).toUpperCase().startsWith('UNIFI-'))
     ? dadosEntrega.id
     : gerarProximoNumeroUniforme();
+
+  const protocoloDoc = dadosEntrega.protocoloFicha || dadosEntrega.protocolo || `FU-${new Date().getFullYear()}-00001`;
 
   if (!qrCodeDataUrl) {
     try {
@@ -19,6 +22,9 @@ export async function gerarComprovanteUniformePDF(dadosEntrega, qrDataUrlParam =
         id: docId,
         numero: docId,
         extra: {
+          protocolo: protocoloDoc,
+          registro: docId,
+          modoEmBranco,
           colaborador: dadosEntrega.nome,
           matricula: dadosEntrega.matricula,
           departamento: dadosEntrega.departamento,
@@ -61,7 +67,6 @@ export async function gerarComprovanteUniformePDF(dadosEntrega, qrDataUrlParam =
   doc.text('TERMO OFICIAL DE ENTREGA E RETIRADA DE UNIFORME PROFISSIONAL', margin + 6, currentY + 13.5);
 
   const dataAtual = new Date().toLocaleString('pt-BR');
-  const protocoloDoc = dadosEntrega.protocoloFicha || dadosEntrega.protocolo || `FU-${new Date().getFullYear()}-00001`;
   doc.setFontSize(7.2);
   doc.setTextColor(56, 189, 248);
   doc.text(`PROTOCOLO FICHA: ${protocoloDoc}  |  REGISTRO: ${docId}  |  EMISSÃO: ${dataAtual}`, margin + 6, currentY + 21);
@@ -86,13 +91,27 @@ export async function gerarComprovanteUniformePDF(dadosEntrega, qrDataUrlParam =
   doc.text('RECIBO E DECLARAÇÃO DE RETIRADA DE UNIFORME', pageWidth / 2, currentY, { align: 'center' });
   currentY += 6;
 
-  // Extração limpa dos dados (se em branco, mantém vazio sem linhas de underline)
-  const valorNome = dadosEntrega.nome && dadosEntrega.nome.trim() ? String(dadosEntrega.nome).toUpperCase() : '';
-  const valorFilial = dadosEntrega.filial && dadosEntrega.filial.trim() ? String(dadosEntrega.filial) : '';
-  const valorMatricula = dadosEntrega.matricula && dadosEntrega.matricula.trim() ? String(dadosEntrega.matricula) : '';
-  const valorFuncao = dadosEntrega.funcao && dadosEntrega.funcao.trim() ? String(dadosEntrega.funcao) : '';
-  const valorDepartamento = dadosEntrega.departamento && dadosEntrega.departamento.trim() ? String(dadosEntrega.departamento) : '';
-  const valorTamanho = dadosEntrega.tamanho && dadosEntrega.tamanho.trim() ? String(dadosEntrega.tamanho) : '';
+  // Extração limpa dos dados (se modoEmBranco ou campo vazio, mantém completamente limpo para preenchimento à caneta)
+  const valorNome = !modoEmBranco && dadosEntrega.nome && dadosEntrega.nome.trim() ? String(dadosEntrega.nome).toUpperCase() : '';
+  const valorFilial = !modoEmBranco && dadosEntrega.filial && dadosEntrega.filial.trim() ? String(dadosEntrega.filial) : '';
+  const valorMatricula = !modoEmBranco && dadosEntrega.matricula && dadosEntrega.matricula.trim() ? String(dadosEntrega.matricula) : '';
+  const valorFuncao = !modoEmBranco && dadosEntrega.funcao && dadosEntrega.funcao.trim() ? String(dadosEntrega.funcao) : '';
+  const valorDepartamento = !modoEmBranco && dadosEntrega.departamento && dadosEntrega.departamento.trim() ? String(dadosEntrega.departamento) : '';
+  const valorTamanho = !modoEmBranco && dadosEntrega.tamanho && dadosEntrega.tamanho.trim() ? String(dadosEntrega.tamanho) : '';
+  const valorEstado = modoEmBranco
+    ? '(   ) Novo     (   ) Usado'
+    : String(dadosEntrega.estado || 'Novo').toUpperCase();
+  const valorQuantidade = modoEmBranco
+    ? '_______ peça(s)'
+    : `${dadosEntrega.quantidade || 1} peça(s)`;
+  const valorTipoOp = modoEmBranco
+    ? '(   ) 1ª Entrega   (   ) Troca c/ Devolução'
+    : dadosEntrega.trocaDevolucao
+      ? 'TROCA COM DEVOLUÇÃO DO USADO'
+      : 'PRIMEIRA ENTREGA / REPOSIÇÃO';
+  const valorResponsavel = modoEmBranco
+    ? ''
+    : String(dadosEntrega.responsavel || 'Operador / Encarregado');
 
   // 3. Tabela com Dados do Colaborador (Larguras exatas evitando qualquer quebra de palavra)
   // Colunas: Label (38mm) + Valor (55mm) + Label (35mm) + Valor (58mm) = 186mm
@@ -165,17 +184,17 @@ export async function gerarComprovanteUniformePDF(dadosEntrega, qrDataUrlParam =
         { content: 'Tamanho:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105], fontSize: 8.5 } },
         { content: valorTamanho, styles: { textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 9 } },
         { content: 'Estado da Peça:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105], fontSize: 8.5 } },
-        { content: String(dadosEntrega.estado || 'Novo').toUpperCase(), styles: { textColor: dadosEntrega.estado === 'Novo' ? [16, 185, 129] : [217, 119, 6], fontStyle: 'bold', fontSize: 9 } },
+        { content: valorEstado, styles: { textColor: modoEmBranco ? [51, 65, 85] : (dadosEntrega.estado === 'Novo' ? [16, 185, 129] : [217, 119, 6]), fontStyle: 'bold', fontSize: modoEmBranco ? 8.2 : 9 } },
       ],
       [
         { content: 'Quantidade Entregue:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105], fontSize: 8.5 } },
-        { content: `${dadosEntrega.quantidade || 1} peça(s)`, styles: { textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 8.5 } },
+        { content: valorQuantidade, styles: { textColor: [15, 23, 42], fontStyle: 'bold', fontSize: 8.5 } },
         { content: 'Tipo de Operação:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105], fontSize: 8.5 } },
-        { content: dadosEntrega.trocaDevolucao ? 'TROCA COM DEVOLUÇÃO DO USADO' : 'PRIMEIRA ENTREGA / REPOSIÇÃO', styles: { textColor: [15, 23, 42], fontSize: 8.5 } },
+        { content: valorTipoOp, styles: { textColor: [15, 23, 42], fontSize: modoEmBranco ? 7.8 : 8.5 } },
       ],
       [
         { content: 'Responsável pela Entrega:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105], fontSize: 8.5 } },
-        { content: String(dadosEntrega.responsavel || 'Operador / Encarregado'), colSpan: 3, styles: { textColor: [15, 23, 42], fontSize: 8.5 } },
+        { content: valorResponsavel, colSpan: 3, styles: { textColor: [15, 23, 42], fontSize: 8.5 } },
       ],
     ],
     styles: {
@@ -304,9 +323,24 @@ export async function gerarComprovanteUniformePDF(dadosEntrega, qrDataUrlParam =
     currentY += boxHeightTermo + 4;
   }
 
-  // 6.3. Informativo Manual / Observações Administrativas
+  // 6.3. Informativo Manual / Observações Administrativas (ou espaço pautado em branco para caneta)
   const infoManualTexto = String(dadosEntrega.informativoManual || dadosEntrega.observacoes || '').trim();
-  if (infoManualTexto && infoManualTexto.length > 0) {
+  if (modoEmBranco) {
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(148, 163, 184);
+    doc.roundedRect(margin, currentY, contentWidth, 24, 1.5, 1.5, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(30, 41, 59);
+    doc.text('OBSERVAÇÕES / ANOTAÇÕES MANUAIS:', margin + 4, currentY + 4.8);
+
+    doc.setDrawColor(203, 213, 225);
+    doc.line(margin + 4, currentY + 12, margin + contentWidth - 4, currentY + 12);
+    doc.line(margin + 4, currentY + 19, margin + contentWidth - 4, currentY + 19);
+
+    currentY += 28;
+  } else if (infoManualTexto && infoManualTexto.length > 0) {
     const splitInfo = doc.splitTextToSize(infoManualTexto, contentWidth - 8);
     const boxHeightInfo = 8 + splitInfo.length * 3.6;
 
@@ -366,7 +400,12 @@ export async function gerarComprovanteUniformePDF(dadosEntrega, qrDataUrlParam =
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8);
   doc.setTextColor(15, 23, 42);
-  doc.text(String(dadosEntrega.nome || 'Colaborador Beneficiário').toUpperCase(), leftX + colWidth / 2, currentY + 28, { align: 'center' });
+  doc.text(
+    modoEmBranco ? 'COLABORADOR BENEFICIÁRIO' : String(dadosEntrega.nome || 'Colaborador Beneficiário').toUpperCase(),
+    leftX + colWidth / 2,
+    currentY + 28,
+    { align: 'center' }
+  );
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);

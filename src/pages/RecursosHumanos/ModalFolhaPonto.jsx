@@ -11,7 +11,7 @@ import '../../components/Visual Geral do Sistema/modal.css';
 const DIAS_SEMANA_NOMES = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const TIPOS_DIA = [
   { value: 'NORMAL', label: 'Dia Normal (Útil)' },
-  { value: 'SABADO', label: 'Sábado' },
+  { value: 'SABADO', label: 'Sábado (Folga 5x2)' },
   { value: 'DOMINGO', label: 'Domingo (DSR)' },
   { value: 'FERIADO', label: 'Feriado' },
   { value: 'FOLGA', label: 'Folga Compensatória' },
@@ -237,17 +237,22 @@ export default function ModalFolhaPonto({
       let he60 = 0;
       let he110 = 0;
 
-      const isDomingoOuFeriado = l.tipoDia === 'DOMINGO' || l.tipoDia === 'FERIADO' || l.tipoDia === 'FOLGA';
+      // Escala 5x2: Segunda a Sexta = 8h/dia (40h/sem). Sábado, Domingo, Feriado e Folga = 0h normal (adicional se trabalhado)
+      const isFolgaOuFeriado =
+        l.tipoDia === 'SABADO' ||
+        l.tipoDia === 'DOMINGO' ||
+        l.tipoDia === 'FERIADO' ||
+        l.tipoDia === 'FOLGA';
 
-      if (isDomingoOuFeriado) {
-        // Domingos e feriados: 100% / 110% de adicional
+      if (isFolgaOuFeriado) {
+        // Sábados (Folga 5x2), Domingos (DSR) e Feriados: 100% / 110% de adicional (ou 60% se selecionado)
         if (l.aliquotaHE === '60%') {
           he60 = minutosTrabalhados;
         } else {
           he110 = minutosTrabalhados;
         }
       } else {
-        // Dias normais e sábados: carga padrão 8h (480min)
+        // Dias úteis (Seg a Sex — Escala 5x2): carga padrão 8h (480min)
         if (minutosTrabalhados <= 480) {
           minutosNormais = minutosTrabalhados;
         } else {
@@ -281,9 +286,9 @@ export default function ModalFolhaPonto({
 
     const totalHEMinutos = totalMinutosExtras60 + totalMinutosExtras110;
 
-    // Estimativa de valor financeiro em R$ (base 220h mensais padrão CLT)
+    // Estimativa de valor financeiro em R$ (base 200h mensais — Escala 5x2 / 40h semanais)
     const salario = parseFloat(colaboradorAtual?.salario) || 0;
-    const valorHoraNormal = salario > 0 ? salario / 220 : 0;
+    const valorHoraNormal = salario > 0 ? salario / 200 : 0;
     const valorHE60 = valorHoraNormal * 1.6 * (totalMinutosExtras60 / 60);
     const valorHE110 = valorHoraNormal * 2.1 * (totalMinutosExtras110 / 60);
     const valorTotalHE = valorHE60 + valorHE110;
@@ -447,12 +452,12 @@ export default function ModalFolhaPonto({
     <ModalPortal>
     <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
       <div
-        className="modal-box modal-xl"
+        className="modal-box modal-xl rh-modal-fit"
         onClick={(e) => e.stopPropagation()}
         style={{
-          maxWidth: '1260px',
+          maxWidth: 'min(1380px, 97vw)',
           width: '97vw',
-          maxHeight: '95vh',
+          maxHeight: '94vh',
           background: '#0b1120',
           border: '1px solid #1e293b',
           boxShadow: '0 20px 60px rgba(0, 0, 0, 0.85), 0 0 30px rgba(245, 158, 11, 0.25)',
@@ -466,26 +471,28 @@ export default function ModalFolhaPonto({
         <div
           style={{
             background: 'linear-gradient(135deg, #451a03 0%, #0f172a 100%)',
-            padding: '16px 24px',
+            padding: '14px 20px',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '12px',
             borderBottom: '1px solid #fbbf24',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <span style={{ fontSize: '28px' }}>⏱️</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+            <span style={{ fontSize: '26px', flexShrink: 0 }}>⏱️</span>
             <div>
-              <h2 style={{ margin: 0, color: '#ffffff', fontSize: '19px', fontWeight: 800 }}>
-                Folha de Ponto & Cartão de Ponto Digital
+              <h2 style={{ margin: 0, color: '#ffffff', fontSize: '18px', fontWeight: 800 }}>
+                Folha de Ponto & Cartão de Ponto Digital (Escala 5x2)
               </h2>
               <span style={{ color: '#fde68a', fontSize: '12px', fontWeight: 600 }}>
-                Carga Diária: 8 Horas • Apuração de Horas Extras a 60% e 110% • Emissão com Assinatura do Colaborador
+                Escala 5x2 • Carga Diária: 8 Horas (40h/sem) • Apuração de Horas Extras a 60% e 110%
               </span>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             {colaboradorAtual && (
               <button
                 type="button"
@@ -504,6 +511,7 @@ export default function ModalFolhaPonto({
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
+                  whiteSpace: 'nowrap',
                   boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
                   transition: 'all 0.2s',
                 }}
@@ -528,6 +536,7 @@ export default function ModalFolhaPonto({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '6px',
+                whiteSpace: 'nowrap',
               }}
             >
               <span>🖨️</span> Imprimir
@@ -985,7 +994,7 @@ export default function ModalFolhaPonto({
                 }}
               >
                 <span style={{ fontSize: '11px', color: '#fbbf24', textTransform: 'uppercase', fontWeight: 800, display: 'block' }}>
-                  🚀 Horas Extras 110% (Dom / Feriados)
+                  🚀 Horas Extras 110% (Sáb / Dom / Feriados)
                 </span>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginTop: '2px' }}>
                   <span style={{ fontSize: '19px', fontWeight: 900, color: '#fbbf24' }}>
@@ -1027,16 +1036,19 @@ export default function ModalFolhaPonto({
             {/* CORPO: PLANILHA FOLHA PONTO */}
             <div
               ref={printAreaRef}
+              className="rh-table-scroll"
               style={{
                 flex: 1,
                 overflowY: 'auto',
-                padding: '16px 24px',
+                overflowX: 'auto',
+                padding: '12px 16px',
                 background: '#070c18',
               }}
             >
               <table
                 style={{
                   width: '100%',
+                  minWidth: '1080px',
                   borderCollapse: 'collapse',
                   fontSize: '12px',
                   color: '#f1f5f9',
@@ -1052,8 +1064,8 @@ export default function ModalFolhaPonto({
                       zIndex: 10,
                     }}
                   >
-                    <th style={{ padding: '10px 8px', textAlign: 'center', width: '90px' }}>Dia</th>
-                    <th style={{ padding: '10px 8px', textAlign: 'left', minWidth: '130px' }}>Tipo do Dia</th>
+                    <th style={{ padding: '10px 6px', textAlign: 'center', width: '78px' }}>Dia</th>
+                    <th style={{ padding: '10px 6px', textAlign: 'left', minWidth: '155px' }}>Tipo do Dia</th>
                     <th style={{ padding: '10px 6px', textAlign: 'center', width: '95px', color: '#38bdf8' }}>1ª Entrada</th>
                     <th style={{ padding: '10px 6px', textAlign: 'center', width: '95px', color: '#cbd5e1' }}>Saída Almoço</th>
                     <th style={{ padding: '10px 6px', textAlign: 'center', width: '95px', color: '#cbd5e1' }}>Retorno Almoço</th>
@@ -1138,6 +1150,8 @@ export default function ModalFolhaPonto({
                               color:
                                 l.tipoDia === 'DOMINGO'
                                   ? '#fca5a5'
+                                  : l.tipoDia === 'SABADO'
+                                  ? '#fde68a'
                                   : l.tipoDia === 'FERIADO'
                                   ? '#fde68a'
                                   : l.tipoDia === 'FOLGA'
@@ -1255,7 +1269,7 @@ export default function ModalFolhaPonto({
 
                         {/* Base Diária (8h) */}
                         <td style={{ padding: '6px 8px', textAlign: 'center', color: '#64748b', fontSize: '11px' }}>
-                          {l.tipoDia === 'DOMINGO' || l.tipoDia === 'FERIADO' || l.tipoDia === 'FOLGA' ? '0h' : '8h'}
+                          {l.tipoDia === 'SABADO' || l.tipoDia === 'DOMINGO' || l.tipoDia === 'FERIADO' || l.tipoDia === 'FOLGA' ? '0h' : '8h'}
                         </td>
 
                         {/* H.E. 60% */}

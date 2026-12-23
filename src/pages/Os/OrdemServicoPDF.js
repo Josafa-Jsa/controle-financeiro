@@ -93,7 +93,7 @@ const gerarPDF = async (dados = {}, termos = "") => {
     doc.setFontSize(8);
     doc.text("CPF/CNPJ: 63.061.124/0001-05", textX, infoY);
     infoY += 3.5;
-    doc.text("Telefone: (65) 98402-7342", textX, infoY);
+    doc.text("Telefone: (65) 92004-0409", textX, infoY);
     infoY += 3.5;
     doc.text("Endereço: Rua Benedito Pereira de Oliveira, n. 3879-W Jd. Monte Líbano, Tangará da Serra - MT", textX, infoY);
     infoY += 3.5;
@@ -117,7 +117,7 @@ const gerarPDF = async (dados = {}, termos = "") => {
         },
       }, { width: 140, margin: 1 });
       qrDataUrl = qrRes?.dataUrl || null;
-    } catch (_) {}
+    } catch (_) { }
 
     if (qrDataUrl) {
       try {

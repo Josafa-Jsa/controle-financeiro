@@ -1,81 +1,39 @@
 [
   {
-    "id": 6,
-    "codigo": "000006",
-    "codigoConta": "000006",
-    "userEmail": "jsa@jsa.com",
-    "userId": "9773",
-    "tipo": "Pagar",
-    "descricao": "SYS_Liberação e Manutenção",
-    "observacao": "Fatura de Liberação e Manutenção Mensal",
-    "valor": 10,
-    "vencimento": "2026-08-05",
-    "status": "Pendente",
-    "referenciaTipo": null,
-    "referenciaId": null,
-    "baixas": [],
-    "createdAt": "2026-09-15T02:52:21.136Z",
-    "updatedAt": "2026-09-15T02:52:21.136Z",
-    "dataPagamento": "2026-09-04"
-  },
-  {
-    "id": 12,
-    "codigo": "737275",
-    "codigoConta": "737275",
-    "userEmail": "symoncruz48@outlook.com",
-    "userId": "2",
-    "tipo": "Receber",
-    "descricao": "serviços",
-    "observacao": "",
-    "valor": 700,
-    "vencimento": "2026-09-03",
-    "status": "Pago",
-    "referenciaTipo": null,
-    "referenciaId": null,
-    "baixas": [],
-    "createdAt": "2026-09-10T12:32:59.153Z",
-    "updatedAt": "2026-09-10T12:32:59.153Z"
-  },
-  {
-    "id": 9,
-    "codigo": "785291",
-    "codigoConta": "785291",
-    "userEmail": "symoncruz48@outlook.com",
-    "userId": "2",
-    "tipo": "Receber",
-    "descricao": "SUHAI",
-    "observacao": "",
-    "valor": 1000,
-    "vencimento": "2026-09-10",
-    "status": "Pago",
-    "referenciaTipo": null,
-    "referenciaId": null,
-    "baixas": [],
-    "createdAt": "2026-09-10T12:32:59.350Z",
-    "updatedAt": "2026-09-10T12:32:59.350Z"
-  },
-  {
     "id": 8,
-    "codigo": "701263",
-    "codigoConta": "701263",
+    "codigo": "000008",
+    "codigoConta": "000008",
     "userEmail": "symoncruz48@outlook.com",
     "userId": "2",
     "tipo": "Receber",
     "descricao": "bico de vigia",
     "observacao": "",
-    "valor": 120,
+    "valor": 0,
     "vencimento": "2026-09-15",
-    "status": "Pendente",
+    "status": "Pago",
     "referenciaTipo": null,
     "referenciaId": null,
-    "baixas": [],
-    "createdAt": "2026-09-10T12:32:59.451Z",
-    "updatedAt": "2026-09-10T12:32:59.451Z"
+    "baixas": [
+      {
+        "valor": 120,
+        "data": "2026-12-16T00:00:00.000Z",
+        "obs": "Pagamento Total (Quitação)"
+      }
+    ],
+    "createdAt": "2026-12-16T22:12:49.451Z",
+    "updatedAt": "2026-12-16T22:12:49.451Z",
+    "valorOriginal": 120,
+    "editada": false,
+    "origem": null,
+    "notaFiscalId": null,
+    "cliente": null,
+    "filial": null,
+    "dataPagamento": "2026-12-16"
   },
   {
     "id": 1788552268422,
-    "codigo": "771090",
-    "codigoConta": "771090",
+    "codigo": "268422",
+    "codigoConta": "268422",
     "userEmail": "bigalexgustavo@gmail.com",
     "userId": "6",
     "tipo": "Receber",
@@ -87,13 +45,13 @@
     "referenciaTipo": "nota",
     "referenciaId": "6",
     "baixas": [],
-    "createdAt": "2026-09-10T12:53:02.388Z",
-    "updatedAt": "2026-09-10T12:53:02.388Z"
+    "createdAt": "2026-12-23T18:27:05.268Z",
+    "updatedAt": "2026-12-23T18:27:05.268Z"
   },
   {
     "id": 1788552268468,
-    "codigo": "561080",
-    "codigoConta": "561080",
+    "codigo": "268468",
+    "codigoConta": "268468",
     "userEmail": "bigalexgustavo@gmail.com",
     "userId": "6",
     "tipo": "Receber",
@@ -105,13 +63,13 @@
     "referenciaTipo": "nota",
     "referenciaId": "2",
     "baixas": [],
-    "createdAt": "2026-09-10T12:53:02.384Z",
-    "updatedAt": "2026-09-10T12:53:02.384Z"
+    "createdAt": "2026-12-23T18:27:05.251Z",
+    "updatedAt": "2026-12-23T18:27:05.251Z"
   },
   {
     "id": 1788552268518,
-    "codigo": "118190",
-    "codigoConta": "118190",
+    "codigo": "268518",
+    "codigoConta": "268518",
     "userEmail": "bigalexgustavo@gmail.com",
     "userId": "6",
     "tipo": "Receber",
@@ -123,8 +81,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "3",
     "baixas": [],
-    "createdAt": "2026-09-10T12:53:02.243Z",
-    "updatedAt": "2026-09-10T12:53:02.243Z"
+    "createdAt": "2026-12-23T18:27:05.234Z",
+    "updatedAt": "2026-12-23T18:27:05.234Z"
   },
   {
     "id": 1788555489610,
@@ -141,8 +99,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "2",
     "baixas": [],
-    "createdAt": "2026-11-27T22:35:28.675Z",
-    "updatedAt": "2026-11-27T22:35:28.675Z",
+    "createdAt": "2026-12-23T18:27:05.235Z",
+    "updatedAt": "2026-12-23T18:27:05.235Z",
     "dataPagamento": "2026-09-11",
     "editada": false,
     "exclusaoPendente": false,
@@ -169,8 +127,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "3",
     "baixas": [],
-    "createdAt": "2026-11-27T22:35:28.670Z",
-    "updatedAt": "2026-11-27T22:35:28.670Z",
+    "createdAt": "2026-12-23T18:27:05.233Z",
+    "updatedAt": "2026-12-23T18:27:05.233Z",
     "valorOriginal": 50,
     "editada": false,
     "origem": "Nota Fiscal",
@@ -194,8 +152,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "1",
     "baixas": [],
-    "createdAt": "2026-11-27T22:35:28.681Z",
-    "updatedAt": "2026-11-27T22:35:28.681Z",
+    "createdAt": "2026-12-23T18:27:05.263Z",
+    "updatedAt": "2026-12-23T18:27:05.263Z",
     "valorOriginal": 128.18,
     "editada": false,
     "origem": "Nota Fiscal",
@@ -219,8 +177,8 @@
     "referenciaTipo": null,
     "referenciaId": null,
     "baixas": [],
-    "createdAt": "2026-11-27T22:35:28.676Z",
-    "updatedAt": "2026-11-27T22:35:28.676Z",
+    "createdAt": "2026-12-23T18:27:05.252Z",
+    "updatedAt": "2026-12-23T18:27:05.252Z",
     "valorOriginal": 22.8,
     "editada": false,
     "origem": null,
@@ -244,8 +202,8 @@
     "referenciaTipo": null,
     "referenciaId": null,
     "baixas": [],
-    "createdAt": "2026-11-27T22:35:28.689Z",
-    "updatedAt": "2026-11-27T22:35:28.689Z",
+    "createdAt": "2026-12-23T18:27:05.264Z",
+    "updatedAt": "2026-12-23T18:27:05.264Z",
     "valorOriginal": 41.8,
     "editada": false,
     "origem": null,
@@ -253,24 +211,6 @@
     "cliente": null,
     "filial": null,
     "dataPagamento": "2026-09-11"
-  },
-  {
-    "id": 1788618131083,
-    "codigo": "582425",
-    "codigoConta": "582425",
-    "userEmail": "jsa@jsa.com",
-    "userId": "16335",
-    "tipo": "Pagar",
-    "descricao": "SYS_Liberação e Manutenção",
-    "observacao": "Fatura de Liberação e Manutenção Mensal do Sistema",
-    "valor": 10,
-    "vencimento": "2026-09-05",
-    "status": "Pendente",
-    "referenciaTipo": null,
-    "referenciaId": null,
-    "baixas": [],
-    "createdAt": "2026-09-05T14:22:11.406Z",
-    "updatedAt": "2026-09-05T14:22:11.406Z"
   },
   {
     "id": 1788973230860,
@@ -298,50 +238,14 @@
         "obs": "Pagamento Parcial"
       }
     ],
-    "createdAt": "2026-09-10T18:43:43.063Z",
-    "updatedAt": "2026-11-16T14:53:45.501Z",
+    "createdAt": "2026-12-16T20:42:42.704Z",
+    "updatedAt": "2026-12-16T20:42:42.704Z",
     "valorOriginal": 6930,
     "editada": false,
     "origem": null,
     "notaFiscalId": null,
     "cliente": null,
     "filial": null
-  },
-  {
-    "id": 11,
-    "codigo": "138766",
-    "codigoConta": "138766",
-    "userEmail": "symoncruz48@outlook.com",
-    "userId": "2",
-    "tipo": "Pagar",
-    "descricao": "SYS_Liberação e Manutenção",
-    "observacao": "Fatura de Liberação e Manutenção Mensal do Sistema",
-    "valor": 10,
-    "vencimento": "2026-09-05",
-    "status": "Pendente",
-    "referenciaTipo": null,
-    "referenciaId": null,
-    "baixas": [],
-    "createdAt": "2026-09-10T12:32:59.154Z",
-    "updatedAt": "2026-09-10T12:32:59.154Z"
-  },
-  {
-    "id": 10,
-    "codigo": "248612",
-    "codigoConta": "248612",
-    "userEmail": "symoncruz48@outlook.com",
-    "userId": "1",
-    "tipo": "Pagar",
-    "descricao": "SYS_Liberação e Manutenção",
-    "observacao": "Fatura de Liberação e Manutenção Mensal",
-    "valor": 10,
-    "vencimento": "2026-08-05",
-    "status": "Pendente",
-    "referenciaTipo": null,
-    "referenciaId": null,
-    "baixas": [],
-    "createdAt": "2026-09-10T12:32:59.126Z",
-    "updatedAt": "2026-09-10T12:32:59.126Z"
   },
   {
     "id": 1,
@@ -358,13 +262,13 @@
     "referenciaTipo": null,
     "referenciaId": null,
     "baixas": [],
-    "createdAt": "2026-11-25T13:01:29.049Z",
-    "updatedAt": "2026-11-25T13:01:29.049Z"
+    "createdAt": "2026-12-17T15:32:42.790Z",
+    "updatedAt": "2026-12-17T15:32:42.790Z"
   },
   {
     "id": 1789764863814,
-    "codigo": "948519",
-    "codigoConta": "948519",
+    "codigo": "863814",
+    "codigoConta": "863814",
     "userEmail": "intelbraslemes@gmail.com",
     "userId": "3",
     "tipo": "Receber",
@@ -375,15 +279,9 @@
     "status": "Pago",
     "referenciaTipo": "nota",
     "referenciaId": "1788555489642",
-    "baixas": [
-      {
-        "valor": 50,
-        "data": "2026-10-06T00:00:00.000Z",
-        "obs": "Pagamento Total (Quitação)"
-      }
-    ],
-    "createdAt": "2026-09-18T20:54:23.814Z",
-    "updatedAt": "2026-10-06T19:19:55.323Z",
+    "baixas": [],
+    "createdAt": "2026-12-23T18:27:05.289Z",
+    "updatedAt": "2026-12-23T18:27:05.289Z",
     "valorOriginal": 50,
     "editada": false,
     "origem": "Nota Fiscal",
@@ -394,8 +292,8 @@
   },
   {
     "id": 1790080124972,
-    "codigo": "791817",
-    "codigoConta": "791817",
+    "codigo": "124972",
+    "codigoConta": "124972",
     "userEmail": "intelbraslemes@gmail.com",
     "userId": "3",
     "tipo": "Receber",
@@ -406,15 +304,9 @@
     "status": "Pago",
     "referenciaTipo": "nota",
     "referenciaId": "1788555489643",
-    "baixas": [
-      {
-        "valor": 24.6,
-        "data": "2026-10-06T00:00:00.000Z",
-        "obs": "Pagamento Total (Quitação)"
-      }
-    ],
-    "createdAt": "2026-09-22T12:28:44.972Z",
-    "updatedAt": "2026-10-06T19:20:02.857Z",
+    "baixas": [],
+    "createdAt": "2026-12-23T18:27:05.294Z",
+    "updatedAt": "2026-12-23T18:27:05.294Z",
     "valorOriginal": 24.6,
     "editada": false,
     "origem": "Nota Fiscal",
@@ -422,24 +314,6 @@
     "cliente": null,
     "filial": "Filial 4",
     "dataPagamento": "2026-10-06"
-  },
-  {
-    "id": 1790878307803,
-    "codigo": "794480",
-    "codigoConta": "794480",
-    "userEmail": "jsa@jsa.com",
-    "userId": "16375",
-    "tipo": "Pagar",
-    "descricao": "SYS_Liberação e Manutenção",
-    "observacao": "Fatura de Liberação e Manutenção Mensal do Sistema",
-    "valor": 10,
-    "vencimento": "2026-10-05",
-    "status": "Pendente",
-    "referenciaTipo": null,
-    "referenciaId": null,
-    "baixas": [],
-    "createdAt": "2026-10-01T18:11:48.119Z",
-    "updatedAt": "2026-10-01T18:11:48.119Z"
   },
   {
     "id": 1790952178909,
@@ -456,8 +330,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "17",
     "baixas": [],
-    "createdAt": "2026-10-02T14:42:58.954Z",
-    "updatedAt": "2026-10-02T14:42:58.954Z"
+    "createdAt": "2026-12-16T20:42:42.715Z",
+    "updatedAt": "2026-12-16T20:42:42.715Z"
   },
   {
     "id": 1790953135331,
@@ -474,8 +348,8 @@
     "referenciaTipo": null,
     "referenciaId": null,
     "baixas": [],
-    "createdAt": "2026-10-02T14:58:55.374Z",
-    "updatedAt": "2026-10-02T14:58:55.374Z"
+    "createdAt": "2026-12-16T20:42:42.714Z",
+    "updatedAt": "2026-12-16T20:42:42.714Z"
   },
   {
     "id": 1789746884628,
@@ -492,8 +366,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "14",
     "baixas": [],
-    "createdAt": "2026-10-06T15:32:22.039Z",
-    "updatedAt": "2026-10-06T15:32:22.039Z"
+    "createdAt": "2026-12-16T01:25:08.580Z",
+    "updatedAt": "2026-12-16T01:25:08.580Z"
   },
   {
     "id": 1791546193698,
@@ -510,8 +384,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "19",
     "baixas": [],
-    "createdAt": "2026-10-09T11:43:13.744Z",
-    "updatedAt": "2026-10-09T11:43:13.744Z"
+    "createdAt": "2026-12-16T20:42:42.705Z",
+    "updatedAt": "2026-12-16T20:42:42.705Z"
   },
   {
     "id": 1791546239969,
@@ -528,8 +402,8 @@
     "referenciaTipo": null,
     "referenciaId": null,
     "baixas": [],
-    "createdAt": "2026-10-09T11:43:59.996Z",
-    "updatedAt": "2026-10-09T11:43:59.996Z"
+    "createdAt": "2026-12-16T20:42:42.705Z",
+    "updatedAt": "2026-12-16T20:42:42.705Z"
   },
   {
     "id": 1790953201572,
@@ -546,8 +420,8 @@
     "referenciaTipo": null,
     "referenciaId": null,
     "baixas": [],
-    "createdAt": "2026-10-16T00:27:05.374Z",
-    "updatedAt": "2026-10-16T00:27:05.374Z"
+    "createdAt": "2026-12-16T01:25:08.737Z",
+    "updatedAt": "2026-12-16T01:25:08.737Z"
   },
   {
     "id": 1792181375347,
@@ -564,38 +438,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "21",
     "baixas": [],
-    "createdAt": "2026-10-16T20:09:35.398Z",
-    "updatedAt": "2026-10-16T20:09:35.398Z"
-  },
-  {
-    "id": 1792520997275,
-    "codigo": "997275",
-    "codigoConta": "997275",
-    "userEmail": "jsa@jsa.com",
-    "userId": "16377",
-    "tipo": "Pagar",
-    "descricao": "PAULO RIBEIRO",
-    "observacao": "AJUDA AO PAGAMENTO ENTRADA BIKE EETRICA",
-    "valor": 715,
-    "vencimento": "2026-11-12",
-    "status": "Pendente",
-    "referenciaTipo": null,
-    "referenciaId": null,
-    "baixas": [
-      {
-        "valor": 700,
-        "data": "2026-11-06T00:00:00.000Z",
-        "obs": "PAGAMENTO POR PERMUTA"
-      }
-    ],
-    "createdAt": "2026-11-07T16:30:10.747Z",
-    "updatedAt": "2026-11-16T14:55:13.908Z",
-    "valorOriginal": 1415,
-    "editada": false,
-    "origem": null,
-    "notaFiscalId": null,
-    "cliente": null,
-    "filial": null
+    "createdAt": "2026-12-16T20:42:42.726Z",
+    "updatedAt": "2026-12-16T20:42:42.726Z"
   },
   {
     "id": 7,
@@ -630,8 +474,8 @@
     "referenciaTipo": null,
     "referenciaId": null,
     "baixas": [],
-    "createdAt": "2026-10-20T23:28:41.072Z",
-    "updatedAt": "2026-10-20T23:28:41.072Z"
+    "createdAt": "2026-12-16T01:25:08.298Z",
+    "updatedAt": "2026-12-16T01:25:08.298Z"
   },
   {
     "id": 1790338679189,
@@ -648,8 +492,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "16",
     "baixas": [],
-    "createdAt": "2026-10-20T23:28:41.108Z",
-    "updatedAt": "2026-10-20T23:28:41.108Z"
+    "createdAt": "2026-12-16T01:25:08.581Z",
+    "updatedAt": "2026-12-16T01:25:08.581Z"
   },
   {
     "id": 5,
@@ -666,8 +510,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "3",
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:17.966Z",
-    "updatedAt": "2026-10-22T21:37:17.966Z"
+    "createdAt": "2026-12-18T15:35:37.988Z",
+    "updatedAt": "2026-12-18T15:35:37.988Z"
   },
   {
     "id": 1788558000990,
@@ -684,8 +528,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "10",
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:17.972Z",
-    "updatedAt": "2026-10-22T21:37:17.972Z"
+    "createdAt": "2026-12-16T01:25:08.419Z",
+    "updatedAt": "2026-12-16T01:25:08.419Z"
   },
   {
     "id": 1788987390918,
@@ -695,15 +539,15 @@
     "userId": "16353",
     "tipo": "Receber",
     "descricao": "#1-NF 194640 - AUTO POSTO DELCAS",
-    "observacao": "Gerado a partir da Nota Fiscal #194640",
+    "observacao": "Gerado automaticamente a partir da Nota Fiscal #194640 (A Pagar)",
     "valor": 17.73,
-    "vencimento": "2026-09-04",
+    "vencimento": "2026-10-07",
     "status": "Pendente",
     "referenciaTipo": "nota",
     "referenciaId": "12",
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:17.966Z",
-    "updatedAt": "2026-10-22T21:37:17.966Z"
+    "createdAt": "2026-12-16T01:25:08.602Z",
+    "updatedAt": "2026-12-16T01:25:08.602Z"
   },
   {
     "id": 3,
@@ -720,8 +564,8 @@
     "referenciaTipo": null,
     "referenciaId": null,
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:17.961Z",
-    "updatedAt": "2026-10-22T21:37:17.961Z"
+    "createdAt": "2026-12-18T15:35:37.979Z",
+    "updatedAt": "2026-12-18T15:35:37.979Z"
   },
   {
     "id": 2,
@@ -738,8 +582,8 @@
     "referenciaTipo": null,
     "referenciaId": null,
     "baixas": [],
-    "createdAt": "2026-11-24T18:55:49.478Z",
-    "updatedAt": "2026-11-24T18:55:49.478Z"
+    "createdAt": "2026-12-18T15:35:37.980Z",
+    "updatedAt": "2026-12-18T15:35:37.980Z"
   },
   {
     "id": 1788557959422,
@@ -756,8 +600,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "9",
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:17.981Z",
-    "updatedAt": "2026-10-22T21:37:17.981Z"
+    "createdAt": "2026-12-16T01:25:08.421Z",
+    "updatedAt": "2026-12-16T01:25:08.421Z"
   },
   {
     "id": 1788557939757,
@@ -774,8 +618,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "8",
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:17.986Z",
-    "updatedAt": "2026-10-22T21:37:17.986Z"
+    "createdAt": "2026-12-16T01:25:08.426Z",
+    "updatedAt": "2026-12-16T01:25:08.426Z"
   },
   {
     "id": 1788557915814,
@@ -792,8 +636,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "7",
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:17.987Z",
-    "updatedAt": "2026-10-22T21:37:17.987Z"
+    "createdAt": "2026-12-16T01:25:08.432Z",
+    "updatedAt": "2026-12-16T01:25:08.432Z"
   },
   {
     "id": 1788557890401,
@@ -810,8 +654,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "6",
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:17.994Z",
-    "updatedAt": "2026-10-22T21:37:17.994Z"
+    "createdAt": "2026-12-16T01:25:08.447Z",
+    "updatedAt": "2026-12-16T01:25:08.447Z"
   },
   {
     "id": 4,
@@ -828,8 +672,8 @@
     "referenciaTipo": null,
     "referenciaId": null,
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:17.994Z",
-    "updatedAt": "2026-10-22T21:37:17.994Z"
+    "createdAt": "2026-12-18T15:35:37.995Z",
+    "updatedAt": "2026-12-18T15:35:37.995Z"
   },
   {
     "id": 1789747019467,
@@ -846,8 +690,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "15",
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:17.999Z",
-    "updatedAt": "2026-10-22T21:37:17.999Z"
+    "createdAt": "2026-12-16T01:25:08.575Z",
+    "updatedAt": "2026-12-16T01:25:08.575Z"
   },
   {
     "id": 1789498656193,
@@ -864,8 +708,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "13",
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:18.002Z",
-    "updatedAt": "2026-10-22T21:37:18.002Z"
+    "createdAt": "2026-12-16T01:25:08.726Z",
+    "updatedAt": "2026-12-16T01:25:08.726Z"
   },
   {
     "id": 1788888733614,
@@ -882,13 +726,13 @@
     "referenciaTipo": "nota",
     "referenciaId": "11",
     "baixas": [],
-    "createdAt": "2026-10-22T21:37:18.007Z",
-    "updatedAt": "2026-10-22T21:37:18.007Z"
+    "createdAt": "2026-12-16T01:25:08.727Z",
+    "updatedAt": "2026-12-16T01:25:08.727Z"
   },
   {
     "id": 1793386022820,
-    "codigo": "487097",
-    "codigoConta": "487097",
+    "codigo": "022820",
+    "codigoConta": "022820",
     "userEmail": "intelbraslemes@gmail.com",
     "userId": "3",
     "tipo": "Receber",
@@ -899,15 +743,9 @@
     "status": "Pago",
     "referenciaTipo": null,
     "referenciaId": null,
-    "baixas": [
-      {
-        "valor": 50,
-        "data": "2026-11-16T00:00:00.000Z",
-        "obs": "Pagamento Total (Quitação)"
-      }
-    ],
-    "createdAt": "2026-10-30T18:47:02.820Z",
-    "updatedAt": "2026-11-16T12:13:14.458Z",
+    "baixas": [],
+    "createdAt": "2026-12-23T18:27:05.295Z",
+    "updatedAt": "2026-12-23T18:27:05.295Z",
     "valorOriginal": 50,
     "editada": false,
     "origem": null,
@@ -918,8 +756,8 @@
   },
   {
     "id": 1794831331437,
-    "codigo": "217566",
-    "codigoConta": "217566",
+    "codigo": "331437",
+    "codigoConta": "331437",
     "userEmail": "intelbraslemes@gmail.com",
     "userId": "3",
     "tipo": "Receber",
@@ -931,26 +769,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "1788555489644",
     "baixas": [],
-    "createdAt": "2026-11-16T12:14:14.090Z",
-    "updatedAt": "2026-11-16T12:14:14.090Z"
-  },
-  {
-    "id": 1794840795052,
-    "codigo": "464007",
-    "codigoConta": "464007",
-    "userEmail": "jsa@jsa.com",
-    "userId": "16415",
-    "tipo": "Receber",
-    "descricao": "PASSAGEM TGAXNVO PAULO RIBEIRO",
-    "observacao": "PAGAMENTO EFETUADO PARA VIAGEM DO COLABORADOR ARTHUR.",
-    "valor": 20.32,
-    "vencimento": "2026-12-07",
-    "status": "Pendente",
-    "referenciaTipo": null,
-    "referenciaId": null,
-    "baixas": [],
-    "createdAt": "2026-11-16T14:53:15.080Z",
-    "updatedAt": "2026-11-16T14:53:15.080Z"
+    "createdAt": "2026-12-23T18:27:05.297Z",
+    "updatedAt": "2026-12-23T18:27:05.297Z"
   },
   {
     "id": 1795436067698,
@@ -967,8 +787,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "22",
     "baixas": [],
-    "createdAt": "2026-11-23T12:14:27.763Z",
-    "updatedAt": "2026-11-23T12:14:27.763Z"
+    "createdAt": "2026-12-16T20:42:42.737Z",
+    "updatedAt": "2026-12-16T20:42:42.737Z"
   },
   {
     "id": 1791981497287,
@@ -985,8 +805,8 @@
     "referenciaTipo": "nota",
     "referenciaId": "20",
     "baixas": [],
-    "createdAt": "2026-11-24T18:55:49.479Z",
-    "updatedAt": "2026-11-24T18:55:49.479Z"
+    "createdAt": "2026-12-16T01:25:08.877Z",
+    "updatedAt": "2026-12-16T01:25:08.877Z"
   },
   {
     "id": 1791236648778,
@@ -1003,7 +823,247 @@
     "referenciaTipo": "nota",
     "referenciaId": "18",
     "baixas": [],
-    "createdAt": "2026-11-24T18:55:49.479Z",
-    "updatedAt": "2026-11-24T18:55:49.479Z"
+    "createdAt": "2026-12-16T01:25:08.885Z",
+    "updatedAt": "2026-12-16T01:25:08.885Z"
+  },
+  {
+    "id": 1796124527615,
+    "codigo": "698384",
+    "codigoConta": "698384",
+    "userEmail": "jsa@jsa.com",
+    "userId": "4",
+    "tipo": "Receber",
+    "descricao": "#1-NF 115329 - AUTO POSTO RODOCAR",
+    "observacao": "Gerado automaticamente a partir da Nota Fiscal #115329 (A Receber)",
+    "valor": 50,
+    "vencimento": "2026-12-07",
+    "status": "Pendente",
+    "referenciaTipo": "nota",
+    "referenciaId": "23",
+    "baixas": [],
+    "createdAt": "2026-12-16T20:42:42.743Z",
+    "updatedAt": "2026-12-16T20:42:42.743Z",
+    "valorOriginal": 50,
+    "editada": false,
+    "origem": "Nota Fiscal",
+    "notaFiscalId": 23,
+    "cliente": null,
+    "filial": "Filial 4"
+  },
+  {
+    "id": 1796152756073,
+    "codigo": "270665",
+    "codigoConta": "270665",
+    "userEmail": "jsa@jsa.com",
+    "userId": "4",
+    "tipo": "Pagar",
+    "descricao": "TV - PAULO RIBEIRO",
+    "observacao": "COMPRA DA SMART TV PELO MERCADO LIVRE",
+    "valor": 2255,
+    "vencimento": "2026-12-12",
+    "status": "Pendente",
+    "referenciaTipo": null,
+    "referenciaId": null,
+    "baixas": [
+      {
+        "valor": 260,
+        "data": "2026-12-09T00:00:00.000Z",
+        "obs": "Primeira parcela - 08/12/26"
+      }
+    ],
+    "createdAt": "2026-12-16T20:42:42.744Z",
+    "updatedAt": "2026-12-16T20:42:42.744Z",
+    "valorOriginal": 2515,
+    "editada": false,
+    "origem": null,
+    "notaFiscalId": null,
+    "cliente": null,
+    "filial": "Filial 4"
+  },
+  {
+    "id": 1792520997275,
+    "codigo": "997275",
+    "codigoConta": "997275",
+    "userEmail": "jsa@jsa.com",
+    "userId": "16377",
+    "tipo": "Pagar",
+    "descricao": "PAULO RIBEIRO",
+    "observacao": "AJUDA AO PAGAMENTO ENTRADA BIKE EETRICA",
+    "valor": 1415,
+    "vencimento": "2026-11-12",
+    "status": "Pendente",
+    "referenciaTipo": null,
+    "referenciaId": null,
+    "baixas": [],
+    "createdAt": "2026-12-16T01:25:08.900Z",
+    "updatedAt": "2026-12-16T01:25:08.900Z"
+  },
+  {
+    "id": 1797250256513,
+    "codigo": "378700",
+    "codigoConta": "378700",
+    "userEmail": "jsa@jsa.com",
+    "userId": "4",
+    "tipo": "Receber",
+    "descricao": "#1-NF 116073 - AUTO POSTO RODOCAR",
+    "observacao": "Gerado automaticamente a partir da Nota Fiscal #116073 (A Receber)",
+    "valor": 50,
+    "vencimento": "2026-12-14",
+    "status": "Pendente",
+    "referenciaTipo": "nota",
+    "referenciaId": "24",
+    "baixas": [],
+    "createdAt": "2026-12-16T20:42:42.744Z",
+    "updatedAt": "2026-12-16T20:42:42.744Z"
+  },
+  {
+    "id": 1793298531010,
+    "codigo": "531010",
+    "codigoConta": "531010",
+    "userEmail": "jsa@jsa.com",
+    "userId": "16377",
+    "tipo": "Receber",
+    "descricao": "#1-NF 15703 - AUTO POSTO LOCATELLI",
+    "observacao": "Gerado automaticamente a partir da Nota Fiscal #15703 (A Receber)",
+    "valor": 50,
+    "vencimento": "2026-10-29",
+    "status": "Pendente",
+    "referenciaTipo": "nota",
+    "referenciaId": "22",
+    "baixas": [],
+    "createdAt": "2026-12-16T01:25:08.886Z",
+    "updatedAt": "2026-12-16T01:25:08.886Z"
+  },
+  {
+    "id": 6,
+    "codigo": "000006",
+    "codigoConta": "000006",
+    "userEmail": "jsa@jsa.com",
+    "userId": "9773",
+    "tipo": "Pagar",
+    "descricao": "SYS_Liberação e Manutenção",
+    "observacao": "Fatura de Liberação e Manutenção Mensal",
+    "valor": 10,
+    "vencimento": "2026-08-05",
+    "status": "Pendente",
+    "referenciaTipo": null,
+    "referenciaId": null,
+    "baixas": [],
+    "createdAt": "2026-12-18T15:35:37.980Z",
+    "updatedAt": "2026-12-18T15:35:37.980Z"
+  },
+  {
+    "id": 1797515234449,
+    "codigo": "234449",
+    "codigoConta": "234449",
+    "userEmail": "symoncruz48@outlook.com",
+    "userId": "2",
+    "tipo": "Receber",
+    "descricao": "Décimo",
+    "observacao": "",
+    "valor": 800,
+    "vencimento": "2026-12-18",
+    "status": "Pendente",
+    "referenciaTipo": null,
+    "referenciaId": null,
+    "baixas": [],
+    "createdAt": "2026-12-23T18:27:05.307Z",
+    "updatedAt": "2026-12-23T18:27:05.307Z"
+  },
+  {
+    "id": 1797515426707,
+    "codigo": "426707",
+    "codigoConta": "426707",
+    "userEmail": "symoncruz48@outlook.com",
+    "userId": "2",
+    "tipo": "Receber",
+    "descricao": "#1-NF 000050064 - AUTO POSTO DAS BANDEIRAS",
+    "observacao": "Gerado automaticamente a partir da Nota Fiscal #000050064 (A Receber)",
+    "valor": 200,
+    "vencimento": "2027-01-10",
+    "status": "Pendente",
+    "referenciaTipo": "nota",
+    "referenciaId": "1",
+    "baixas": [],
+    "createdAt": "2026-12-23T18:27:05.307Z",
+    "updatedAt": "2026-12-23T18:27:05.307Z",
+    "valorOriginal": 200,
+    "editada": false,
+    "origem": "Nota Fiscal",
+    "notaFiscalId": 1,
+    "cliente": null,
+    "filial": "Filial 4"
+  },
+  {
+    "id": 1788618131083,
+    "codigo": "131083",
+    "codigoConta": "131083",
+    "userEmail": "jsa@jsa.com",
+    "userId": "16335",
+    "tipo": "Pagar",
+    "descricao": "SYS_Liberação e Manutenção",
+    "observacao": "Fatura de Liberação e Manutenção Mensal do Sistema",
+    "valor": 10,
+    "vencimento": "2026-09-05",
+    "status": "Pendente",
+    "referenciaTipo": null,
+    "referenciaId": null,
+    "baixas": [],
+    "createdAt": "2026-12-18T15:35:37.992Z",
+    "updatedAt": "2026-12-18T15:35:37.992Z"
+  },
+  {
+    "id": 1790878307803,
+    "codigo": "307803",
+    "codigoConta": "307803",
+    "userEmail": "jsa@jsa.com",
+    "userId": "16375",
+    "tipo": "Pagar",
+    "descricao": "SYS_Liberação e Manutenção",
+    "observacao": "Fatura de Liberação e Manutenção Mensal do Sistema",
+    "valor": 10,
+    "vencimento": "2026-10-05",
+    "status": "Pendente",
+    "referenciaTipo": null,
+    "referenciaId": null,
+    "baixas": [],
+    "createdAt": "2026-12-18T15:35:37.996Z",
+    "updatedAt": "2026-12-18T15:35:37.996Z"
+  },
+  {
+    "id": 1796153549367,
+    "codigo": "549367",
+    "codigoConta": "549367",
+    "userEmail": "jsa@jsa.com",
+    "userId": "4",
+    "tipo": "Receber",
+    "descricao": "MAELLY ROSANA",
+    "observacao": "EMPRÉSTIMO ATÉ AMANHÃ",
+    "valor": 70,
+    "vencimento": "2026-12-02",
+    "status": "Pendente",
+    "referenciaTipo": null,
+    "referenciaId": null,
+    "baixas": [],
+    "createdAt": "2026-12-18T15:35:38.003Z",
+    "updatedAt": "2026-12-18T15:35:38.003Z"
+  },
+  {
+    "id": 1794840795052,
+    "codigo": "795052",
+    "codigoConta": "795052",
+    "userEmail": "jsa@jsa.com",
+    "userId": "16415",
+    "tipo": "Receber",
+    "descricao": "PASSAGEM TGAXNVO PAULO RIBEIRO",
+    "observacao": "PAGAMENTO EFETUADO PARA VIAGEM DO COLABORADOR ARTHUR.",
+    "valor": 20.32,
+    "vencimento": "2026-12-07",
+    "status": "Pendente",
+    "referenciaTipo": null,
+    "referenciaId": null,
+    "baixas": [],
+    "createdAt": "2026-12-18T15:35:38.000Z",
+    "updatedAt": "2026-12-18T15:35:38.000Z"
   }
 ]

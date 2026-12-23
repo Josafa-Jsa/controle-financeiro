@@ -4,12 +4,17 @@ import autoTable from 'jspdf-autotable';
 import { gerarQRCodeParaDocumento } from './qrCodeService.js';
 import { gerarProximoNumeroUniforme } from '../services/uniformesService.js';
 
-export async function gerarRelatorioBaixasUniformePDF(dadosBaixa, qrDataUrlParam = null) {
+export async function gerarRelatorioBaixasUniformePDF(dadosBaixa = {}, qrDataUrlParam = null) {
+  const modoEmBranco = Boolean(dadosBaixa.modoEmBranco);
   let qrCodeDataUrl = qrDataUrlParam;
   const numBaixa = dadosBaixa.numero || dadosBaixa.id;
   const docId = (numBaixa && String(numBaixa).toUpperCase().startsWith('UNIFI-'))
     ? numBaixa
     : gerarProximoNumeroUniforme();
+  const protocoloDoc =
+    dadosBaixa.protocoloFicha ||
+    dadosBaixa.protocolo ||
+    `FU-${new Date().getFullYear()}-00001`;
 
   if (!qrCodeDataUrl) {
     try {
@@ -22,6 +27,9 @@ export async function gerarRelatorioBaixasUniformePDF(dadosBaixa, qrDataUrlParam
         titulo: `Laudo de Baixa e Descarte: ${docId}`,
         subtitulo: `${dadosBaixa.filial || 'Todas as Unidades'} • Motivo: ${dadosBaixa.motivo || 'Avaria'}`,
         extra: {
+          protocolo: protocoloDoc,
+          registro: docId,
+          modoEmBranco,
           filial: dadosBaixa.filial,
           motivo: dadosBaixa.motivo,
           responsavel: dadosBaixa.responsavel,
@@ -62,7 +70,7 @@ export async function gerarRelatorioBaixasUniformePDF(dadosBaixa, qrDataUrlParam
   const dataAtual = new Date().toLocaleString('pt-BR');
   doc.setFontSize(7.2);
   doc.setTextColor(56, 189, 248);
-  doc.text(`CÓDIGO DE REGISTRO: ${docId}  |  EMISSÃO: ${dataAtual}`, margin + 6, currentY + 22.5);
+  doc.text(`PROTOCOLO FICHA: ${protocoloDoc}  |  REGISTRO: ${docId}  |  EMISSÃO: ${dataAtual}`, margin + 6, currentY + 22.5);
 
   // QR Code de Autenticação Digital com moldura branca expandida (24x24mm)
   if (qrCodeDataUrl) {
@@ -99,32 +107,56 @@ export async function gerarRelatorioBaixasUniformePDF(dadosBaixa, qrDataUrlParam
     body: [
       [
         { content: 'Motivo da Baixa:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
-        { content: String(dadosBaixa.motivo || 'Rasgado / Manchado / Impróprio').toUpperCase(), styles: { textColor: [220, 38, 38], fontStyle: 'bold', fontSize: 9.5 } },
-        { content: 'Departamento / Setor:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
-        { content: String(dadosBaixa.departamento || '-'), styles: { textColor: [2, 132, 199], fontStyle: 'bold', fontSize: 9 } },
+        modoEmBranco
+          ? {
+              content: '(  ) Rasgado   (  ) Manchado   (  ) Impróprio   (  ) Desgaste   (  ) Defeito   (  ) Outro: _______________',
+              colSpan: 3,
+              styles: { textColor: [15, 23, 42], fontSize: 8.2 },
+            }
+          : { content: String(dadosBaixa.motivo || 'Rasgado / Manchado / Impróprio').toUpperCase(), styles: { textColor: [220, 38, 38], fontStyle: 'bold', fontSize: 9.5 } },
+        ...(!modoEmBranco
+          ? [
+              { content: 'Departamento / Setor:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
+              { content: String(dadosBaixa.departamento || '-'), styles: { textColor: [2, 132, 199], fontStyle: 'bold', fontSize: 9 } },
+            ]
+          : []),
       ],
+      ...(modoEmBranco
+        ? [
+            [
+              { content: 'Departamento / Setor:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
+              { content: '', styles: { textColor: [15, 23, 42] } },
+              { content: 'Protocolo Oficial:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
+              { content: protocoloDoc, styles: { textColor: [2, 132, 199], fontStyle: 'bold' } },
+            ],
+          ]
+        : []),
       [
         { content: 'Tamanho da Peça:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
-        { content: String(dadosBaixa.tamanho || '-'), styles: { fontStyle: 'bold', fontSize: 9 } },
+        { content: modoEmBranco ? '' : String(dadosBaixa.tamanho || '-'), styles: { fontStyle: 'bold', fontSize: 9 } },
         { content: 'Quantidade Baixada:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
-        { content: `${dadosBaixa.quantidade || 1} peça(s)`, styles: { textColor: [220, 38, 38], fontStyle: 'bold', fontSize: 9.5 } },
+        { content: modoEmBranco ? '_______ peça(s)' : `${dadosBaixa.quantidade || 1} peça(s)`, styles: { textColor: [220, 38, 38], fontStyle: 'bold', fontSize: 9.5 } },
       ],
       [
         { content: 'Estado no Momento da Baixa:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
-        { content: dadosBaixa.estado === 'Novo' ? 'Novo (Defeito de Fábrica)' : 'Usado / Desgastado' },
+        { content: modoEmBranco ? '(   ) Novo     (   ) Usado' : (dadosBaixa.estado === 'Novo' ? 'Novo (Defeito de Fábrica)' : 'Usado / Desgastado') },
         { content: 'Unidade / Filial:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
-        { content: String(dadosBaixa.filial || 'Filial 1') },
+        { content: modoEmBranco ? '' : String(dadosBaixa.filial || 'Filial 1') },
       ],
       [
         { content: 'Responsável pela Baixa:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
-        { content: String(dadosBaixa.responsavel || 'Operador / Encarregado'), colSpan: 3 },
+        { content: modoEmBranco ? '' : String(dadosBaixa.responsavel || 'Operador / Encarregado'), colSpan: 3 },
       ],
       [
         { content: 'Descrição do Dano / Observações:', styles: { fontStyle: 'bold', fillColor: [248, 250, 252], textColor: [71, 85, 105] } },
-        { content: String(dadosBaixa.observacoes || 'Peça inutilizada, sem condições de uso no ambiente de loja.'), colSpan: 3 },
+        {
+          content: modoEmBranco ? '\n\n' : String(dadosBaixa.observacoes || 'Peça inutilizada, sem condições de uso no ambiente de loja.'),
+          colSpan: 3,
+          styles: modoEmBranco ? { minCellHeight: 24 } : {},
+        },
       ],
     ],
-    styles: { fontSize: 8.5, cellPadding: 2.5 },
+    styles: { fontSize: 8.5, cellPadding: 2.5, minCellHeight: modoEmBranco ? 9 : 7.5 },
   });
 
   currentY = doc.lastAutoTable.finalY + 6;
@@ -174,11 +206,16 @@ export async function gerarRelatorioBaixasUniformePDF(dadosBaixa, qrDataUrlParam
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.setTextColor(15, 23, 42);
-  doc.text(String(dadosBaixa.responsavel || 'OPERADOR / ESTOQUISTA').toUpperCase(), margin + colW / 2 + 3, currentY + 27.5, { align: 'center' });
+  doc.text(
+    modoEmBranco ? 'RESPONSÁVEL PELA BAIXA' : String(dadosBaixa.responsavel || 'OPERADOR / ESTOQUISTA').toUpperCase(),
+    margin + colW / 2 + 3,
+    currentY + 27.5,
+    { align: 'center' }
+  );
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(100, 116, 139);
-  doc.text('Responsável pelo Laudo de Baixa', margin + colW / 2 + 3, currentY + 31.5, { align: 'center' });
+  doc.text('Responsável pelo Laudo • Data: ___/___/______', margin + colW / 2 + 3, currentY + 31.5, { align: 'center' });
 
   // Gerência / Diretoria
   doc.line(margin + colW + 10, currentY + 24, margin + contentWidth - 6, currentY + 24);
@@ -189,7 +226,7 @@ export async function gerarRelatorioBaixasUniformePDF(dadosBaixa, qrDataUrlParam
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
   doc.setTextColor(100, 116, 139);
-  doc.text('Autorização de Baixa Contábil & Estoque', margin + colW + 10 + (colW - 16) / 2, currentY + 31.5, { align: 'center' });
+  doc.text('Autorização de Baixa • Data: ___/___/______', margin + colW + 10 + (colW - 16) / 2, currentY + 31.5, { align: 'center' });
 
   // Rodapé
   const pageHeight = doc.internal.pageSize.getHeight();

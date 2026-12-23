@@ -99,19 +99,25 @@ export default function ModalFichaIndividualColaborador({
     }
   }, [tamanhosDisponiveis]);
 
-  // Saldo disponível em estoque para a filial e item selecionados
+  // Saldo disponível em estoque para a filial e item selecionados (se tamanho em branco, soma o total do departamento)
   const saldoDisponivel = useMemo(() => {
     const ehComp = ehFilialCompartilhadaUniformes(filial);
-    const itemEstoque = estoque.find(
-      (item) =>
-        item.departamento === departamento &&
-        item.tamanho === tamanho &&
-        (ehComp ? ehFilialCompartilhadaUniformes(item.filial || 'Filial 1') : (item.filial || 'Filial 1') === filial)
-    );
-    if (!itemEstoque) return 0;
-    return estado === 'Novo'
-      ? itemEstoque.estado_novo_qtd || 0
-      : itemEstoque.estado_usado_qtd || 0;
+    const itensFiltrados = estoque.filter((item) => {
+      const itemFilial = item.filial || 'Filial 1';
+      const matchFilial = !filial?.trim()
+        ? true
+        : (ehComp ? ehFilialCompartilhadaUniformes(itemFilial) : itemFilial === filial || itemFilial.toLowerCase() === filial.toLowerCase());
+      const matchDepto = item.departamento === departamento;
+      if (!matchDepto || !matchFilial) return false;
+      if (tamanho && tamanho.trim()) {
+        return item.tamanho === tamanho.trim();
+      }
+      return true;
+    });
+    return itensFiltrados.reduce((total, item) => {
+      const qtd = estado === 'Novo' ? (Number(item.estado_novo_qtd) || 0) : (Number(item.estado_usado_qtd) || 0);
+      return total + qtd;
+    }, 0);
   }, [estoque, departamento, tamanho, estado, filial]);
 
   // Visualizar Termo em PDF

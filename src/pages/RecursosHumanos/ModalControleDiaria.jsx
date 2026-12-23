@@ -158,7 +158,7 @@ export default function ModalControleDiaria({
     <ModalPortal>
     <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
       <div
-        className="modal-box modal-xl"
+        className="modal-box modal-xl rh-modal-fit"
         onClick={(e) => e.stopPropagation()}
         style={{
           maxWidth: '1100px',

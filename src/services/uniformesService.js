@@ -1,7 +1,7 @@
 // src/services/uniformesService.js
 import { api } from '../api/client';
 import { getUser } from '../auth/auth';
-import { ehFilialCompartilhadaUniformes } from '../utils/filialUtils';
+import { ehFilialCompartilhadaUniformes, normalizarNomeFilial } from '../utils/filialUtils';
 
 const STORAGE_ESTOQUE_KEY = 'jsa_uniformes_estoque';
 const STORAGE_MOV_KEY = 'jsa_uniformes_movimentacoes';
@@ -9,7 +9,9 @@ const STORAGE_CUSTOM_DEPS_KEY = 'jsa_uniformes_custom_departamentos';
 const STORAGE_RASCUNHOS_ENTREGA_KEY = 'jsa_uniformes_rascunhos_entrega';
 const STORAGE_ENVIOS_KEY = 'jsa_uniformes_envios_massa';
 const STORAGE_SEQUENCIA_PROTOCOLOS_KEY = 'jsa_uniformes_seq_protocolo';
+const STORAGE_SEQUENCIA_REGISTROS_KEY = 'jsa_uniformes_seq_registro';
 const STORAGE_MAPA_FICHAS_PROTOCOLOS_KEY = 'jsa_uniformes_fichas_protocolos';
+const STORAGE_FICHAS_IMPRESSAS_KEY = 'jsa_uniformes_fichas_impressas';
 
 let uniformesChannel = null;
 try {
@@ -82,15 +84,21 @@ export function gerarOuObterProtocoloFicha(colaboradorParam, anoParam = null) {
   }
 
   const storageKeyAno = `${STORAGE_SEQUENCIA_PROTOCOLOS_KEY}_${ano}`;
-  let seqAtual = 0;
+  const pisos = obterPisosLocaisProtocolos(ano);
+  let seqAtual = Math.max(0, pisos.maxFu || 0);
   try {
     const raw = localStorage.getItem(storageKeyAno);
-    if (raw) seqAtual = parseInt(raw, 10) || 0;
+    if (raw) seqAtual = Math.max(seqAtual, parseInt(raw, 10) || 0);
   } catch (_) {}
 
   seqAtual += 1;
   try {
     localStorage.setItem(storageKeyAno, String(seqAtual));
+    const keyReg = `${STORAGE_SEQUENCIA_REGISTROS_KEY}_${ano}`;
+    const regAtual = parseInt(localStorage.getItem(keyReg) || '0', 10) || 0;
+    if (seqAtual > regAtual) {
+      localStorage.setItem(keyReg, String(seqAtual));
+    }
   } catch (_) {}
 
   const seqFormatado = String(seqAtual).padStart(5, '0');
@@ -118,10 +126,11 @@ export function consultarProtocoloColaborador(colaboradorParam, anoParam = null)
 
   const ano = anoParam || new Date().getFullYear();
   const storageKeyAno = `${STORAGE_SEQUENCIA_PROTOCOLOS_KEY}_${ano}`;
-  let seqAtual = 0;
+  const pisos = obterPisosLocaisProtocolos(ano);
+  let seqAtual = Math.max(0, pisos.maxFu || 0);
   try {
     const raw = localStorage.getItem(storageKeyAno);
-    if (raw) seqAtual = parseInt(raw, 10) || 0;
+    if (raw) seqAtual = Math.max(seqAtual, parseInt(raw, 10) || 0);
   } catch (_) {}
 
   const proximoSeq = seqAtual + 1;
@@ -229,7 +238,11 @@ function safeWrite(key, data) {
 // Lista Estoque Consolidado de Uniformes (com filtro opcional de filial)
 export async function listarEstoqueUniformes(filial) {
   try {
-    const params = filial && filial !== 'Todas' && filial !== 'TODAS' ? { filial } : {};
+    const filialApi =
+      filial && filial !== 'Todas' && filial !== 'TODAS'
+        ? (ehFilialCompartilhadaUniformes(filial) ? 'Filial 1' : normalizarNomeFilial(filial))
+        : undefined;
+    const params = filialApi ? { filial: filialApi } : {};
     const res = await api.get('/uniformes/estoque', { params });
     if (Array.isArray(res.data)) {
       safeWrite(STORAGE_ESTOQUE_KEY, res.data);
@@ -240,10 +253,11 @@ export async function listarEstoqueUniformes(filial) {
   }
   const cached = safeRead(STORAGE_ESTOQUE_KEY);
   if (filial && filial !== 'Todas' && filial !== 'TODAS') {
-    if (ehFilialCompartilhadaUniformes(filial)) {
+    const alvo = normalizarNomeFilial(filial);
+    if (ehFilialCompartilhadaUniformes(alvo)) {
       return cached.filter((i) => ehFilialCompartilhadaUniformes(i.filial || 'Filial 1'));
     }
-    return cached.filter((i) => (i.filial || 'Filial 1') === filial);
+    return cached.filter((i) => normalizarNomeFilial(i.filial || '') === alvo);
   }
   return cached;
 }
@@ -251,7 +265,11 @@ export async function listarEstoqueUniformes(filial) {
 // Lista Histórico de Movimentações (com filtro opcional de filial)
 export async function listarMovimentacoesUniformes(filial) {
   try {
-    const params = filial && filial !== 'Todas' && filial !== 'TODAS' ? { filial } : {};
+    const filialApi =
+      filial && filial !== 'Todas' && filial !== 'TODAS'
+        ? (ehFilialCompartilhadaUniformes(filial) ? 'Filial 1' : normalizarNomeFilial(filial))
+        : undefined;
+    const params = filialApi ? { filial: filialApi } : {};
     const res = await api.get('/uniformes/movimentacoes', { params });
     if (Array.isArray(res.data)) {
       safeWrite(STORAGE_MOV_KEY, res.data);
@@ -262,10 +280,11 @@ export async function listarMovimentacoesUniformes(filial) {
   }
   const cached = safeRead(STORAGE_MOV_KEY);
   if (filial && filial !== 'Todas' && filial !== 'TODAS') {
-    if (ehFilialCompartilhadaUniformes(filial)) {
+    const alvo = normalizarNomeFilial(filial);
+    if (ehFilialCompartilhadaUniformes(alvo)) {
       return cached.filter((m) => ehFilialCompartilhadaUniformes(m.filial || 'Filial 1'));
     }
-    return cached.filter((m) => (m.filial || 'Filial 1') === filial);
+    return cached.filter((m) => normalizarNomeFilial(m.filial || '') === alvo);
   }
   return cached;
 }
@@ -274,10 +293,28 @@ export async function listarMovimentacoesUniformes(filial) {
 export async function cadastrarEntradaUniforme(dados) {
   const user = getUser();
   const responsavel = user?.name || user?.nome || user?.email || 'Operador';
-  const filialNome = dados.filial || user?.filial || 'Filial 1';
+  const filialOperador = normalizarNomeFilial(user?.filial || 'Filial 1');
+  const filialNome = dados.filial && !String(dados.filial).toLowerCase().includes('branco')
+    ? normalizarNomeFilial(dados.filial)
+    : filialOperador;
+
+  const anoAtual = new Date().getFullYear();
+  let protocoloEntrada = String(dados.protocoloFicha || dados.protocolo || '').trim();
+  if (!protocoloEntrada) {
+    const { maxFu } = obterPisosLocaisProtocolos(anoAtual);
+    const prox = maxFu + 1;
+    protocoloEntrada = `FU-${anoAtual}-${String(prox).padStart(5, '0')}`;
+    try {
+      localStorage.setItem(`${STORAGE_SEQUENCIA_PROTOCOLOS_KEY}_${anoAtual}`, String(prox));
+      const keyReg = `${STORAGE_SEQUENCIA_REGISTROS_KEY}_${anoAtual}`;
+      const regAtual = parseInt(localStorage.getItem(keyReg) || '0', 10) || 0;
+      if (prox > regAtual) localStorage.setItem(keyReg, String(prox));
+    } catch (_) {}
+  }
 
   const payload = {
     filial: filialNome,
+    filialUsuario: filialOperador,
     departamento: dados.departamento,
     tamanho: dados.tamanho,
     quantidade: parseInt(dados.quantidade, 10),
@@ -285,6 +322,8 @@ export async function cadastrarEntradaUniforme(dados) {
     fabricante: dados.fabricante || 'Jucicler',
     responsavel,
     observacoes: dados.observacoes || '',
+    protocolo: protocoloEntrada,
+    protocoloFicha: protocoloEntrada,
   };
 
   // Atualização otimista no cache local
@@ -297,6 +336,12 @@ export async function cadastrarEntradaUniforme(dados) {
   };
   movs.unshift(novaMov);
   safeWrite(STORAGE_MOV_KEY, movs);
+
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('uniformes_movimentacao_realizada', { detail: novaMov }));
+    }
+  } catch (_) {}
 
   // Atualiza estoque local levando em conta a filial e o cluster compartilhado
   const estoque = safeRead(STORAGE_ESTOQUE_KEY);
@@ -345,17 +390,47 @@ export async function cadastrarEntradaUniforme(dados) {
 export async function cadastrarSaidaUniforme(dados) {
   const user = getUser();
   const responsavel = user?.name || user?.nome || user?.email || 'Operador';
-  const filialNome = dados.filial || user?.filial || 'Filial 1';
+  const filialOperador = normalizarNomeFilial(user?.filial || 'Filial 1');
+  const filialNome = dados.filial && !String(dados.filial).toLowerCase().includes('branco')
+    ? normalizarNomeFilial(dados.filial)
+    : filialOperador;
 
-  // Se houver colaborador/nome, assegura a atribuição ou reutilização do protocolo da ficha
+  // Se houver colaborador/nome, assegura a atribuição ou reutilização do protocolo da ficha;
+  // caso contrário (baixa/descarte/saída avulsa), avança a sequência global validada
   const nomeColab = (dados.colaborador || dados.nome || '').trim();
-  let protocoloFicha = dados.protocoloFicha || dados.protocolo || '';
+  const anoAtual = new Date().getFullYear();
+  let protocoloFicha = String(dados.protocoloFicha || dados.protocolo || '').trim();
   if (!protocoloFicha && nomeColab) {
     protocoloFicha = gerarOuObterProtocoloFicha(dados);
+  } else if (!protocoloFicha) {
+    const { maxFu } = obterPisosLocaisProtocolos(anoAtual);
+    const prox = maxFu + 1;
+    protocoloFicha = `FU-${anoAtual}-${String(prox).padStart(5, '0')}`;
+    try {
+      localStorage.setItem(`${STORAGE_SEQUENCIA_PROTOCOLOS_KEY}_${anoAtual}`, String(prox));
+      const keyReg = `${STORAGE_SEQUENCIA_REGISTROS_KEY}_${anoAtual}`;
+      const regAtual = parseInt(localStorage.getItem(keyReg) || '0', 10) || 0;
+      if (prox > regAtual) localStorage.setItem(keyReg, String(prox));
+    } catch (_) {}
+  } else {
+    // Se já veio com protocolo explícito, sincroniza piso local caso seja maior
+    const mFu = protocoloFicha.match(new RegExp(`FU-${anoAtual}-(\\d+)`, 'i'));
+    if (mFu && mFu[1]) {
+      const val = parseInt(mFu[1], 10) || 0;
+      try {
+        const keyFu = `${STORAGE_SEQUENCIA_PROTOCOLOS_KEY}_${anoAtual}`;
+        const keyReg = `${STORAGE_SEQUENCIA_REGISTROS_KEY}_${anoAtual}`;
+        const curFu = parseInt(localStorage.getItem(keyFu) || '0', 10) || 0;
+        const curReg = parseInt(localStorage.getItem(keyReg) || '0', 10) || 0;
+        if (val > curFu) localStorage.setItem(keyFu, String(val));
+        if (val > curReg) localStorage.setItem(keyReg, String(val));
+      } catch (_) {}
+    }
   }
 
   const payload = {
-    filial: filialNome,
+    filial: dados.filial || filialOperador,
+    filialUsuario: filialOperador,
     departamento: dados.departamento,
     tamanho: dados.tamanho,
     quantidade: parseInt(dados.quantidade, 10),
@@ -399,14 +474,36 @@ export async function cadastrarSaidaUniforme(dados) {
   // Subtrai do estoque local levando em conta a filial e o cluster compartilhado
   const estoque = safeRead(STORAGE_ESTOQUE_KEY);
   const ehComp = ehFilialCompartilhadaUniformes(filialNome);
-  const idx = estoque.findIndex(
-    (item) =>
-      item.departamento === payload.departamento &&
-      item.tamanho === payload.tamanho &&
-      (ehComp ? ehFilialCompartilhadaUniformes(item.filial || 'Filial 1') : (item.filial || 'Filial 1') === filialNome)
-  );
-
   const isNovo = payload.estado === 'Novo';
+
+  let idx = -1;
+  const tamLimpo = String(payload.tamanho || '').trim();
+  if (tamLimpo && tamLimpo !== 'Em branco (À caneta)') {
+    idx = estoque.findIndex(
+      (item) =>
+        item.departamento === payload.departamento &&
+        item.tamanho === tamLimpo &&
+        (ehComp ? ehFilialCompartilhadaUniformes(item.filial || 'Filial 1') : (item.filial || 'Filial 1') === filialNome)
+    );
+  }
+  if (idx === -1) {
+    // Se tamanho estiver em branco, busca qualquer item do setor com saldo disponível
+    idx = estoque.findIndex(
+      (item) =>
+        item.departamento === payload.departamento &&
+        (ehComp ? ehFilialCompartilhadaUniformes(item.filial || 'Filial 1') : (item.filial || 'Filial 1') === filialNome) &&
+        ((isNovo ? Number(item.estado_novo_qtd || 0) : Number(item.estado_usado_qtd || 0)) > 0)
+    );
+  }
+  if (idx === -1) {
+    // Busca em todo o departamento caso não ache na filial específica
+    idx = estoque.findIndex(
+      (item) =>
+        item.departamento === payload.departamento &&
+        ((isNovo ? Number(item.estado_novo_qtd || 0) : Number(item.estado_usado_qtd || 0)) > 0)
+    );
+  }
+
   if (idx !== -1) {
     estoque[idx] = {
       ...estoque[idx],
@@ -439,25 +536,398 @@ export async function excluirMovimentacaoUniforme(id) {
 // GESTÃO DE ENVIOS EM MASSA ENTRE FILIAIS
 // ==========================================
 
+// Calcula o maior número sequencial local já existente para FU e Unifi no ano
+function obterPisosLocaisProtocolos(ano = new Date().getFullYear()) {
+  let maxFu = 0;
+  let maxUnifi = 0;
+  const regexFu = new RegExp(`FU-${ano}-(\\d+)`, 'i');
+  const regexUnifi = new RegExp(`(?:Unifi|ENV)-${ano}-(\\d+)`, 'i');
+
+  const extrairAno = (item) => {
+    const raw = item?.created_at || item?.data || item?.dataEnvio || item?.impressoEm || item?.impresso_em;
+    if (!raw) return ano;
+    const d = new Date(raw);
+    return isNaN(d.getTime()) ? ano : d.getFullYear();
+  };
+
+  try {
+    const rawFu = localStorage.getItem(`${STORAGE_SEQUENCIA_PROTOCOLOS_KEY}_${ano}`);
+    if (rawFu) maxFu = Math.max(maxFu, parseInt(rawFu, 10) || 0);
+  } catch (_) {}
+
+  try {
+    const rawUnifi = localStorage.getItem(`${STORAGE_SEQUENCIA_REGISTROS_KEY}_${ano}`);
+    if (rawUnifi) maxUnifi = Math.max(maxUnifi, parseInt(rawUnifi, 10) || 0);
+  } catch (_) {}
+
+  const mapa = safeRead(STORAGE_MAPA_FICHAS_PROTOCOLOS_KEY) || {};
+  Object.values(mapa).forEach((p) => {
+    const m = String(p || '').match(regexFu);
+    if (m && m[1]) maxFu = Math.max(maxFu, parseInt(m[1], 10) || 0);
+  });
+
+  const envios = Array.isArray(safeRead(STORAGE_ENVIOS_KEY)) ? safeRead(STORAGE_ENVIOS_KEY) : [];
+  const movs = Array.isArray(safeRead(STORAGE_MOV_KEY)) ? safeRead(STORAGE_MOV_KEY) : [];
+  const fichasImpressas = Array.isArray(safeRead(STORAGE_FICHAS_IMPRESSAS_KEY))
+    ? safeRead(STORAGE_FICHAS_IMPRESSAS_KEY)
+    : [];
+
+  [...envios, ...movs, ...fichasImpressas].forEach((item) => {
+    const textos = [
+      item?.protocolo,
+      item?.protocoloFicha,
+      item?.codigoRegistro,
+      item?.codigo_registro,
+      item?.numeroEnvio,
+      item?.numero,
+      item?.id,
+      item?.observacoes,
+    ];
+    textos.forEach((t) => {
+      if (!t) return;
+      const mFu = String(t).match(regexFu);
+      if (mFu && mFu[1]) maxFu = Math.max(maxFu, parseInt(mFu[1], 10) || 0);
+      const mUn = String(t).match(regexUnifi);
+      if (mUn && mUn[1]) maxUnifi = Math.max(maxUnifi, parseInt(mUn[1], 10) || 0);
+    });
+  });
+
+  // Valida também o volume real de movimentações, envios e fichas impressas do ano
+  // (para continuar a sequência corretamente após movimentações históricas sem protocolo explícito)
+  const totalMovsAno = movs.filter((m) => extrairAno(m) === ano).length;
+  const totalEnviosAno = envios.filter((e) => extrairAno(e) === ano).length;
+  const totalFichasImpAno = fichasImpressas.filter((f) => extrairAno(f) === ano).length;
+
+  maxFu = Math.max(maxFu, totalMovsAno, totalFichasImpAno);
+  maxUnifi = Math.max(maxUnifi, totalMovsAno, totalEnviosAno, totalFichasImpAno);
+
+  return { maxFu, maxUnifi };
+}
+
+// Consulta o próximo número de protocolo global (preview sem incrementar) sincronizado com o banco para TODAS as filiais
+export async function consultarProximoProtocoloUniforme() {
+  const ano = new Date().getFullYear();
+  const { maxFu, maxUnifi } = obterPisosLocaisProtocolos(ano);
+
+  try {
+    const res = await api.get('/uniformes/protocolos/atual', {
+      params: { ano, pisoLocalFu: maxFu, pisoLocalUnifi: maxUnifi },
+    });
+    if (res.data?.success) {
+      // Sincroniza piso local com o contador global do banco (único para todas as filiais)
+      try {
+        const atualFu = Math.max(maxFu, Number(res.data.atualFu) || 0);
+        const atualUnifi = Math.max(maxUnifi, Number(res.data.atualUnifi) || 0);
+        localStorage.setItem(`${STORAGE_SEQUENCIA_PROTOCOLOS_KEY}_${ano}`, String(atualFu));
+        localStorage.setItem(`${STORAGE_SEQUENCIA_REGISTROS_KEY}_${ano}`, String(atualUnifi));
+      } catch (_) {}
+
+      return {
+        ano,
+        atualFu: Number(res.data.atualFu) || 0,
+        atualUnifi: Number(res.data.atualUnifi) || 0,
+        proximoProtocoloFicha: res.data.proximoProtocoloFicha,
+        proximoCodigoRegistro: res.data.proximoCodigoRegistro,
+        proximoSeqFu: res.data.proximoSeqFu,
+        proximoSeqUnifi: res.data.proximoSeqUnifi,
+      };
+    }
+  } catch (_) {}
+
+  const proxFu = maxFu + 1;
+  const proxUnifi = maxUnifi + 1;
+  return {
+    ano,
+    atualFu: maxFu,
+    atualUnifi: maxUnifi,
+    proximoProtocoloFicha: `FU-${ano}-${String(proxFu).padStart(5, '0')}`,
+    proximoCodigoRegistro: `Unifi-${ano}-${String(proxUnifi).padStart(4, '0')}`,
+    proximoSeqFu: proxFu,
+    proximoSeqUnifi: proxUnifi,
+  };
+}
+
+// Reserva e incrementa a sequência oficial de protocolo no MySQL + localStorage (para impressão de fichas em branco)
+export async function reservarProximoProtocoloUniforme(tipoFicha = 'FICHA_IMPRESSA') {
+  const ano = new Date().getFullYear();
+  const { maxFu, maxUnifi } = obterPisosLocaisProtocolos(ano);
+
+  try {
+    const res = await api.post('/uniformes/protocolos/proximo', {
+      ano,
+      pisoLocalFu: maxFu,
+      pisoLocalUnifi: maxUnifi,
+      tipo: tipoFicha,
+    });
+    if (res.data?.success) {
+      try {
+        localStorage.setItem(`${STORAGE_SEQUENCIA_PROTOCOLOS_KEY}_${ano}`, String(res.data.seqFu));
+        localStorage.setItem(`${STORAGE_SEQUENCIA_REGISTROS_KEY}_${ano}`, String(res.data.seqUnifi));
+      } catch (_) {}
+      return {
+        ano,
+        seqFu: res.data.seqFu,
+        seqUnifi: res.data.seqUnifi,
+        protocoloFicha: res.data.protocoloFicha,
+        codigoRegistro: res.data.codigoRegistro,
+      };
+    }
+  } catch (err) {
+    console.warn('[Uniformes Service] Reserva de protocolo offline:', err?.message);
+  }
+
+  const novoFu = maxFu + 1;
+  const novoUnifi = maxUnifi + 1;
+  try {
+    localStorage.setItem(`${STORAGE_SEQUENCIA_PROTOCOLOS_KEY}_${ano}`, String(novoFu));
+    localStorage.setItem(`${STORAGE_SEQUENCIA_REGISTROS_KEY}_${ano}`, String(novoUnifi));
+  } catch (_) {}
+
+  return {
+    ano,
+    seqFu: novoFu,
+    seqUnifi: novoUnifi,
+    protocoloFicha: `FU-${ano}-${String(novoFu).padStart(5, '0')}`,
+    codigoRegistro: `Unifi-${ano}-${String(novoUnifi).padStart(4, '0')}`,
+  };
+}
+
 // Gera próximo número oficial de registro de uniformes / envios (ex: Unifi-2026-0001)
 export function gerarProximoNumeroUniforme() {
   const ano = new Date().getFullYear();
-  const envios = safeRead(STORAGE_ENVIOS_KEY) || [];
-  const movs = safeRead(STORAGE_MOV_KEY) || [];
-  let maiorSeq = 0;
-  const regex = new RegExp(`(?:Unifi|ENV)-${ano}-(\\d+)`, 'i');
+  const { maxUnifi } = obterPisosLocaisProtocolos(ano);
+  const seq = String(maxUnifi + 1).padStart(4, '0');
+  return `Unifi-${ano}-${seq}`;
+}
 
-  [...envios, ...movs].forEach((item) => {
-    const num = item?.numeroEnvio || item?.numero || item?.id || '';
-    const match = String(num).match(regex);
-    if (match && match[1]) {
-      const val = parseInt(match[1], 10);
-      if (val > maiorSeq) maiorSeq = val;
-    }
+// ==========================================
+// CONTROLE DE FICHAS IMPRESSAS EM BRANCO
+// (Lançamento posterior via QR Code ou Protocolo)
+// ==========================================
+
+export async function registrarFichaImpressaUniforme({ protocolo, codigoRegistro, tipo }) {
+  const user = getUser() || {};
+  const impressoPor = user?.name || user?.nome || user?.username || 'Operador';
+  const filial = normalizarNomeFilial(user?.filial || 'Filial 1');
+  const tipoNorm = String(tipo || 'ENTREGA').trim().toUpperCase();
+  const protoLimpo = String(protocolo || '').trim();
+  const regLimpo = String(codigoRegistro || protocolo || '').trim();
+
+  const registroLocal = {
+    protocolo: protoLimpo,
+    codigoRegistro: regLimpo,
+    tipo: tipoNorm,
+    filial,
+    status: 'PENDENTE',
+    impressoPor,
+    impressoEm: new Date().toISOString(),
+  };
+
+  // 1. Salva localmente na lista de fichas impressas
+  const atuais = safeRead(STORAGE_FICHAS_IMPRESSAS_KEY) || [];
+  const filtrados = atuais.filter(
+    (f) => String(f.protocolo || '').toUpperCase() !== protoLimpo.toUpperCase()
+  );
+  filtrados.unshift(registroLocal);
+  safeWrite(STORAGE_FICHAS_IMPRESSAS_KEY, filtrados.slice(0, 300));
+
+  // 2. Cria automaticamente um RASCUNHO aguardando finalização (visível na filial / cluster 1,4,6 e no container ADMIN)
+  const tipoRascunho =
+    tipoNorm === 'ENTRADA'
+      ? 'ENTRADA'
+      : tipoNorm === 'BAIXA' || tipoNorm === 'DESCARTE'
+        ? 'BAIXA'
+        : tipoNorm === 'ENVIO' || tipoNorm === 'ENVIO_MASSA' || tipoNorm === 'TRANSFERENCIA'
+          ? 'ENVIO_MASSA'
+          : 'ENTREGA';
+
+  const rotuloTipo =
+    tipoRascunho === 'ENTRADA'
+      ? 'Ficha Impressa • Cadastro/Entrada'
+      : tipoRascunho === 'BAIXA'
+        ? 'Ficha Impressa • Saída/Descarte'
+        : tipoRascunho === 'ENVIO_MASSA'
+          ? 'Ficha Impressa • Envio'
+          : 'Ficha Impressa • Entrega';
+
+  salvarRascunhoUniforme({
+    id: `draft_ficha_${protoLimpo}`,
+    tipo: tipoRascunho,
+    identificador: `🖨️ ${protoLimpo} (${rotuloTipo})`,
+    detalhes: `Aguardando preenchimento dos campos manuais • Reg: ${regLimpo}`,
+    dados: {
+      isFichaImpressa: true,
+      protocolo: protoLimpo,
+      codigoRegistro: regLimpo,
+      tipoFichaImpressa: tipoNorm,
+      filial: '',
+      filialUsuario: filial,
+      departamento: '',
+      tamanho: '',
+      estado: '',
+      quantidade: '',
+      nome: '',
+      matricula: '',
+      funcao: '',
+      motivo: '',
+      outroMotivoTexto: '',
+      fabricante: '',
+      outroFabricante: '',
+      numeroEnvio: regLimpo,
+      enviadoPor: '',
+      quemIraReceber: '',
+      funcaoRecebedor: '',
+      motorista: '',
+      observacoes: '',
+      itens: [],
+      criadoPor: impressoPor,
+    },
   });
 
-  const seq = String(maiorSeq + 1).padStart(4, '0');
-  return `Unifi-${ano}-${seq}`;
+  // 3. Persiste no MySQL (uniformes_fichas_impressas)
+  try {
+    await api.post('/uniformes/fichas-impressas', registroLocal);
+  } catch (err) {
+    console.warn('[Uniformes Service] Ficha impressa registrada offline:', err?.message);
+  }
+
+  return registroLocal;
+}
+
+export async function listarFichasImpressasUniforme(status = 'PENDENTE') {
+  const locais = safeRead(STORAGE_FICHAS_IMPRESSAS_KEY) || [];
+  try {
+    const res = await api.get('/uniformes/fichas-impressas', { params: { status } });
+    if (Array.isArray(res.data)) {
+      const map = new Map();
+      locais.forEach((f) => map.set(String(f.protocolo || '').toUpperCase(), f));
+      res.data.forEach((f) => map.set(String(f.protocolo || '').toUpperCase(), f));
+      const mesclados = Array.from(map.values()).sort(
+        (a, b) => new Date(b.impressoEm || 0) - new Date(a.impressoEm || 0)
+      );
+      safeWrite(STORAGE_FICHAS_IMPRESSAS_KEY, mesclados.slice(0, 300));
+      return status === 'TODOS' ? mesclados : mesclados.filter((f) => f.status === status);
+    }
+  } catch (_) {}
+  return status === 'TODOS' ? locais : locais.filter((f) => f.status === status);
+}
+
+export async function buscarFichaImpressaPorProtocolo(codigoBruto) {
+  const codigo = String(codigoBruto || '').trim();
+  if (!codigo) return { encontrado: false };
+
+  // 1. Tenta buscar no MySQL (compartilhado entre todos os computadores/usuários)
+  try {
+    const res = await api.get(`/uniformes/fichas-impressas/${encodeURIComponent(codigo)}`);
+    if (res.data?.encontrado && res.data?.ficha) {
+      return { encontrado: true, ficha: res.data.ficha };
+    }
+  } catch (_) {}
+
+  // 2. Fallback no storage local (jsa_uniformes_fichas_impressas)
+  const codUpper = codigo.toUpperCase();
+  const locais = safeRead(STORAGE_FICHAS_IMPRESSAS_KEY) || [];
+  const localMatch = locais.find(
+    (f) =>
+      String(f.protocolo || '').toUpperCase() === codUpper ||
+      String(f.codigoRegistro || '').toUpperCase() === codUpper
+  );
+  if (localMatch) {
+    return { encontrado: true, ficha: localMatch };
+  }
+
+  // 3. Fallback no catálogo de documentos gerados do QR Code (jsa_documentos_gerados)
+  try {
+    const docs = JSON.parse(localStorage.getItem('jsa_documentos_gerados') || '[]');
+    const docMatch = docs.find(
+      (d) =>
+        d.modulo === 'uniformes' &&
+        (String(d.id || '').toUpperCase() === codUpper ||
+          String(d.numero || '').toUpperCase() === codUpper ||
+          String(d.extra?.protocolo || '').toUpperCase() === codUpper ||
+          String(d.extra?.registro || '').toUpperCase() === codUpper)
+    );
+    if (docMatch) {
+      const tRaw = String(docMatch.tipo || '').toLowerCase();
+      const tipoMapeado =
+        tRaw.includes('entrada') ? 'ENTRADA' :
+        tRaw.includes('transf') || tRaw.includes('envio') ? 'ENVIO' :
+        tRaw.includes('baixa') || tRaw.includes('descart') ? 'BAIXA' :
+        'ENTREGA';
+      return {
+        encontrado: true,
+        ficha: {
+          protocolo: docMatch.extra?.protocolo || docMatch.id || codigo,
+          codigoRegistro: docMatch.extra?.registro || docMatch.numero || docMatch.id || codigo,
+          tipo: tipoMapeado,
+          filial: docMatch.extra?.filial || 'Filial 1',
+          status: 'PENDENTE',
+          impressoPor: 'Operador',
+          impressoEm: docMatch.dataEmissao || new Date().toISOString(),
+        },
+      };
+    }
+  } catch (_) {}
+
+  return { encontrado: false };
+}
+
+export async function concluirFichaImpressaUniforme(codigo, dadosLancamento = null) {
+  const cod = String(codigo || '').trim();
+  if (!cod) return { success: false };
+
+  const user = getUser() || {};
+  const concluidoPor = user?.name || user?.nome || user?.username || 'Operador';
+  const codUpper = cod.toUpperCase();
+
+  // Atualiza cache local imediatamente
+  const locais = safeRead(STORAGE_FICHAS_IMPRESSAS_KEY) || [];
+  const atualizados = locais.map((f) => {
+    if (
+      String(f.protocolo || '').toUpperCase() === codUpper ||
+      String(f.codigoRegistro || '').toUpperCase() === codUpper
+    ) {
+      return {
+        ...f,
+        status: 'CONCLUIDA',
+        concluidoPor,
+        concluidoEm: new Date().toISOString(),
+      };
+    }
+    return f;
+  });
+  safeWrite(STORAGE_FICHAS_IMPRESSAS_KEY, atualizados);
+
+  // Remove automaticamente o rascunho correspondente da ficha impressa (MySQL + localStorage)
+  const rascunhosAtuais = listarTodosRascunhosUniformes();
+  rascunhosAtuais.forEach((r) => {
+    const idMatch = String(r.id || '').toUpperCase() === `DRAFT_FICHA_${codUpper}`;
+    const protoMatch =
+      String(r.dados?.protocolo || '').toUpperCase() === codUpper ||
+      String(r.dados?.codigoRegistro || '').toUpperCase() === codUpper;
+    if (idMatch || protoMatch) {
+      excluirRascunhoUniforme(r.id);
+    }
+  });
+  // Garante remoção no banco mesmo se não estava no cache local
+  excluirRascunhoUniforme(`draft_ficha_${cod}`);
+
+  try {
+    await api.put(`/uniformes/fichas-impressas/${encodeURIComponent(cod)}/concluir`, {
+      concluidoPor,
+      dadosLancamento,
+    });
+  } catch (err) {
+    console.warn('[Uniformes Service] Conclusão de ficha impressa offline:', err?.message);
+  }
+
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mudanca-fichas-impressas-uniformes', { detail: { codigo: cod } }));
+    }
+  } catch (_) {}
+
+  return { success: true };
 }
 
 export function gerarProximoNumeroEnvio() {
@@ -471,8 +941,10 @@ export async function listarEnviosUniformes(filtroFilialDestino = null) {
 
   try {
     const params = {};
-    if (filtroFilialDestino && filtroFilialDestino !== 'Todas') {
-      params.filialDestino = filtroFilialDestino;
+    if (filtroFilialDestino && filtroFilialDestino !== 'Todas' && filtroFilialDestino !== 'TODAS') {
+      params.filialDestino = ehFilialCompartilhadaUniformes(filtroFilialDestino)
+        ? 'Filial 1'
+        : normalizarNomeFilial(filtroFilialDestino);
     }
     const res = await api.get('/uniformes/envios', { params });
     if (Array.isArray(res.data) && res.data.length > 0) {
@@ -505,8 +977,12 @@ export async function listarEnviosUniformes(filtroFilialDestino = null) {
     }
   } catch (_) {}
 
-  if (filtroFilialDestino && filtroFilialDestino !== 'Todas') {
-    return enviosLocais.filter((e) => e.filialDestino === filtroFilialDestino);
+  if (filtroFilialDestino && filtroFilialDestino !== 'Todas' && filtroFilialDestino !== 'TODAS') {
+    const alvo = normalizarNomeFilial(filtroFilialDestino);
+    if (ehFilialCompartilhadaUniformes(alvo)) {
+      return enviosLocais.filter((e) => ehFilialCompartilhadaUniformes(e.filialDestino || ''));
+    }
+    return enviosLocais.filter((e) => normalizarNomeFilial(e.filialDestino || '') === alvo);
   }
   return enviosLocais;
 }
@@ -515,10 +991,12 @@ export async function listarEnviosUniformes(filtroFilialDestino = null) {
 export function listarEnviosPendentes(filialDestino = null) {
   const envios = safeRead(STORAGE_ENVIOS_KEY) || [];
   const pendentes = envios.filter((e) => e.status === 'A_CAMINHO');
-  if (filialDestino && filialDestino !== 'Todas') {
-    return pendentes.filter(
-      (e) => String(e.filialDestino || '').toLowerCase().trim() === String(filialDestino).toLowerCase().trim()
-    );
+  if (filialDestino && filialDestino !== 'Todas' && filialDestino !== 'TODAS') {
+    const alvo = normalizarNomeFilial(filialDestino);
+    if (ehFilialCompartilhadaUniformes(alvo)) {
+      return pendentes.filter((e) => ehFilialCompartilhadaUniformes(e.filialDestino || ''));
+    }
+    return pendentes.filter((e) => normalizarNomeFilial(e.filialDestino || '') === alvo);
   }
   return pendentes;
 }
@@ -713,40 +1191,90 @@ export function listarTodosRascunhosUniformes() {
   );
 }
 
+function notificarMudancaRascunhos(acao = 'ATUALIZADO', dados = {}) {
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mudanca-rascunhos-uniformes', { detail: { acao, ...dados } }));
+      if (uniformesChannel) {
+        uniformesChannel.postMessage({ tipo: 'RASCUNHO_ATUALIZADO', acao, ...dados, timestamp: Date.now() });
+      }
+    }
+  } catch (_) {}
+}
+
 export function salvarRascunhoUniforme({ id, tipo, identificador, detalhes, dados }) {
   if (!tipo || !dados) return null;
   const rascunhos = listarTodosRascunhosUniformes();
   const now = new Date().toISOString();
+  const user = getUser() || {};
+  const autor = user?.name || user?.nome || user?.username || user?.email || 'Operador';
+  const filialOperador = normalizarNomeFilial(user?.filial || dados?.filialUsuario || dados?.filial || 'Filial 1');
 
+  const dadosEnriquecidos = {
+    ...dados,
+    filialUsuario: dados?.filialUsuario ? normalizarNomeFilial(dados.filialUsuario) : filialOperador,
+    criadoPor: dados?.criadoPor || autor,
+    atualizadoPor: autor,
+  };
+
+  let itemSalvo = null;
   if (id) {
     const idx = rascunhos.findIndex((r) => String(r.id) === String(id));
     if (idx !== -1) {
+      const filialMantida = rascunhos[idx].filial || rascunhos[idx].dados?.filialUsuario || filialOperador;
       rascunhos[idx] = {
         ...rascunhos[idx],
         tipo: tipo || rascunhos[idx].tipo,
         identificador: identificador || rascunhos[idx].identificador,
         detalhes: detalhes || rascunhos[idx].detalhes,
-        dados: { ...rascunhos[idx].dados, ...dados },
+        filial: filialMantida,
+        criadoPor: rascunhos[idx].criadoPor || dadosEnriquecidos.criadoPor,
+        atualizadoPor: autor,
+        dados: { ...rascunhos[idx].dados, ...dadosEnriquecidos, filialUsuario: filialMantida },
         atualizadoEm: now,
       };
       safeWrite(STORAGE_RASCUNHOS_KEY, rascunhos);
-      return rascunhos[idx];
+      itemSalvo = rascunhos[idx];
     }
   }
 
-  const novo = {
-    id: id || `draft_${tipo.toLowerCase()}_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
-    tipo,
-    identificador: identificador || 'Processo sem identificação',
-    detalhes: detalhes || '',
-    dados,
-    criadoEm: now,
-    atualizadoEm: now,
-  };
+  if (!itemSalvo) {
+    const novo = {
+      id: id || `draft_${tipo.toLowerCase()}_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      tipo,
+      identificador: identificador || 'Processo sem identificação',
+      detalhes: detalhes || '',
+      filial: filialOperador,
+      criadoPor: autor,
+      atualizadoPor: autor,
+      dados: dadosEnriquecidos,
+      criadoEm: now,
+      atualizadoEm: now,
+    };
+    rascunhos.unshift(novo);
+    safeWrite(STORAGE_RASCUNHOS_KEY, rascunhos);
+    itemSalvo = novo;
+  }
 
-  rascunhos.unshift(novo);
-  safeWrite(STORAGE_RASCUNHOS_KEY, rascunhos);
-  return novo;
+  notificarMudancaRascunhos('SALVO', { id: itemSalvo.id, filial: itemSalvo.filial });
+
+  // Persiste no banco de dados MySQL para compartilhamento entre todos os usuários da filial
+  try {
+    api.post('/uniformes/rascunhos', {
+      id: itemSalvo.id,
+      tipo: itemSalvo.tipo,
+      identificador: itemSalvo.identificador,
+      detalhes: itemSalvo.detalhes,
+      filial: itemSalvo.filial || filialOperador,
+      filialUsuario: itemSalvo.filial || filialOperador,
+      criadoPor: itemSalvo.criadoPor || autor,
+      dados: itemSalvo.dados,
+    }).catch((err) => {
+      console.warn('[Uniformes] Falha ao sincronizar rascunho no banco:', err?.message);
+    });
+  } catch (_) {}
+
+  return itemSalvo;
 }
 
 export function excluirRascunhoUniforme(id) {
@@ -754,12 +1282,97 @@ export function excluirRascunhoUniforme(id) {
   const rascunhos = listarTodosRascunhosUniformes();
   const filtrados = rascunhos.filter((r) => String(r.id) !== String(id));
   safeWrite(STORAGE_RASCUNHOS_KEY, filtrados);
+  notificarMudancaRascunhos('EXCLUIDO', { id });
+
+  // Remove do MySQL imediatamente para sumir da tela dos demais usuários da filial
+  try {
+    api.delete(`/uniformes/rascunhos/${id}`).catch(() => {});
+  } catch (_) {}
+
   return filtrados;
 }
 
 export function limparTodosRascunhosUniformes() {
   safeWrite(STORAGE_RASCUNHOS_KEY, []);
+  notificarMudancaRascunhos('LIMPO');
+  try {
+    api.delete('/uniformes/rascunhos/limpar').catch(() => {});
+  } catch (_) {}
   return [];
+}
+
+// Sincroniza rascunhos com o banco de dados MySQL (fonte oficial compartilhada por filial)
+export async function sincronizarRascunhosComBanco(filialFiltro = '') {
+  try {
+    const params = {};
+    if (filialFiltro && filialFiltro !== 'Todas' && filialFiltro !== 'TODAS') {
+      params.filial = normalizarNomeFilial(filialFiltro);
+    }
+    const res = await api.get('/uniformes/rascunhos', { params });
+    if (Array.isArray(res.data)) {
+      // Banco de dados é a fonte da verdade compartilhada entre usuários da filial.
+      // Mantém apenas rascunhos locais super recentes (< 8s) que ainda possam estar em voo no POST.
+      const locais = safeRead(STORAGE_RASCUNHOS_KEY) || [];
+      const agora = Date.now();
+      const alvoFiltro =
+        filialFiltro && filialFiltro !== 'Todas' && filialFiltro !== 'TODAS'
+          ? normalizarNomeFilial(filialFiltro)
+          : '';
+      const map = new Map();
+      res.data.forEach((r) => map.set(String(r.id), r));
+      locais.forEach((r) => {
+        const key = String(r.id);
+        if (!map.has(key)) {
+          const ts = new Date(r.atualizadoEm || r.criadoEm || 0).getTime();
+          if (agora - ts < 8000) {
+            if (!alvoFiltro) {
+              map.set(key, r);
+            } else {
+              const rf = normalizarNomeFilial(r.filial || r.dados?.filialUsuario || r.dados?.filial || '');
+              const pertence = ehFilialCompartilhadaUniformes(alvoFiltro)
+                ? ehFilialCompartilhadaUniformes(rf)
+                : rf === alvoFiltro;
+              if (pertence) map.set(key, r);
+            }
+          }
+        }
+      });
+      const sincronizados = Array.from(map.values()).sort(
+        (a, b) => new Date(b.atualizadoEm || b.criadoEm || 0) - new Date(a.atualizadoEm || a.criadoEm || 0)
+      );
+      safeWrite(STORAGE_RASCUNHOS_KEY, sincronizados);
+      return sincronizados;
+    }
+  } catch (_) {}
+  return safeRead(STORAGE_RASCUNHOS_KEY) || [];
+}
+
+// Exclusivo ADMIN: busca TODOS os rascunhos em espera gerados por TODOS os usuários em TODAS as filiais
+export async function listarTodosRascunhosGlobalAdmin() {
+  try {
+    const res = await api.get('/uniformes/rascunhos', {
+      params: { escopo: 'admin_global' },
+    });
+    if (Array.isArray(res.data)) {
+      const locais = safeRead(STORAGE_RASCUNHOS_KEY) || [];
+      const agora = Date.now();
+      const map = new Map();
+      res.data.forEach((r) => map.set(String(r.id), r));
+      locais.forEach((r) => {
+        const key = String(r.id);
+        if (!map.has(key)) {
+          const ts = new Date(r.atualizadoEm || r.criadoEm || 0).getTime();
+          if (agora - ts < 8000) {
+            map.set(key, r);
+          }
+        }
+      });
+      return Array.from(map.values()).sort(
+        (a, b) => new Date(b.atualizadoEm || b.criadoEm || 0) - new Date(a.atualizadoEm || a.criadoEm || 0)
+      );
+    }
+  } catch (_) {}
+  return safeRead(STORAGE_RASCUNHOS_KEY) || [];
 }
 
 // Funções de compatibilidade para entrega
@@ -790,18 +1403,23 @@ export function limparRascunhosEntrega() {
  * consolidando todas as movimentações de entrega, troca e termos de responsabilidade.
  * Cada colaborador possui seu protocolo sequencial permanente (FU-2026-00001, FU-2026-00002...).
  */
-export function obterFichasColaboradoresUniformes(filialFiltro = '') {
-  const movs = safeRead(STORAGE_MOV_KEY) || [];
-  const saidas = movs.filter(
-    (m) =>
-      m.tipo === 'SAIDA' &&
-      (m.colaborador || m.nome) &&
-      (!filialFiltro ||
-        filialFiltro === 'TODAS' ||
-        filialFiltro === 'Todas' ||
-        m.filial === filialFiltro ||
-        (ehFilialCompartilhadaUniformes(filialFiltro) && ehFilialCompartilhadaUniformes(m.filial)))
-  );
+export function obterFichasColaboradoresUniformes(filialFiltro = '', movsExternas = null) {
+  const movs = Array.isArray(movsExternas) ? movsExternas : (safeRead(STORAGE_MOV_KEY) || []);
+  const alvo =
+    filialFiltro && filialFiltro !== 'TODAS' && filialFiltro !== 'Todas'
+      ? normalizarNomeFilial(filialFiltro)
+      : '';
+  const saidas = movs.filter((m) => {
+    if (m.tipo !== 'SAIDA' || !(m.colaborador || m.nome)) return false;
+    if (!alvo) return true;
+    const rawFilial = String(m.filial || '').trim();
+    if (!rawFilial) return false;
+    const mFilial = normalizarNomeFilial(rawFilial);
+    if (ehFilialCompartilhadaUniformes(alvo)) {
+      return ehFilialCompartilhadaUniformes(mFilial);
+    }
+    return mFilial === alvo;
+  });
 
   const mapaColab = {};
 

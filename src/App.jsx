@@ -835,6 +835,7 @@ import { api } from "./api/client";
 import { sincronizarContasDoServidor } from "./services/contasService";
 import ModalChatAtendimento, { playChatNotificationSound } from "./components/Modais/ModalChatAtendimento";
 import ModalLeitorQRCode from "./components/QRCode/ModalLeitorQRCode";
+import OfflineSyncIndicator from "./components/Visual Geral do Sistema/OfflineSyncIndicator";
 
 function App() {
   const [ordens, setOrdens] = useState(() => {
@@ -1200,14 +1201,21 @@ function App() {
   };
 
   const excluirOrdem = (numeroOS) => {
-    const atualizadas = ordens.filter((o) => o.numeroOS !== numeroOS);
+    const alvo = ordens.find((o) => o.numeroOS === numeroOS || String(o.id) === String(numeroOS));
+    const atualizadas = ordens.filter((o) => o.numeroOS !== numeroOS && String(o.id) !== String(numeroOS));
     setOrdens(atualizadas);
     salvarLocal(atualizadas);
 
-    // Persiste no banco de dados via API
-    api.delete(`/os/${numeroOS}`).catch((e) =>
-      console.warn("Aviso ao excluir OS no banco via API:", e.message)
-    );
+    // Persiste exclusão no banco de dados via API (prioriza o ID numérico do MySQL para evitar erro de conversão)
+    const idParaDeletar = alvo?.id !== undefined && alvo?.id !== null && String(alvo.id).trim() !== ""
+      ? alvo.id
+      : numeroOS;
+    api.delete(`/os/${encodeURIComponent(idParaDeletar)}`).catch((e) => {
+      console.warn("Aviso ao excluir OS no banco via API:", e.message);
+      if (String(idParaDeletar) !== String(numeroOS)) {
+        api.delete(`/os/${encodeURIComponent(numeroOS)}`).catch(() => {});
+      }
+    });
   };
 
   return (
@@ -1282,6 +1290,8 @@ function App() {
             <span className="chamados-floating-chat-badge">!</span>
           </button>
         )}
+        {/* INDICADOR FLUTUANTE DE MODO OFFLINE & SINCRONIZAÇÃO AUTOMÁTICA (APK / WEB) */}
+        <OfflineSyncIndicator />
       </ErrorBoundary>
     </Router>
   );

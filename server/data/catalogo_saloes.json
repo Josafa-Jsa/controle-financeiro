@@ -11,10 +11,35 @@
     "email": "contato@salao.com.br",
     "criadoPor": "admin",
     "criadoEm": "2026-01-01T00:00:00.000Z",
-    "membros": ["admin", "1", "josafa", "jsa"],
-    "ramosAtivos": ["cilios", "esmaltacao", "cabelo", "barbearia", "botox", "spa"],
-    "ramoPrincipal": "cilios",
-    "fotoEstabelecimento": null
+    "membros": [
+      "1",
+      "josafa",
+      "jsa",
+      "jsa.admin",
+      "user.teste",
+      "16311",
+      "16452"
+    ],
+    "ramosAtivos": [
+      "cilios",
+      "esmaltacao",
+      "cabelo",
+      "barbearia",
+      "botox",
+      "spa"
+    ],
+    "ramoPrincipal": "barbearia",
+    "fotoEstabelecimento": null,
+    "atualizadoEm": "2026-12-18T13:23:05.157Z",
+    "bloqueado": false,
+    "bloqueadoPorFaltaPagamento": false,
+    "motivoBloqueio": null,
+    "dataBloqueio": null,
+    "segmento": "barbearia",
+    "endereco": "Av. das Flores, 1420 - Centro",
+    "cpf": "12.345.678/0001-90",
+    "chavePix": "(65) 98402-7342",
+    "titularPix": "Studio JSA Admin"
   },
   {
     "id": "salao_studio_cristina_candido",
@@ -29,6 +54,7 @@
     "cpf": "020.652.801-90",
     "email": "cristinacandido2014@gmail.com",
     "chavePix": "020.652.801-90",
+    "titularPix": "Cristina Cândido",
     "criadoPor": "admin",
     "criadoEm": "2026-11-27T00:00:00.000Z",
     "membros": [
@@ -41,10 +67,14 @@
       "cristinacandido2014@gmail.com",
       "(65) 99623-0943",
       "65996230943",
-      "996230943"
+      "996230943",
+      "bruna.cristina"
     ],
-    "ramosAtivos": ["cilios"],
+    "ramosAtivos": [
+      "cilios"
+    ],
     "ramoPrincipal": "cilios",
-    "fotoEstabelecimento": null
+    "fotoEstabelecimento": null,
+    "atualizadoEm": "2026-12-17T19:34:20.414Z"
   }
 ]

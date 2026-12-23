@@ -6,11 +6,10 @@ import '../../components/Visual Geral do Sistema/modal.css';
 
 const TIPOS_CONTRATO = ['CLT', 'Estágio', 'Jovem Aprendiz', 'PJ', 'Temporário'];
 const TURNOS_TRABALHO = [
-  'Manhã (06h às 14h20)',
-  'Manhã (07h às 15h20)',
-  'Tarde (14h às 22h20)',
-  'Noite / Madrugada (22h às 06h)',
-  'Comercial (08h às 17h48)',
+  'Comercial 5x2 (08h às 17h • Seg a Sex)',
+  'Manhã 5x2 (07h às 16h • Seg a Sex)',
+  'Tarde 5x2 (13h às 22h • Seg a Sex)',
+  'Noite / Madrugada 5x2 (22h às 06h • Seg a Sex)',
   'Escala 12x36',
   'Personalizado',
 ];
@@ -45,7 +44,8 @@ export default function ModalCadastrarColaborador({
     tipoContrato: 'CLT',
     dataAdmissao: new Date().toISOString().split('T')[0],
     salario: '',
-    turno: 'Manhã (07h às 15h20)',
+    turno: 'Comercial 5x2 (08h às 17h • Seg a Sex)',
+    escala: '5x2 (Seg a Sex • 40h)',
     status: 'Ativo',
     observacoes: '',
   });
@@ -111,7 +111,8 @@ export default function ModalCadastrarColaborador({
         tipoContrato: 'CLT',
         dataAdmissao: new Date().toISOString().split('T')[0],
         salario: '',
-        turno: 'Manhã (07h às 15h20)',
+        turno: 'Comercial 5x2 (08h às 17h • Seg a Sex)',
+    escala: '5x2 (Seg a Sex • 40h)',
         status: 'Ativo',
         observacoes: '',
       });
@@ -174,7 +175,7 @@ export default function ModalCadastrarColaborador({
     <ModalPortal>
     <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
       <div
-        className="modal-box modal-lg"
+        className="modal-box modal-lg rh-modal-fit"
         onClick={(e) => e.stopPropagation()}
         style={{
           maxWidth: '780px',

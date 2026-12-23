@@ -274,7 +274,7 @@ export default function ModalControlePresenca({
     <ModalPortal>
     <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
       <div
-        className="modal-box modal-xl"
+        className="modal-box modal-xl rh-modal-fit"
         onClick={(e) => e.stopPropagation()}
         style={{
           maxWidth: '1360px',
@@ -579,13 +579,13 @@ export default function ModalControlePresenca({
                 gap: '5px',
               }}
             >
-              <span>✓</span> Seg a Sex (8h)
+              <span>✓</span> Escala 5x2 • Seg a Sex (8h)
             </button>
 
             <button
               type="button"
               onClick={() => handlePreencherDiasUteis(true)}
-              title="Marca presença (M + T) para todos de Segunda a Sábado"
+              title="Marca presença (M + T) de Segunda a Sábado (Sábado como Hora Extra na escala 5x2)"
               style={{
                 background: 'rgba(56, 189, 248, 0.15)',
                 border: '1px solid #38bdf8',
@@ -600,7 +600,7 @@ export default function ModalControlePresenca({
                 gap: '5px',
               }}
             >
-              <span>✓</span> Seg a Sáb
+              <span>✓</span> Seg a Sáb (Extra)
             </button>
 
             <button
@@ -626,7 +626,7 @@ export default function ModalControlePresenca({
             <span style={{ fontSize: '11.5px', color: '#94a3b8' }}>
               Legenda: <strong style={{ color: '#2dd4bf' }}>M</strong> = Manhã (08h-12h) •{' '}
               <strong style={{ color: '#2dd4bf' }}>T</strong> = Tarde (13h-17h) •{' '}
-              <strong style={{ color: '#f87171' }}>Dom</strong> = Domingo / DSR
+              <strong style={{ color: '#fbbf24' }}>Sáb</strong>/<strong style={{ color: '#f87171' }}>Dom</strong> = Folga Escala 5x2 / DSR
             </span>
 
             <button

@@ -1,7 +1,11 @@
 // src/pages/Uniformes/ModalFichasColaboradores.jsx
 import React, { useState, useMemo } from 'react';
 import ModalPortal from '../../components/Visual Geral do Sistema/ModalPortal.jsx';
-import { LISTA_FILIAIS_SISTEMA, ehFilialCompartilhadaUniformes } from '../../utils/filialUtils';
+import {
+  LISTA_FILIAIS_SISTEMA,
+  ehFilialCompartilhadaUniformes,
+  normalizarNomeFilial,
+} from '../../utils/filialUtils';
 
 export default function ModalFichasColaboradores({
   isOpen,
@@ -10,18 +14,30 @@ export default function ModalFichasColaboradores({
   onSelecionarColaborador,
   onNovoColaborador,
   filialAtual = '',
+  isUserAdmin = false,
 }) {
   const [busca, setBusca] = useState('');
   const [filtroFilial, setFiltroFilial] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('todos'); // 'todos', 'com_trocas', 'com_termo'
 
-  // Filtra as fichas de colaboradores de acordo com busca e filtros
+  const filialNormUsuario = normalizarNomeFilial(filialAtual || 'Filial 1');
+  const ehCompartilhadaUsuario = ehFilialCompartilhadaUniformes(filialNormUsuario);
+
+  // Filtra as fichas de colaboradores de acordo com escopo da filial (1/4/6 compartilhado, demais isoladas, ADMIN vê tudo)
   const fichasFiltradas = useMemo(() => {
     return fichas.filter((colab) => {
-      if (filtroFilial && filtroFilial !== 'TODAS' && filtroFilial !== 'Todas') {
-        if (ehFilialCompartilhadaUniformes(filtroFilial)) {
-          if (!ehFilialCompartilhadaUniformes(colab.filial) && colab.filial !== filtroFilial) return false;
-        } else if (colab.filial !== filtroFilial) {
+      const colabFilialNorm = normalizarNomeFilial(colab.filial || '');
+      if (!isUserAdmin) {
+        if (ehCompartilhadaUsuario) {
+          if (!ehFilialCompartilhadaUniformes(colabFilialNorm)) return false;
+        } else if (colabFilialNorm !== filialNormUsuario) {
+          return false;
+        }
+      } else if (filtroFilial && filtroFilial !== 'TODAS' && filtroFilial !== 'Todas') {
+        const alvo = normalizarNomeFilial(filtroFilial);
+        if (ehFilialCompartilhadaUniformes(alvo)) {
+          if (!ehFilialCompartilhadaUniformes(colabFilialNorm)) return false;
+        } else if (colabFilialNorm !== alvo) {
           return false;
         }
       }
@@ -41,7 +57,7 @@ export default function ModalFichasColaboradores({
 
       return true;
     });
-  }, [fichas, busca, filtroFilial, filtroStatus]);
+  }, [fichas, busca, filtroFilial, filtroStatus, isUserAdmin, ehCompartilhadaUsuario, filialNormUsuario]);
 
   // Estatísticas Rápidas Consolidadas
   const totalColaboradores = fichas.length;
@@ -371,28 +387,56 @@ export default function ModalFichasColaboradores({
               )}
             </div>
 
-            <div style={{ width: '180px' }}>
-              <select
-                value={filtroFilial}
-                onChange={(e) => setFiltroFilial(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '9px 10px',
-                  background: '#1e293b',
-                  border: '1px solid #334155',
-                  borderRadius: '8px',
-                  color: '#f8fafc',
-                  fontSize: '12.5px',
-                  boxSizing: 'border-box',
-                }}
-              >
-                <option value="">Todas as Filiais</option>
-                {LISTA_FILIAIS_SISTEMA.map((f) => (
-                  <option key={f} value={f}>
-                    {f}
+            <div style={{ width: '210px' }}>
+              {isUserAdmin ? (
+                <select
+                  value={filtroFilial}
+                  onChange={(e) => setFiltroFilial(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '9px 10px',
+                    background: '#1e293b',
+                    border: '1px solid #334155',
+                    borderRadius: '8px',
+                    color: '#f8fafc',
+                    fontSize: '12.5px',
+                    boxSizing: 'border-box',
+                  }}
+                >
+                  <option value="">Todas as Filiais</option>
+                  <option value="Filiais 1, 4 e 6">Filiais 1, 4 e 6 (Compartilhado)</option>
+                  {LISTA_FILIAIS_SISTEMA.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <select
+                  value={filialNormUsuario}
+                  disabled
+                  style={{
+                    width: '100%',
+                    padding: '9px 10px',
+                    background: '#0f172a',
+                    border: '1px solid #334155',
+                    borderRadius: '8px',
+                    color: '#94a3b8',
+                    fontSize: '12.5px',
+                    boxSizing: 'border-box',
+                    cursor: 'not-allowed',
+                  }}
+                  title={
+                    ehCompartilhadaUsuario
+                      ? 'Visão compartilhada das Filiais 1, 4 e 6. Somente ADMIN visualiza todas as filiais.'
+                      : `Visão isolada de ${filialNormUsuario}. Somente ADMIN visualiza todas as filiais.`
+                  }
+                >
+                  <option value={filialNormUsuario}>
+                    🔒 {ehCompartilhadaUsuario ? 'Filiais 1, 4 e 6' : filialNormUsuario}
                   </option>
-                ))}
-              </select>
+                </select>
+              )}
             </div>
 
             <div style={{ width: '190px' }}>

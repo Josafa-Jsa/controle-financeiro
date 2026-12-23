@@ -44,6 +44,9 @@ import {
 } from "../../services/salaoBelezaService";
 import ModalGerarFaturaSalao from "./ModalGerarFaturaSalao";
 import ModalOpcoesSalaoAdmin from "./ModalOpcoesSalaoAdmin";
+import ModalGerenciarFaturasUsuario from "./ModalGerenciarFaturasUsuario";
+import ModalTodasFaturasAdmin from "./ModalTodasFaturasAdmin";
+import ModalPecuariaPerfisAdmin from "./ModalPecuariaPerfisAdmin";
 import './Admin.css';
 
 export const FAZENDAS = [
@@ -365,6 +368,9 @@ export default function AdminUsersPage() {
   const [salaoOpcoesModal, setSalaoOpcoesModal] = useState(null); // Objeto do salão aberto no modal de opções & ramos
   const [salaoParaExcluir, setSalaoParaExcluir] = useState(null); // Salão em confirmação de exclusão
   const [salaoParaFatura, setSalaoParaFatura] = useState(null); // Salão selecionado para emissão de fatura de manutenção
+  const [usuarioParaFaturas, setUsuarioParaFaturas] = useState(null); // Usuário selecionado para gerenciar/editar/cancelar faturas
+  const [modalTodasFaturasOpen, setModalTodasFaturasOpen] = useState(false); // Modal consolidado Container FATURAS
+  const [modalPecuariaPerfisOpen, setModalPecuariaPerfisOpen] = useState(false); // Modal Container PECUÁRIA (PEÃO / GESTOR)
   const [upgradeParaFatura, setUpgradeParaFatura] = useState(null); // Solicitação de upgrade de módulo vinculada à fatura
   const [abaUsuarioSalao, setAbaUsuarioSalao] = useState('membros'); // 'membros' | 'existente' | 'novo'
   const [showCreateSalaoModal, setShowCreateSalaoModal] = useState(false);
@@ -1246,7 +1252,13 @@ export default function AdminUsersPage() {
       if (prev.includes(screenKey)) {
         return prev.filter((k) => k !== screenKey);
       } else {
-        return [...prev, screenKey];
+        const next = [...prev, screenKey];
+        // Ao conceder acesso à tela JSA-AGRO, seleciona Combustível & Herbicidas automaticamente
+        if (screenKey === "jsa-agro" && !next.includes("combustivel")) {
+          next.push("combustivel");
+          toast.info("⛽ Combustível & Herbicidas selecionado automaticamente com JSA-AGRO.");
+        }
+        return next;
       }
     });
   };
@@ -2417,93 +2429,11 @@ A JSA Soluções Tecnológicas agradece a preferencia, tenha um excelente trabal
         return;
       }
 
-      if (!isAdmin && !isFilialParticular) {
-        toast.info(`Apenas usuários da Filial Particular, Administradores ou vinculados a Salão de Beleza possuem cobrança de manutenção do sistema.`);
-        return;
-      }
-
-      const hoje = new Date();
-      const mesAnoAtual = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
-      const vencimentoCiclo = calcularVencimentoMesAtual(hoje);
-
-      const userEmail = String(targetUser.email || "").toLowerCase().trim();
-      const userId = String(targetUser.id || "").trim();
-      const userName = targetUser.name || targetUser.nome || targetUser.username || "Usuário";
-
-      toast.info(`Verificando fatura de ${mesAnoAtual} para ${userName}...`);
-
-      // 1. Sincroniza e busca faturas existentes
-      const contasExistentes = (await sincronizarContasDoServidor()) || listarContas() || [];
-
-      // 2. Checa se já existe fatura SYS deste mês para o usuário
-      const jaExiste = contasExistentes.some((c) => {
-        if (c.descricao !== "SYS_Liberação e Manutenção" || c.tipo !== "Pagar") return false;
-        const cVenc = String(c.vencimento || "").slice(0, 7);
-        if (cVenc !== mesAnoAtual) return false;
-
-        const cEmail = String(c.userEmail || "").toLowerCase().trim();
-        const cId = String(c.userId || "").trim();
-
-        if (userEmail && cEmail && cEmail === userEmail) return true;
-        if (userId && cId && cId === userId) return true;
-        if (!cEmail && !cId && c.cliente === userName) return true;
-        return false;
-      });
-
-      if (jaExiste) {
-        toast.info(
-          `A fatura SYS de ${mesAnoAtual} já está gerada para ${userName} e disponível na tela Contas.`
-        );
-        return;
-      }
-
-      // 3. Cria a nova fatura com status Pendente
-      const novaFatura = {
-        id: Date.now(),
-        descricao: "SYS_Liberação e Manutenção",
-        tipo: "Pagar",
-        valor: 10.00,
-        vencimento: vencimentoCiclo,
-        status: "Pendente",
-        observacao: `Fatura de Liberação e Manutenção Mensal (${mesAnoAtual})`,
-        cliente: userName,
-        userEmail: userEmail,
-        userId: userId,
-        filial: filialUser,
-        editada: false,
-      };
-
-      const salva = await salvarConta(novaFatura, { silencioso: true });
-
-      // Garante persistência no backend via API
-      try {
-        await api.post("/contas", salva || novaFatura);
-      } catch (apiErr) {
-        console.warn("Aviso ao persistir fatura gerada manualmente na API:", apiErr);
-      }
-
-      toast.success(
-        `💳 Fatura de ${mesAnoAtual} (R$ 10,00) gerada com sucesso para ${userName}! Já está disponível na tela Contas do usuário.`
-      );
-
-      // 4. Notifica no Telegram
-      sendTelegramEvent({
-        title: "Fatura SYS Gerada Manualmente",
-        emoji: "💳",
-        screen: "Admin / Gerenciador de Usuários",
-        lines: [
-          `Colaborador: ${userName}`,
-          `E-mail: ${userEmail || "Não informado"}`,
-          `Filial: ${filialUser}`,
-          `Valor: R$ 10,00`,
-          `Vencimento: ${vencimentoCiclo}`,
-          `Ciclo: ${mesAnoAtual}`,
-        ],
-      }).catch(() => { });
-
+      // Abre o modal completo para o Admin gerar, editar valor/data ou cancelar faturas deste usuário
+      setUsuarioParaFaturas(targetUser);
     } catch (err) {
-      console.error("Erro ao gerar fatura manual:", err);
-      toast.error("Erro ao gerar fatura para o usuário.");
+      console.error("Erro ao abrir gerenciador de faturas:", err);
+      toast.error("Erro ao abrir faturas do usuário.");
     }
   };
 
@@ -2794,6 +2724,29 @@ A JSA Soluções Tecnológicas agradece a preferencia, tenha um excelente trabal
             </button>
           );
         })}
+
+        {/* Pill rápida Container FATURAS */}
+        <button
+          type="button"
+          onClick={() => setModalTodasFaturasOpen(true)}
+          style={{
+            background: "rgba(16, 185, 129, 0.16)",
+            color: "#34d399",
+            border: "1px solid rgba(52, 211, 153, 0.45)",
+            padding: "5px 12px",
+            borderRadius: "20px",
+            fontSize: "12px",
+            fontWeight: 700,
+            cursor: "pointer",
+            transition: "all 0.2s",
+            display: "flex",
+            alignItems: "center",
+            gap: "6px",
+          }}
+          title="Abrir modal com todas as faturas geradas de cada usuário"
+        >
+          <span>💳 Faturas</span>
+        </button>
       </div>
 
       {/* Containers Individuais das Filiais e Setores em Grid */}
@@ -2972,6 +2925,154 @@ A JSA Soluções Tecnológicas agradece a preferencia, tenha um excelente trabal
             </div>
           );
         })}
+
+        {/* Container FATURAS — Central consolidada de todas as faturas geradas */}
+        <div
+          className="filial-container-card"
+          onClick={() => setModalTodasFaturasOpen(true)}
+          title="Clique para abrir o modal com todas as faturas geradas de cada usuário"
+          style={{
+            borderColor: "rgba(16, 185, 129, 0.45)",
+            background: "linear-gradient(145deg, rgba(15, 23, 42, 0.96) 0%, rgba(6, 40, 32, 0.85) 100%)",
+          }}
+        >
+          <div>
+            <div className="filial-card-header">
+              <div
+                className="filial-card-icon-wrap"
+                style={{
+                  background: "linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(5, 150, 105, 0.42))",
+                  borderColor: "rgba(52, 211, 153, 0.5)",
+                }}
+              >
+                💳
+              </div>
+              <span className="filial-card-online-badge online">
+                <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#34d399" }} />
+                Central PIX
+              </span>
+            </div>
+
+            <div style={{ marginTop: "14px" }}>
+              <h3 className="filial-card-title">FATURAS</h3>
+              <p className="filial-card-desc">
+                Todas as faturas geradas de cada usuário • Edição, Quitação e Cancelamento
+              </p>
+            </div>
+          </div>
+
+          <div className="filial-card-stats-row">
+            <div className="filial-card-stat-col">
+              <span className="filial-card-stat-label">Chave PIX Fixa</span>
+              <span className="filial-card-stat-value" style={{ color: "#34d399", fontSize: "12px", fontFamily: "monospace" }}>
+                63.061.124/0001-05
+              </span>
+            </div>
+            <div className="filial-card-stat-col" style={{ borderLeft: "1px solid rgba(255,255,255,0.08)", paddingLeft: "10px" }}>
+              <span className="filial-card-stat-label">Controle</span>
+              <span className="filial-card-stat-value" style={{ color: "#7dd3fc", fontSize: "12.5px" }}>
+                A Pagar ⇄ A Receber
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
+            <button
+              type="button"
+              className="filial-card-action-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setModalTodasFaturasOpen(true);
+              }}
+              style={{
+                flex: 1,
+                background: "linear-gradient(135deg, #10b981 0%, #059669 100%)",
+                color: "#ffffff",
+                border: "1px solid #34d399",
+              }}
+            >
+              <span>💳 Abrir Faturas</span>
+              <span>➔</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Container PECUÁRIA — Apontar cada usuário como PEÃO ou GESTOR */}
+        <div
+          className="filial-container-card"
+          onClick={() => setModalPecuariaPerfisOpen(true)}
+          title="Clique para definir cada usuário da Pecuária como PEÃO (Campo/Curral) ou GESTOR (Escritório/Dashboard)"
+          style={{
+            borderColor: "rgba(34, 197, 94, 0.5)",
+            background: "linear-gradient(145deg, rgba(15, 23, 42, 0.96) 0%, rgba(16, 46, 26, 0.88) 100%)",
+          }}
+        >
+          <div>
+            <div className="filial-card-header">
+              <div
+                className="filial-card-icon-wrap"
+                style={{
+                  background: "linear-gradient(135deg, rgba(34, 197, 94, 0.28), rgba(21, 128, 61, 0.45))",
+                  borderColor: "rgba(74, 222, 128, 0.5)",
+                }}
+              >
+                🐄
+              </div>
+              <span className="filial-card-online-badge online">
+                <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#4ade80" }} />
+                Peão / Gestor
+              </span>
+            </div>
+
+            <div style={{ marginTop: "14px" }}>
+              <h3 className="filial-card-title">PECUÁRIA</h3>
+              <p className="filial-card-desc">
+                Apontar cada usuário como PEÃO (Campo / Curral) ou GESTOR (Escritório / Dashboard)
+              </p>
+            </div>
+          </div>
+
+          <div className="filial-card-stats-row">
+            <div className="filial-card-stat-col">
+              <span className="filial-card-stat-label">Com Acesso</span>
+              <span className="filial-card-stat-value" style={{ color: "#4ade80", fontSize: "14px" }}>
+                {users.filter((u) => {
+                  const isAdm = String(u.role || "").toUpperCase() === "ADMIN" || ["jsa@jsa.com", "josafa.santos.jss@gmail.com"].includes(String(u.email || "").toLowerCase());
+                  if (isAdm) return false;
+                  const isPart = String(u.filial || "").toLowerCase().includes("particular");
+                  const perms = Array.isArray(u.permissions) ? u.permissions : [];
+                  return isPart && perms.some((p) => ["pecuaria", "pecuária", "*"].includes(String(p || "").toLowerCase()));
+                }).length}
+              </span>
+            </div>
+            <div className="filial-card-stat-col" style={{ borderLeft: "1px solid rgba(255,255,255,0.08)", paddingLeft: "10px" }}>
+              <span className="filial-card-stat-label">Visibilidade</span>
+              <span className="filial-card-stat-value" style={{ color: "#facc15", fontSize: "12px" }}>
+                Dados por Usuário
+              </span>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: "8px", marginTop: "10px" }}>
+            <button
+              type="button"
+              className="filial-card-action-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setModalPecuariaPerfisOpen(true);
+              }}
+              style={{
+                flex: 1,
+                background: "linear-gradient(135deg, #16a34a 0%, #15803d 100%)",
+                color: "#ffffff",
+                border: "1px solid #4ade80",
+              }}
+            >
+              <span>🐄 Gerenciar Perfis</span>
+              <span>➔</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* ========================================================= */}
@@ -5049,7 +5150,7 @@ A JSA Soluções Tecnológicas agradece a preferencia, tenha um excelente trabal
                               type="button"
                               className="fatura-btn"
                               onClick={() => handleGerarFaturaManual(u)}
-                              title={`Gerar fatura SYS do mês atual para ${u.name || u.username}`}
+                              title={`Gerar, editar ou cancelar faturas de ${u.name || u.username}`}
                             >
                               💳 Gerar Fatura
                             </button>
@@ -5231,6 +5332,7 @@ A JSA Soluções Tecnológicas agradece a preferencia, tenha um excelente trabal
                       }}
                     >
                       <optgroup label="🏢 Filiais Gerais (Animação Big Master & JSA)">
+                        <option value="Todas as Filiais">🌐 Todas as Filiais (Acesso Global)</option>
                         {FILIAIS.filter((f) => !FAZENDAS.includes(f) && f !== "RH").map((f) => (
                           <option key={f} value={f}>
                             {f.startsWith("Filial ") && f !== "Filial Particular" ? `🛒 ${f} (Big Master)` : `🚀 ${f} (JSA Soluções)`}
@@ -5576,6 +5678,7 @@ A JSA Soluções Tecnológicas agradece a preferencia, tenha um excelente trabal
                         }}
                       >
                         <optgroup label="🏢 Filiais Gerais (Animação Big Master & JSA)">
+                          <option value="Todas as Filiais">🌐 Todas as Filiais (Acesso Global)</option>
                           {FILIAIS.filter((f) => !FAZENDAS.includes(f) && f !== "RH").map((f) => (
                             <option key={f} value={f}>
                               {f.startsWith("Filial ") && f !== "Filial Particular" ? `🛒 ${f} (Big Master)` : `🚀 ${f} (JSA Soluções)`}
@@ -6053,6 +6156,150 @@ A JSA Soluções Tecnológicas agradece a preferencia, tenha um excelente trabal
           setUpgradeParaFatura(null);
           loadUsers();
           recarregarSaloes();
+        }}
+      />
+
+      {/* Modal de Gerenciamento Completo de Faturas do Usuário (Gerar / Editar Valor e Data / Cancelar) */}
+      <ModalGerenciarFaturasUsuario
+        isOpen={Boolean(usuarioParaFaturas)}
+        user={usuarioParaFaturas}
+        onClose={() => setUsuarioParaFaturas(null)}
+      />
+
+      {/* Modal Consolidado Container FATURAS (Todas as faturas de todos os usuários) */}
+      <ModalTodasFaturasAdmin
+        isOpen={modalTodasFaturasOpen}
+        onClose={() => setModalTodasFaturasOpen(false)}
+      />
+
+      {/* Modal Container PECUÁRIA (Definir cada usuário Filial Particular / ADMIN como PEÃO ou GESTOR + Ações) */}
+      <ModalPecuariaPerfisAdmin
+        isOpen={modalPecuariaPerfisOpen}
+        onClose={() => setModalPecuariaPerfisOpen(false)}
+        users={users}
+        onEditarUser={(u) => {
+          setModalPecuariaPerfisOpen(false);
+          handleOpenEdit(u);
+        }}
+        onToggleInativarUser={async (u) => {
+          if (isMasterAdminAccount(u)) {
+            toast.warn("O Administrador Master não pode ser inativado!");
+            return;
+          }
+          const isInativoAtual = u.status === "inativo" || u.ativo === false || u.blocked === true;
+          const novoAtivo = isInativoAtual;
+          const novoStatus = novoAtivo ? "ativo" : "inativo";
+          const atualizado = { ...u, ativo: novoAtivo, status: novoStatus, blocked: !novoAtivo };
+          try {
+            if (u.id) {
+              await api.put(`/users/${u.id}`, { ativo: novoAtivo, status: novoStatus, blocked: !novoAtivo });
+            }
+          } catch {}
+          setUsers((prev) => {
+            const next = prev.map((item) =>
+              (u.id && String(item.id) === String(u.id)) ||
+              (u.email && String(item.email || "").toLowerCase() === String(u.email || "").toLowerCase())
+                ? atualizado
+                : item
+            );
+            try {
+              localStorage.setItem("users", JSON.stringify(next));
+              localStorage.setItem("auth_users", JSON.stringify(next));
+            } catch {}
+            return next;
+          });
+          if (!novoAtivo) {
+            try { handleDisconnectUser(u); } catch {}
+            toast.warn(`⏸️ ${u.name || u.username || u.email} foi inativado!`);
+          } else {
+            toast.success(`✅ ${u.name || u.username || u.email} foi reativado!`);
+          }
+        }}
+        onDesconectarUser={(u) => handleDisconnectUser(u)}
+        onDefinirPerfilUser={async (u, novoPerfil) => {
+          const permsAtuais = Array.isArray(u.permissions) ? u.permissions : [];
+          const semPerfilAntigo = permsAtuais.filter((p) => {
+            const k = String(p || "").trim().toLowerCase();
+            return k !== "pecuaria-gestor" && k !== "pecuaria-peao";
+          });
+          const tagPerfil = novoPerfil === "GESTOR" ? "pecuaria-gestor" : "pecuaria-peao";
+          const novasPerms = Array.from(new Set([...semPerfilAntigo, "pecuaria", tagPerfil]));
+          try {
+            if (u.id) {
+              await api.put(`/users/${u.id}`, { permissions: novasPerms });
+            }
+          } catch {}
+          setUsers((prev) => {
+            const next = prev.map((item) =>
+              (u.id && String(item.id) === String(u.id)) ||
+              (u.email && String(item.email || "").toLowerCase() === String(u.email || "").toLowerCase())
+                ? { ...item, permissions: novasPerms, pecuariaPerfil: novoPerfil }
+                : item
+            );
+            try {
+              localStorage.setItem("users", JSON.stringify(next));
+              localStorage.setItem("auth_users", JSON.stringify(next));
+            } catch {}
+            return next;
+          });
+        }}
+        onAdicionarUser={async (u) => {
+          const permsAtuais = Array.isArray(u.permissions) ? u.permissions : [];
+          const novasPerms = Array.from(new Set([...permsAtuais, "pecuaria"]));
+          try {
+            if (u.id) {
+              await api.put(`/users/${u.id}`, { permissions: novasPerms });
+            }
+          } catch {}
+          setUsers((prev) => {
+            const next = prev.map((item) =>
+              (u.id && String(item.id) === String(u.id)) ||
+              (u.email && String(item.email || "").toLowerCase() === String(u.email || "").toLowerCase())
+                ? { ...item, permissions: novasPerms }
+                : item
+            );
+            try {
+              localStorage.setItem("users", JSON.stringify(next));
+              localStorage.setItem("auth_users", JSON.stringify(next));
+            } catch {}
+            return next;
+          });
+        }}
+        onExcluirUser={async (u, perfilRegistroId) => {
+          if (isMasterAdminAccount(u)) {
+            toast.warn("O Administrador Master não pode perder acesso à tela!");
+            return;
+          }
+          const nomeU = u.name || u.username || u.email || "Usuário";
+          const permsAtuais = Array.isArray(u.permissions) ? u.permissions : [];
+          const novasPerms = permsAtuais.filter((p) => {
+            const k = String(p || "").trim().toLowerCase();
+            return k !== "pecuaria" && k !== "pecuária";
+          });
+          try {
+            if (u.id) {
+              await api.put(`/users/${u.id}`, { permissions: novasPerms });
+            }
+          } catch {}
+          try {
+            if (perfilRegistroId) {
+              await api.delete(`/pecuaria/${encodeURIComponent(perfilRegistroId)}`);
+            }
+          } catch {}
+          setUsers((prev) => {
+            const next = prev.map((item) =>
+              (u.id && String(item.id) === String(u.id)) ||
+              (u.email && String(item.email || "").toLowerCase() === String(u.email || "").toLowerCase())
+                ? { ...item, permissions: novasPerms }
+                : item
+            );
+            try {
+              localStorage.setItem("users", JSON.stringify(next));
+              localStorage.setItem("auth_users", JSON.stringify(next));
+            } catch {}
+            return next;
+          });
+          toast.success(`🗑️ Acesso à tela Pecuária removido de ${nomeU}! (Conta mantida no sistema.)`);
         }}
       />
 

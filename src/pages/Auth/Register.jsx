@@ -82,7 +82,6 @@ export default function Register() {
   const [dataNascimento, setDataNascimento] = useState("");
   const [email, setEmail] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
-  const [filial, setFilial] = useState("");
   const [senha, setSenha] = useState("");
   const [confirmarSenha, setConfirmarSenha] = useState("");
   const [show, setShow] = useState(false);
@@ -107,11 +106,10 @@ export default function Register() {
       !dataNascimento.trim() ||
       !email.trim() ||
       !whatsapp.trim() ||
-      !filial ||
       !senha ||
       !confirmarSenha
     ) {
-      toast.warn("Por favor, preencha todos os campos obrigatórios e selecione a Filial.");
+      toast.warn("Por favor, preencha todos os campos obrigatórios.");
       return;
     }
 
@@ -163,7 +161,7 @@ export default function Register() {
     const cpfFormatado = cpf.trim();
     const cpfLimpo = cpf.replace(/\D/g, "");
     const whatsappFormatado = whatsapp.trim();
-    const filialEscolhida = filial || "Filial 1";
+    const filialEscolhida = "Filial Particular";
 
     try {
       // 1. Tenta salvar o usuário diretamente no Banco de Dados MySQL via API
@@ -226,6 +224,7 @@ export default function Register() {
       localStorage.setItem("usuario_nascimento", dataNascimento);
       localStorage.setItem("usuario_email", targetEmail);
       localStorage.setItem("usuario_whatsapp", whatsappFormatado);
+      localStorage.setItem("usuario_filial", filialEscolhida);
 
       // 5. Notifica no Telegram
       try {
@@ -395,35 +394,6 @@ export default function Register() {
                 required
               />
             </div>
-          </div>
-
-          {/* Campo: Filial (Obrigatório) */}
-          <div className="form-group" style={{ marginBottom: 12 }}>
-            <label className="label required">Filial de Atuação</label>
-            <select
-              className="input"
-              value={filial}
-              onChange={(e) => setFilial(e.target.value)}
-              required
-              style={{
-                background: "#181d24",
-                color: filial ? "#38bdf8" : "#94a3b8",
-                fontWeight: filial ? "700" : "normal",
-                cursor: "pointer",
-              }}
-            >
-              <option value="" disabled>
-                Selecione a sua Filial *
-              </option>
-              <option value="Filial 1">🏢 Filial 1</option>
-              <option value="Filial 2">🏢 Filial 2</option>
-              <option value="Filial 3">🏢 Filial 3</option>
-              <option value="Filial 4">🏢 Filial 4</option>
-              <option value="Filial 5">🏢 Filial 5</option>
-              <option value="Filial 6">🏢 Filial 6</option>
-              <option value="Filial 7">🏢 Filial 7</option>
-              <option value="Filial Particular">🏢 Filial Particular</option>
-            </select>
           </div>
 
           {/* Grid: Senha e Confirmar Senha */}

@@ -295,8 +295,26 @@ export default function RecursosHumanosPage() {
         <div className="rh-header-title">
           <span style={{ fontSize: '36px' }}>👥</span>
           <div>
-            <h1>Recursos Humanos • Big Master</h1>
-            <p>Gestão completa de quadro de colaboradores, setores, cargos e funções organizacionais.</p>
+            <h1>
+              Recursos Humanos • Big Master{' '}
+              <span
+                style={{
+                  display: 'inline-block',
+                  marginLeft: '8px',
+                  padding: '3px 10px',
+                  borderRadius: '999px',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  background: 'rgba(16, 185, 129, 0.18)',
+                  border: '1px solid rgba(52, 211, 153, 0.5)',
+                  color: '#34d399',
+                  verticalAlign: 'middle',
+                }}
+              >
+                📅 Escala 5x2 • Seg a Sex (40h/sem • 200h/mês)
+              </span>
+            </h1>
+            <p>Gestão completa de quadro de colaboradores, setores, cargos, funções e ponto na nova Escala 5x2.</p>
           </div>
         </div>
 
@@ -477,13 +495,13 @@ export default function RecursosHumanosPage() {
         </div>
 
         {abaAtiva === 'colaboradores' && (
-          <div className="rh-search-filters" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flex: '1 1 280px', minWidth: '240px' }}>
-              <div className="prevencao-search-wrapper" style={{ flex: 1 }}>
-                <span className="prevencao-search-icon">🔍</span>
+          <div className="rh-search-filters">
+            <div className="rh-search-group">
+              <div className="rh-search-box">
+                <span className="rh-search-icon">🔍</span>
                 <input
                   type="text"
-                  className="prevencao-search-input"
+                  className="rh-search-input-clean"
                   placeholder="Buscar por nome, matrícula, CPF..."
                   value={buscaInput}
                   onChange={(e) => setBuscaInput(e.target.value)}
@@ -501,7 +519,7 @@ export default function RecursosHumanosPage() {
                       setBuscaInput('');
                       setAppliedBusca('');
                     }}
-                    className="prevencao-search-clear"
+                    className="rh-search-clear-btn"
                     title="Limpar texto digitado"
                   >
                     ✕
@@ -511,7 +529,7 @@ export default function RecursosHumanosPage() {
               <button
                 type="button"
                 onClick={() => setAppliedBusca(buscaInput.trim())}
-                className="prevencao-btn-pesquisar"
+                className="rh-btn-pesquisar"
                 title="Executar pesquisa de colaboradores (ou pressione Enter)"
               >
                 <span>🔍</span>
@@ -520,10 +538,9 @@ export default function RecursosHumanosPage() {
             </div>
 
             <select
-              className="prevencao-filter-select"
+              className="rh-select-filter"
               value={filtroSetor}
               onChange={(e) => setFiltroSetor(e.target.value)}
-              style={{ maxWidth: '200px' }}
             >
               <option value="">🏢 Todos os Setores</option>
               {setores.map((s) => (
@@ -534,10 +551,9 @@ export default function RecursosHumanosPage() {
             </select>
 
             <select
-              className="prevencao-filter-select"
+              className="rh-select-filter"
               value={filtroStatus}
               onChange={(e) => setFiltroStatus(e.target.value)}
-              style={{ maxWidth: '170px' }}
             >
               <option value="">📋 Todos os Status</option>
               <option value="Ativo">🟢 Ativo</option>
@@ -555,14 +571,14 @@ export default function RecursosHumanosPage() {
                   setFiltroSetor('');
                   setFiltroStatus('');
                 }}
-                className="prevencao-filter-clear-btn"
+                className="rh-btn-limpar-filtro"
                 title="Limpar todos os filtros"
               >
                 🧹 Limpar
               </button>
             )}
 
-            <div style={{ display: 'flex', gap: '4px', borderLeft: '1px solid #334155', paddingLeft: '8px' }}>
+            <div className="rh-view-toggle">
               <button
                 type="button"
                 className={`rh-btn-action-card ${modoVisual === 'cards' ? 'active' : ''}`}
@@ -1150,7 +1166,7 @@ export default function RecursosHumanosPage() {
                       {cg.nome}
                     </div>
                     <div style={{ fontSize: '11.5px', color: '#fbbf24', marginTop: '2px' }}>
-                      Nível: {cg.nivel} • Carga: {cg.cargaHoraria || '44h'}
+                      Nível: {cg.nivel} • Carga: {cg.cargaHoraria || '40h Semanais (Escala 5x2)'}
                       {cg.salarioBase && ` • R$ ${Number(cg.salarioBase).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
                     </div>
                   </div>

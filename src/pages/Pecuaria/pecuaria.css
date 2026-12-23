@@ -1,0 +1,436 @@
+/* src/pages/Pecuaria/pecuaria.css */
+.pecuaria-page {
+  padding: 16px;
+  max-width: 1400px;
+  margin: 0 auto;
+  color: #f8fafc;
+  box-sizing: border-box;
+  overflow-x: hidden;
+}
+
+.pecuaria-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: linear-gradient(135deg, #0f172a 0%, #14281d 100%);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.pecuaria-header-title h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: #4ade80;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pecuaria-header-title p {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: #94a3b8;
+}
+
+.pecuaria-sync-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pecuaria-sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.pecuaria-sync-pill.online {
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.5);
+  color: #34d399;
+}
+
+.pecuaria-sync-pill.offline {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fbbf24;
+}
+
+.pecuaria-btn-sync {
+  padding: 7px 13px;
+  border-radius: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(14, 165, 233, 0.18);
+  color: #38bdf8;
+  font-weight: 700;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.pecuaria-btn-sync:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Busca rápida por brinco / RFID */
+.pecuaria-search-box {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+}
+
+.pecuaria-search-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.pecuaria-search-input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #334155;
+  background: #090d16;
+  color: #f8fafc;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.pecuaria-search-input:focus {
+  outline: none;
+  border-color: #22c55e;
+}
+
+.pecuaria-animal-card {
+  margin-top: 12px;
+  background: linear-gradient(135deg, #0b1324 0%, #10201a 100%);
+  border: 1.5px solid rgba(34, 197, 94, 0.45);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+/* KPIs */
+.pecuaria-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.pecuaria-kpi {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pecuaria-kpi-label {
+  font-size: 0.72rem;
+  color: #94a3b8;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.pecuaria-kpi-val {
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+/* Botões principais do Peão (Campo / Curral) */
+.pecuaria-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.pecuaria-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+.pecuaria-action-btn:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+
+.pecuaria-action-btn .act-ico {
+  font-size: 1.65rem;
+  flex-shrink: 0;
+}
+
+.pecuaria-action-btn .act-title {
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.pecuaria-action-btn .act-sub {
+  font-size: 0.72rem;
+  opacity: 0.88;
+  margin-top: 2px;
+}
+
+.act-entrada  { background: linear-gradient(135deg, #059669 0%, #047857 100%); }
+.act-contagem { background: linear-gradient(135deg, #15803d 0%, #166534 100%); }
+.act-transfer { background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); }
+.act-pesagem  { background: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%); }
+.act-vacina   { background: linear-gradient(135deg, #0d9488 0%, #115e59 100%); }
+.act-enferm   { background: linear-gradient(135deg, #d97706 0%, #b45309 100%); }
+.act-morte    { background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%); }
+
+/* Abas */
+.pecuaria-tabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.pecuaria-tab {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #cbd5e1;
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.pecuaria-tab.active {
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  border-color: #4ade80;
+  color: #fff;
+}
+
+/* Cards de pasto e listas */
+.pecuaria-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+  gap: 12px;
+}
+
+.pecuaria-card {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pecuaria-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pecuaria-row-card {
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-left: 4px solid #22c55e;
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pecuaria-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+
+/* Modal */
+.pecuaria-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.82);
+  backdrop-filter: blur(4px);
+  z-index: 99990;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.pecuaria-modal {
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 16px;
+  padding: 18px;
+  color: #f8fafc;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  box-sizing: border-box;
+}
+
+.pecuaria-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #1e293b;
+}
+
+.pecuaria-modal-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: #4ade80;
+}
+
+.pecuaria-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.pecuaria-field label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.pecuaria-field input,
+.pecuaria-field select,
+.pecuaria-field textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #334155;
+  background: #090d16;
+  color: #f8fafc;
+  font-size: 0.9rem;
+  box-sizing: border-box;
+}
+
+.pecuaria-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.pecuaria-counter-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.pecuaria-counter-btns button {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #f8fafc;
+  font-weight: 800;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.pecuaria-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #1e293b;
+  flex-wrap: wrap;
+}
+
+.pecuaria-btn-primary {
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.pecuaria-btn-secondary {
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid #334155;
+  background: #1e293b;
+  color: #cbd5e1;
+  font-weight: 700;
+  font-size: 0.84rem;
+  cursor: pointer;
+}
+
+@keyframes pecuariaAlertaPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.45);
+    border-color: rgba(250, 204, 21, 0.75);
+  }
+  50% {
+    box-shadow: 0 0 18px 3px rgba(250, 204, 21, 0.28);
+    border-color: rgba(45, 212, 191, 0.85);
+  }
+}
+
+.pecuaria-alerta-agendamento {
+  animation: pecuariaAlertaPulse 2.2s infinite ease-in-out;
+}
+
+@media (max-width: 640px) {
+  .pecuaria-page {
+    padding: 10px;
+  }
+  .pecuaria-kpis {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .pecuaria-actions-grid {
+    grid-template-columns: 1fr;
+  }
+  .pecuaria-field-row {
+    grid-template-columns: 1fr;
+  }
+}

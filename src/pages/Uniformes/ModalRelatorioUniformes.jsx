@@ -509,13 +509,13 @@ export default function ModalRelatorioUniformes({
                     {bloquearFilial ? (
                       <option value={usuarioFilial || filialFiltro}>
                         {usuarioFilial || filialFiltro}
-                        {ehFilialCompartilhadaUniformes(usuarioFilial || filialFiltro) ? ' (Estoque Compartilhado 1, 4, 6 e 7)' : ''}
+                        {ehFilialCompartilhadaUniformes(usuarioFilial || filialFiltro) ? ' (Estoque Compartilhado 1, 4 e 6)' : ''}
                       </option>
                     ) : (
                       <>
                         <option value="Todas">Todas as Filiais</option>
                         <option value="">-- [ Em branco (Preencher à caneta) ] --</option>
-                        <option value="Filiais 1, 4, 6 e 7">Filiais 1, 4, 6 e 7 (Estoque Compartilhado)</option>
+                        <option value="Filiais 1, 4 e 6">Filiais 1, 4 e 6 (Estoque Compartilhado)</option>
                         {FILIAIS_ENTREGA.map((f) => (
                           <option key={f} value={f}>
                             {f}

@@ -147,11 +147,22 @@ export default function ModalConectarWhatsAppQR({ isOpen, onClose }) {
     toast.success('🎉 WhatsApp conectado com sucesso! O bot transmitirá suas mensagens por este número.');
   };
 
-  const handleDesconectar = () => {
-    desconectarSessaoWhatsApp();
-    setSessao({ conectada: false });
-    setPairingCode('');
-    carregarQRCode();
+  const handleDesconectar = async () => {
+    setLoadingQR(true);
+    try {
+      const res = await desconectarSessaoWhatsApp();
+      setSessao({ conectada: false });
+      setPairingCode('');
+      if (res?.qrCodeDataUrl) {
+        setQrCodeData(res.qrCodeDataUrl);
+        setCountdown(60);
+      } else {
+        setQrCodeData('');
+        await carregarQRCode();
+      }
+    } finally {
+      setLoadingQR(false);
+    }
   };
 
   const modalContent = (

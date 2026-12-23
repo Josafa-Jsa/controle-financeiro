@@ -14,8 +14,12 @@ import {
   getTamanhosPorDepartamento,
   listarTodosRascunhosUniformes,
   excluirRascunhoUniforme,
+  sincronizarRascunhosComBanco,
+  listarTodosRascunhosGlobalAdmin,
   obterFichasColaboradoresUniformes,
   sincronizarFichasComBanco,
+  buscarFichaImpressaPorProtocolo,
+  consultarProximoProtocoloUniforme,
 } from '../../services/uniformesService';
 import ModalEntradaUniforme from './ModalEntradaUniforme';
 import ModalDepartamentosUniformes from './ModalDepartamentosUniformes';
@@ -26,6 +30,7 @@ import ModalEnvioEmMassa from './ModalEnvioEmMassa';
 import ModalReceberEnvioUniforme from './ModalReceberEnvioUniforme';
 import ModalSaidaUniformeDescarte from './ModalSaidaUniformeDescarte';
 import ModalRelatorioUniformes from './ModalRelatorioUniformes';
+import ModalImprimirFichaUniforme from './ModalImprimirFichaUniforme';
 import ModalConfirmacaoSistema from './ModalConfirmacaoSistema';
 import ModalAlertaEstoqueBaixo from './ModalAlertaEstoqueBaixo';
 import { verificarEstoqueBaixoUniformes } from '../../services/uniformesAlertaService';
@@ -37,7 +42,7 @@ import {
   FILIAIS_COMPARTILHADAS_UNIFORMES,
   ROTULO_FILIAIS_COMPARTILHADAS,
 } from '../../utils/filialUtils';
-import { getUser, isAdmin } from '../../auth/auth';
+import { getUser, isAdmin, getLoginSessionId } from '../../auth/auth';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import BannerPlantonistaTI from '../../components/BannerPlantonista/BannerPlantonistaTI';
@@ -69,6 +74,13 @@ export default function ControleUniformesPage() {
   const [estoque, setEstoque] = useState([]);
   const [movimentacoes, setMovimentacoes] = useState([]);
   const [rascunhos, setRascunhos] = useState([]);
+  const [rascunhosGlobalAdmin, setRascunhosGlobalAdmin] = useState([]);
+  const [filtroAdminFilialRascunho, setFiltroAdminFilialRascunho] = useState('');
+  const [filtroAdminAutorRascunho, setFiltroAdminAutorRascunho] = useState('');
+  const [filtroAdminTipoRascunho, setFiltroAdminTipoRascunho] = useState('TODOS');
+  const [buscaAdminRascunho, setBuscaAdminRascunho] = useState('');
+  const [atualizandoRascunhosAdmin, setAtualizandoRascunhosAdmin] = useState(false);
+  const [painelAdminRascunhosExpandido, setPainelAdminRascunhosExpandido] = useState(true);
   const [rascunhoAtivo, setRascunhoAtivo] = useState(null);
   const [filtroTipoRascunho, setFiltroTipoRascunho] = useState('TODOS');
   const [modalDescarteRascunho, setModalDescarteRascunho] = useState({
@@ -85,6 +97,10 @@ export default function ControleUniformesPage() {
   const [modalEnvioEmMassaAberto, setModalEnvioEmMassaAberto] = useState(false);
   const [modalDepartamentosAberto, setModalDepartamentosAberto] = useState(false);
   const [modalRelatorioUniformesAberto, setModalRelatorioUniformesAberto] = useState(false);
+  const [modalImprimirFichaAberto, setModalImprimirFichaAberto] = useState(false);
+  const [fichaImpressaAtiva, setFichaImpressaAtiva] = useState(null);
+  const [sequenciaProtocoloGlobal, setSequenciaProtocoloGlobal] = useState(null);
+  const [departamentoPreSelecionado, setDepartamentoPreSelecionado] = useState('');
   const [modalLeitorQRAberto, setModalLeitorQRAberto] = useState(false);
   const [enviosPendentes, setEnviosPendentes] = useState([]);
   const [envioSelecionadoParaReceber, setEnvioSelecionadoParaReceber] = useState(null);
@@ -98,7 +114,7 @@ export default function ControleUniformesPage() {
   const searchInputRef = useRef(null);
   const alertouNaAberturaTelaRef = useRef(false);
 
-  // Identifica se o usuário pertence ao cluster com estoque compartilhado de uniformes (Filiais 1, 4, 6 e 7)
+  // Identifica se o usuário pertence ao cluster com estoque compartilhado de uniformes (Filiais 1, 4 e 6)
   const ehCompartilhadaUsuario = ehFilialCompartilhadaUniformes(filialUsuario);
 
   // Estados DRAFT (alterados no formulário)
@@ -250,22 +266,128 @@ export default function ControleUniformesPage() {
     }
   }, [isUserAdmin, filialUsuario]);
 
-  const carregarRascunhos = () => {
-    const lista = listarTodosRascunhosUniformes();
+  const carregarRascunhos = async (mostrarLoaderAdmin = false) => {
+    if (mostrarLoaderAdmin && isUserAdmin) {
+      setAtualizandoRascunhosAdmin(true);
+    }
+    const filialConsulta = isUserAdmin
+      ? (appliedFilial && appliedFilial !== 'Todas' ? appliedFilial : '')
+      : filialUsuario;
+
+    let lista = listarTodosRascunhosUniformes();
+    try {
+      const doBanco = await sincronizarRascunhosComBanco(filialConsulta);
+      if (Array.isArray(doBanco)) {
+        lista = doBanco;
+      }
+    } catch (_) {}
+
+    if (isUserAdmin) {
+      // Privilégio exclusivo ADMIN: sempre carrega TODOS os rascunhos de TODOS os usuários e filiais
+      try {
+        const todosGlobais = await listarTodosRascunhosGlobalAdmin();
+        if (Array.isArray(todosGlobais)) {
+          setRascunhosGlobalAdmin(todosGlobais);
+        }
+      } catch (_) {}
+    }
+
     if (!isUserAdmin) {
       const daFilial = (lista || []).filter((r) => {
-        const rf = normalizarNomeFilial(r.dados?.filial || r.filial || '');
-        if (!rf) return true;
+        const rfRaw = r.filial || r.dados?.filialUsuario || r.dados?.filial || '';
+        if (!rfRaw || String(rfRaw).toLowerCase().includes('branco')) return false;
+        const rf = normalizarNomeFilial(rfRaw);
         if (ehCompartilhadaUsuario) {
           return ehFilialCompartilhadaUniformes(rf);
         }
         return rf === filialUsuario;
       });
       setRascunhos(daFilial);
+    } else if (appliedFilial && appliedFilial !== 'Todas') {
+      const alvo = normalizarNomeFilial(appliedFilial);
+      const filtradosAdmin = (lista || []).filter((r) => {
+        const rfRaw = r.filial || r.dados?.filialUsuario || r.dados?.filial || '';
+        if (!rfRaw) return false;
+        const rf = normalizarNomeFilial(rfRaw);
+        if (ehFilialCompartilhadaUniformes(alvo)) {
+          return ehFilialCompartilhadaUniformes(rf);
+        }
+        return rf === alvo;
+      });
+      setRascunhos(filtradosAdmin);
     } else {
       setRascunhos(lista || []);
     }
+
+    if (mostrarLoaderAdmin && isUserAdmin) {
+      setAtualizandoRascunhosAdmin(false);
+    }
   };
+
+  // Listas derivadas exclusivas do Container Global de Rascunhos do ADMIN
+  const autoresRascunhosAdmin = useMemo(() => {
+    if (!isUserAdmin) return [];
+    const setAutores = new Set();
+    (rascunhosGlobalAdmin || []).forEach((r) => {
+      const autor = String(r.criadoPor || r.dados?.criadoPor || 'Operador').trim();
+      if (autor) setAutores.add(autor);
+    });
+    return Array.from(setAutores).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [isUserAdmin, rascunhosGlobalAdmin]);
+
+  const filiaisRascunhosAdmin = useMemo(() => {
+    if (!isUserAdmin) return [];
+    const setFiliais = new Set();
+    (rascunhosGlobalAdmin || []).forEach((r) => {
+      const f = String(r.filial || r.dados?.filialUsuario || r.dados?.filial || '').trim();
+      if (f) setFiliais.add(f);
+    });
+    return Array.from(setFiliais).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [isUserAdmin, rascunhosGlobalAdmin]);
+
+  const rascunhosGlobalAdminFiltrados = useMemo(() => {
+    if (!isUserAdmin) return [];
+    return (rascunhosGlobalAdmin || []).filter((r) => {
+      if (filtroAdminTipoRascunho !== 'TODOS' && r.tipo !== filtroAdminTipoRascunho) {
+        return false;
+      }
+      if (filtroAdminFilialRascunho) {
+        const rf = normalizarNomeFilial(r.filial || r.dados?.filialUsuario || r.dados?.filial || '');
+        const alvo = normalizarNomeFilial(filtroAdminFilialRascunho);
+        if (rf !== alvo) return false;
+      }
+      if (filtroAdminAutorRascunho) {
+        const autor = String(r.criadoPor || r.dados?.criadoPor || 'Operador').trim();
+        if (autor !== filtroAdminAutorRascunho) return false;
+      }
+      if (buscaAdminRascunho.trim()) {
+        const term = buscaAdminRascunho.toLowerCase().trim();
+        const texto = [
+          r.identificador,
+          r.detalhes,
+          r.filial,
+          r.criadoPor,
+          r.atualizadoPor,
+          r.dados?.nome,
+          r.dados?.departamento,
+          r.dados?.matricula,
+          r.dados?.criadoPor,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!texto.includes(term)) return false;
+      }
+      return true;
+    });
+  }, [
+    isUserAdmin,
+    rascunhosGlobalAdmin,
+    filtroAdminTipoRascunho,
+    filtroAdminFilialRascunho,
+    filtroAdminAutorRascunho,
+    buscaAdminRascunho,
+  ]);
 
   const rascunhosEntrada = useMemo(() => rascunhos.filter((r) => r.tipo === 'ENTRADA'), [rascunhos]);
   const rascunhosEntrega = useMemo(() => rascunhos.filter((r) => r.tipo === 'ENTREGA'), [rascunhos]);
@@ -279,14 +401,21 @@ export default function ControleUniformesPage() {
 
   const carregarEnvios = async () => {
     try {
-      const lista = await listarEnviosUniformes();
+      const filialParam = isUserAdmin
+        ? (filialEfetiva && filialEfetiva !== 'Todas' ? filialEfetiva : '')
+        : filialUsuario;
+      const lista = await listarEnviosUniformes(filialParam);
       const pendentes = (lista || []).filter((e) => {
         if (e.status !== 'A_CAMINHO') return false;
         if (isUserAdmin && (!filialEfetiva || filialEfetiva === 'Todas')) return true;
-        const dest = normalizarNomeFilial(e.filialDestino || '');
+        const rawDest = String(e.filialDestino || '').trim();
+        if (!rawDest) return false;
+        const dest = normalizarNomeFilial(rawDest);
         const alvo = normalizarNomeFilial(filialEfetiva || filialUsuario || '');
-        if (ehFilialCompartilhadaUniformes(alvo) && ehFilialCompartilhadaUniformes(dest)) return true;
-        return dest === alvo || dest === 'todas';
+        if (ehFilialCompartilhadaUniformes(alvo)) {
+          return ehFilialCompartilhadaUniformes(dest);
+        }
+        return dest === alvo;
       });
       setEnviosPendentes(pendentes);
     } catch (err) {
@@ -296,10 +425,10 @@ export default function ControleUniformesPage() {
 
   const carregarDados = async () => {
     try {
-      // Para usuários das Filiais 1, 4, 6 e 7, consulta o estoque unificado do cluster compartilhado
+      // Cluster 1, 4 e 6 compartilha tudo; demais filiais 100% isoladas; somente ADMIN vê tudo
       const filialParam = isUserAdmin
-        ? (filtroFilial || undefined)
-        : (ehCompartilhadaUsuario ? 'Filiais 1, 4, 6 e 7' : filialUsuario);
+        ? (appliedFilial || undefined)
+        : filialUsuario;
 
       const [dadosEstoque, dadosMovs] = await Promise.all([
         listarEstoqueUniformes(filialParam),
@@ -307,6 +436,12 @@ export default function ControleUniformesPage() {
       ]);
       setEstoque(dadosEstoque || []);
       setMovimentacoes(dadosMovs || []);
+
+      // Consulta sequência global APÓS carregar movimentações para garantir piso validado mesmo em fallback offline
+      const infoProtocoloGlobal = await consultarProximoProtocoloUniforme().catch(() => null);
+      if (infoProtocoloGlobal) {
+        setSequenciaProtocoloGlobal(infoProtocoloGlobal);
+      }
       carregarRascunhos();
       await carregarEnvios();
     } catch (e) {
@@ -329,44 +464,203 @@ export default function ControleUniformesPage() {
       carregarDados();
     };
 
+    const handleAtualizacaoRascunhos = () => {
+      carregarRascunhos();
+    };
+
+    let bc = null;
+    try {
+      if ('BroadcastChannel' in window) {
+        bc = new BroadcastChannel('jsa_uniformes_channel');
+        bc.onmessage = (ev) => {
+          if (ev?.data?.tipo === 'RASCUNHO_ATUALIZADO') {
+            carregarRascunhos();
+          } else {
+            carregarEnvios();
+            carregarDados();
+          }
+        };
+      }
+    } catch (_) {}
+
     window.addEventListener('novo-envio-uniformes', handleAtualizacaoEnvios);
     window.addEventListener('envio-uniformes-recebido', handleAtualizacaoEnvios);
     window.addEventListener('mudanca-envios-uniformes', handleAtualizacaoEnvios);
+    window.addEventListener('mudanca-rascunhos-uniformes', handleAtualizacaoRascunhos);
     window.addEventListener('uniformes_movimentacao_realizada', handleAtualizacaoEnvios);
     window.addEventListener('storage', handleAtualizacaoEnvios);
 
     return () => {
       clearInterval(interval);
+      if (bc) try { bc.close(); } catch (_) {}
       window.removeEventListener('novo-envio-uniformes', handleAtualizacaoEnvios);
       window.removeEventListener('envio-uniformes-recebido', handleAtualizacaoEnvios);
       window.removeEventListener('mudanca-envios-uniformes', handleAtualizacaoEnvios);
+      window.removeEventListener('mudanca-rascunhos-uniformes', handleAtualizacaoRascunhos);
       window.removeEventListener('uniformes_movimentacao_realizada', handleAtualizacaoEnvios);
       window.removeEventListener('storage', handleAtualizacaoEnvios);
     };
   }, [isUserAdmin, filialUsuario, filialEfetiva]);
 
-  const handleAbrirEntrada = () => {
+  const handleAbrirEntrada = (departamento = '') => {
     setRascunhoAtivo(null);
+    setFichaImpressaAtiva(null);
+    setDepartamentoPreSelecionado(typeof departamento === 'string' ? departamento : '');
     setModalEntradaAberto(true);
   };
 
-  const handleAbrirEntrega = () => {
+  const handleAbrirEntrega = (departamento = '') => {
     setRascunhoAtivo(null);
+    setFichaImpressaAtiva(null);
+    setDepartamentoPreSelecionado(typeof departamento === 'string' ? departamento : '');
     setModalEntregaAberto(true);
   };
 
   const handleAbrirEnvioEmMassa = () => {
     setRascunhoAtivo(null);
+    setFichaImpressaAtiva(null);
+    setDepartamentoPreSelecionado('');
     setModalEnvioEmMassaAberto(true);
   };
 
-  const handleAbrirSaidaDescarte = () => {
+  const handleAbrirSaidaDescarte = (departamento = '') => {
     setRascunhoAtivo(null);
+    setFichaImpressaAtiva(null);
+    setDepartamentoPreSelecionado(typeof departamento === 'string' ? departamento : '');
     setModalSaidaDescarteAberto(true);
   };
 
+  // Normaliza o tipo da ficha impressa e abre o modal obrigatório correspondente para lançamento no estoque
+  const abrirFichaImpressaParaLancamento = async (entrada) => {
+    if (!entrada) return false;
+    const isString = typeof entrada === 'string';
+    const codigoBusca = isString
+      ? entrada.trim()
+      : String(
+          entrada.protocolo ||
+            entrada.codigoRegistro ||
+            entrada.id ||
+            entrada.numero ||
+            entrada.textoOriginal ||
+            ''
+        ).trim();
+
+    if (!codigoBusca) {
+      toast.warn('Informe o número do protocolo ou leia o QR Code da ficha.');
+      return false;
+    }
+
+    let fichaResolvida = null;
+
+    // 1. Consulta oficial no MySQL + localStorage (verifica inclusive se já foi concluída)
+    const busca = await buscarFichaImpressaPorProtocolo(codigoBusca);
+    if (busca?.encontrado && busca?.ficha) {
+      fichaResolvida = busca.ficha;
+    } else if (!isString && entrada.codigoRegistro && entrada.codigoRegistro !== codigoBusca) {
+      const buscaAlt = await buscarFichaImpressaPorProtocolo(entrada.codigoRegistro);
+      if (buscaAlt?.encontrado && buscaAlt?.ficha) {
+        fichaResolvida = buscaAlt.ficha;
+      }
+    }
+
+    // 2. Fallback direto pelos metadados do QR Code (caso impresso em outro dispositivo offline)
+    if (!fichaResolvida && !isString && (entrada.modoEmBranco || entrada.tipo)) {
+      const tRaw = String(entrada.tipo || '').toLowerCase();
+      const tipoInferido =
+        tRaw.includes('entrada') ? 'ENTRADA' :
+        tRaw.includes('transf') || tRaw.includes('envio') ? 'ENVIO' :
+        tRaw.includes('baixa') || tRaw.includes('descart') ? 'BAIXA' :
+        'ENTREGA';
+      fichaResolvida = {
+        protocolo: entrada.protocolo || codigoBusca,
+        codigoRegistro: entrada.numero || entrada.id || codigoBusca,
+        tipo: tipoInferido,
+        status: 'PENDENTE',
+      };
+    }
+
+    if (!fichaResolvida) {
+      toast.error(`Nenhuma ficha impressa encontrada para o protocolo "${codigoBusca}". Verifique o número ou gere a ficha primeiro.`);
+      return false;
+    }
+
+    if (String(fichaResolvida.status || '').toUpperCase() === 'CONCLUIDA') {
+      toast.warn(
+        `⚠️ A ficha ${fichaResolvida.protocolo} já foi lançada e concluída anteriormente${fichaResolvida.concluidoPor ? ` por ${fichaResolvida.concluidoPor}` : ''}.`
+      );
+      return false;
+    }
+
+    const tipoUpper = String(fichaResolvida.tipo || 'ENTREGA').toUpperCase();
+    const draftExistente = listarTodosRascunhosUniformes().find(
+      (r) =>
+        String(r.id || '').toUpperCase() === `DRAFT_FICHA_${String(fichaResolvida.protocolo || '').toUpperCase()}` ||
+        String(r.dados?.protocolo || '').toUpperCase() === String(fichaResolvida.protocolo || '').toUpperCase()
+    );
+    setRascunhoAtivo(draftExistente || null);
+    setDepartamentoPreSelecionado('');
+    setFichaImpressaAtiva(fichaResolvida);
+
+    if (tipoUpper === 'ENTRADA') {
+      setModalEntradaAberto(true);
+      toast.info(`📄 Ficha ${fichaResolvida.protocolo} aberta! Preencha os dados da ficha para dar ENTRADA no estoque.`);
+    } else if (tipoUpper === 'ENVIO' || tipoUpper === 'ENVIO_MASSA' || tipoUpper === 'TRANSFERENCIA') {
+      setModalEnvioEmMassaAberto(true);
+      toast.info(`📄 Ficha ${fichaResolvida.protocolo} aberta! Preencha os dados e itens da ficha para registrar o ENVIO.`);
+    } else if (tipoUpper === 'BAIXA' || tipoUpper === 'DESCARTE') {
+      setModalSaidaDescarteAberto(true);
+      toast.info(`📄 Ficha ${fichaResolvida.protocolo} aberta! Preencha os dados da ficha para efetivar o DESCARTE / BAIXA.`);
+    } else {
+      setModalEntregaAberto(true);
+      toast.info(`📄 Ficha ${fichaResolvida.protocolo} aberta! Preencha os dados anotados na ficha para dar BAIXA no estoque.`);
+    }
+    return true;
+  };
+
+  // Detecta leitura direta via URL de QR Code de Ficha Impressa (ex: celular escaneando QR Code da folha impressa)
+  useEffect(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      let hp = new URLSearchParams();
+      if (window.location.hash.includes('?')) {
+        hp = new URLSearchParams(window.location.hash.substring(window.location.hash.indexOf('?')));
+      }
+      const docParam = (sp.get('consultaDoc') || hp.get('consultaDoc') || '').trim();
+      const brancoParam = (sp.get('branco') || hp.get('branco') || '').trim();
+      const protoParam = (sp.get('proto') || hp.get('proto') || '').trim();
+      const tipoParam = (sp.get('tipo') || hp.get('tipo') || '').trim();
+
+      if (docParam && (brancoParam === '1' || brancoParam === 'true' || docParam.toUpperCase().startsWith('FU-'))) {
+        abrirFichaImpressaParaLancamento({
+          id: docParam,
+          numero: docParam,
+          protocolo: protoParam || docParam,
+          tipo: tipoParam,
+          modoEmBranco: true,
+        });
+      }
+    } catch (_) {}
+  }, []);
+
   const handleRetomarRascunho = (r) => {
     setRascunhoAtivo(r);
+    if (r?.dados?.isFichaImpressa || String(r?.id || '').startsWith('draft_ficha_')) {
+      const proto = r.dados?.protocolo || String(r.id || '').replace(/^draft_ficha_/i, '');
+      const reg = r.dados?.codigoRegistro || proto;
+      const tipoFicha =
+        r.dados?.tipoFichaImpressa ||
+        (r.tipo === 'ENVIO_MASSA' ? 'ENVIO' : r.tipo || 'ENTREGA');
+      setFichaImpressaAtiva({
+        protocolo: proto,
+        codigoRegistro: reg,
+        tipo: tipoFicha,
+        filial: r.filial || r.dados?.filialUsuario || '',
+        status: 'PENDENTE',
+      });
+    } else {
+      setFichaImpressaAtiva(null);
+    }
+
     if (r.tipo === 'ENTREGA') {
       setModalEntregaAberto(true);
     } else if (r.tipo === 'ENTRADA') {
@@ -387,9 +681,12 @@ export default function ControleUniformesPage() {
   };
 
   const handleConfirmarDescarteRascunho = () => {
-    if (modalDescarteRascunho.rascunho?.id) {
-      excluirRascunhoUniforme(modalDescarteRascunho.rascunho.id);
-      carregarRascunhos();
+    const idDescartar = modalDescarteRascunho.rascunho?.id;
+    if (idDescartar) {
+      excluirRascunhoUniforme(idDescartar);
+      setRascunhos((prev) => prev.filter((r) => String(r.id) !== String(idDescartar)));
+      setRascunhosGlobalAdmin((prev) => prev.filter((r) => String(r.id) !== String(idDescartar)));
+      setTimeout(() => carregarRascunhos(), 350);
     }
     setModalDescarteRascunho({ isOpen: false, rascunho: null });
   };
@@ -416,7 +713,7 @@ export default function ControleUniformesPage() {
   };
 
   // Estoque base visível respeitando a filial do usuário (ou filtro do Admin)
-  // No cluster compartilhado (Filiais 1, 4, 6 e 7), todos visualizam exatamente o mesmo estoque consolidado
+  // No cluster compartilhado (Filiais 1, 4 e 6), todos visualizam exatamente o mesmo estoque consolidado
   const estoqueBaseVisivel = useMemo(() => {
     if (!filialEfetiva) return estoque;
     if (ehFilialCompartilhadaUniformes(filialEfetiva)) {
@@ -467,10 +764,24 @@ export default function ControleUniformesPage() {
         const criticos = resultado.departamentosCriticos || [];
         setDepartamentosCriticosAlerta(criticos);
 
-        // A toda vez que abrir a tela uniformes, se houver departamentos com estoque baixo (<= 10 un), abre o modal de alerta
-        if (criticos.length > 0 && (!alertouNaAberturaTelaRef.current || resultado.disparouAlerta)) {
-          alertouNaAberturaTelaRef.current = true;
-          setModalEstoqueBaixoAberto(true);
+        // Exibe o aviso automático de estoque baixo APENAS UMA VEZ após o login
+        // (mesmo ao atualizar a página ou retornar para a tela, não abre automaticamente novamente;
+        // o usuário ainda pode consultá-lo quando quiser pelo botão "Estoque Baixo" no cabeçalho)
+        if (criticos.length > 0) {
+          const chaveAlertaVisto = 'uniformes_alerta_estoque_baixo_visto_sessao';
+          const sessaoLoginAtual = getLoginSessionId();
+          let jaExibiuNestaSessao = false;
+          try {
+            jaExibiuNestaSessao = localStorage.getItem(chaveAlertaVisto) === sessaoLoginAtual;
+          } catch (_) {}
+
+          if (!jaExibiuNestaSessao && !alertouNaAberturaTelaRef.current) {
+            alertouNaAberturaTelaRef.current = true;
+            try {
+              localStorage.setItem(chaveAlertaVisto, sessaoLoginAtual);
+            } catch (_) {}
+            setModalEstoqueBaixoAberto(true);
+          }
         }
       }
     });
@@ -533,8 +844,11 @@ export default function ControleUniformesPage() {
       };
     });
 
-    // Popula com dados reais do estoque visível para a filial
+    // Popula com dados reais do estoque visível para a filial (somando corretamente quando ADMIN vê todas)
     estoqueBaseVisivel.forEach((item) => {
+      if (appliedTamanho && item.tamanho !== appliedTamanho) return;
+      if (appliedFabricante && item.fabricante_principal !== appliedFabricante) return;
+
       const dep = item.departamento || 'Outro';
       if (!map[dep]) {
         map[dep] = {
@@ -555,11 +869,13 @@ export default function ControleUniformesPage() {
       map[dep].totalGeral += total;
 
       if (total > 0 || novos > 0 || usados > 0) {
-        map[dep].tamanhos[item.tamanho] = {
-          novos,
-          usados,
-          total,
-        };
+        const tamKey = String(item.tamanho || 'Único').trim();
+        if (!map[dep].tamanhos[tamKey]) {
+          map[dep].tamanhos[tamKey] = { novos: 0, usados: 0, total: 0 };
+        }
+        map[dep].tamanhos[tamKey].novos += novos;
+        map[dep].tamanhos[tamKey].usados += usados;
+        map[dep].tamanhos[tamKey].total += total;
       }
     });
 
@@ -568,6 +884,10 @@ export default function ControleUniformesPage() {
     // Filtros
     if (appliedDepartamento) {
       lista = lista.filter((d) => d.departamento === appliedDepartamento);
+    }
+
+    if (appliedTamanho || appliedFabricante) {
+      lista = lista.filter((d) => d.totalGeral > 0);
     }
 
     if (appliedBusca.trim()) {
@@ -588,7 +908,7 @@ export default function ControleUniformesPage() {
     lista.sort((a, b) => a.departamento.localeCompare(b.departamento, 'pt-BR', { sensitivity: 'base' }));
 
     return lista;
-  }, [estoqueBaseVisivel, appliedDepartamento, appliedBusca, abaAtiva]);
+  }, [estoqueBaseVisivel, appliedDepartamento, appliedTamanho, appliedFabricante, appliedBusca, abaAtiva]);
 
   // Filtros aplicados no Estoque
   const estoqueFiltrado = useMemo(() => {
@@ -632,7 +952,10 @@ export default function ControleUniformesPage() {
         mov.colaborador?.toLowerCase().includes(term) ||
         mov.funcao?.toLowerCase().includes(term) ||
         mov.fabricante?.toLowerCase().includes(term) ||
-        mov.responsavel?.toLowerCase().includes(term);
+        mov.responsavel?.toLowerCase().includes(term) ||
+        mov.protocolo?.toLowerCase().includes(term) ||
+        mov.motivo?.toLowerCase().includes(term) ||
+        mov.observacoes?.toLowerCase().includes(term);
 
       const movFilial = normalizarNomeFilial(mov.filial || 'Filial 1');
       const matchFilial =
@@ -646,19 +969,20 @@ export default function ControleUniformesPage() {
 
       let matchData = true;
       if (appliedDataInicio || appliedDataFim) {
-        const dIso = mov.data ? String(mov.data).slice(0, 10) : '';
-        if (appliedDataInicio && dIso && dIso < appliedDataInicio) matchData = false;
-        if (appliedDataFim && dIso && dIso > appliedDataFim) matchData = false;
+        const rawData = mov.data || mov.created_at;
+        const dIso = rawData ? String(rawData).slice(0, 10) : '';
+        if (appliedDataInicio && (!dIso || dIso < appliedDataInicio)) matchData = false;
+        if (appliedDataFim && (!dIso || dIso > appliedDataFim)) matchData = false;
       }
 
       return matchBusca && matchFilial && matchDep && matchTam && matchFab && matchData;
     });
   }, [movimentacoes, appliedBusca, filialEfetiva, appliedDepartamento, appliedTamanho, appliedFabricante, appliedDataInicio, appliedDataFim]);
 
-  // Fichas dos Colaboradores que já receberam uniformes (com protocolo oficial FU-YYYY-XXXXX)
+  // Fichas dos Colaboradores filtradas rigorosamente pelo escopo da filial (1/4/6 compartilhado, demais isoladas, ADMIN vê tudo)
   const fichasColaboradores = useMemo(() => {
-    return obterFichasColaboradoresUniformes('');
-  }, [movimentacoes]);
+    return obterFichasColaboradoresUniformes(filialEfetiva, movimentacoes);
+  }, [movimentacoes, filialEfetiva]);
 
   // Sincroniza em background as fichas de uniformes diretamente no banco de dados MySQL
   useEffect(() => {
@@ -674,53 +998,45 @@ export default function ControleUniformesPage() {
 
       {/* Cabeçalho */}
       <div className="uniformes-header">
-        <div className="uniformes-header-title">
-          <span style={{ fontSize: '34px' }}>👔</span>
-          <div>
-            <h1>Controle de Uniformes • Big Master</h1>
-            <p>Gerenciamento de estoque de uniformes novos e usados por departamento, entradas, entregas e transferências.</p>
+        <div className="uniformes-header-top">
+          <div className="uniformes-header-title">
+            <span style={{ fontSize: '34px', flexShrink: 0 }}>👔</span>
+            <div>
+              <h1 style={{ margin: 0 }}>Controle de Uniformes • Big Master</h1>
+              <p>Gerenciamento de estoque de uniformes novos e usados por departamento, entradas, entregas e transferências.</p>
+            </div>
           </div>
+
+          {sequenciaProtocoloGlobal && (
+            <div
+              className="uniformes-protocolo-pill"
+              title={`Sequência global validada para todas as filiais (${sequenciaProtocoloGlobal.atualFu || 0} movimentações/registros anteriores em ${sequenciaProtocoloGlobal.ano || new Date().getFullYear()})`}
+            >
+              <span>🔢</span>
+              <span>
+                Próximo Protocolo: {sequenciaProtocoloGlobal.proximoProtocoloFicha} • {sequenciaProtocoloGlobal.proximoCodigoRegistro}
+              </span>
+            </div>
+          )}
         </div>
 
-        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-          {/* Botão Oficial: Ler QR Code */}
-          <button
-            type="button"
-            className="btn-qrcode-scanner"
-            onClick={() => setModalLeitorQRAberto(true)}
-            style={{
-              background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
-              color: '#38bdf8',
-              border: '1px solid #38bdf8',
-              padding: '10px 16px',
-              borderRadius: '8px',
-              fontSize: '13.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              boxShadow: '0 4px 14px rgba(56, 189, 248, 0.25)',
-              transition: 'all 0.2s',
-            }}
-            title="Abrir Leitor de QR Code para ler termos de entrega, transferências ou laudos"
-          >
-            <span>📷</span> Ler QR Code
-          </button>
-
+        {/* Grade padronizada e responsiva de ações (2 linhas x 5 colunas no desktop, adaptável a qualquer tela) */}
+        <div className="uniformes-actions-grid">
           {/* 1. Cadastrar Entrada de Uniforme */}
           <button
             type="button"
-            className="btn-cadastrar-uniforme"
+            className="uniformes-action-btn uniformes-action-btn--entrada"
             onClick={handleAbrirEntrada}
+            title="Cadastrar entrada de novos ou usados no estoque de uniformes"
           >
-            <span>➕</span> Cadastrar Entrada de Uniforme
+            <span className="btn-ico">➕</span>
+            <span className="btn-label">Cadastrar Entrada</span>
             {rascunhosEntrada.length > 0 && (
               <span
                 className="badge-rascunhos-btn entrada"
                 title={`${rascunhosEntrada.length} rascunho(s) de entrada pendente(s)`}
               >
-                {rascunhosEntrada.length} {rascunhosEntrada.length === 1 ? 'rascunho' : 'rascunhos'}
+                {rascunhosEntrada.length}
               </span>
             )}
           </button>
@@ -728,68 +1044,94 @@ export default function ControleUniformesPage() {
           {/* 2. Entrega de Uniforme */}
           <button
             type="button"
-            className="btn-entrega-uniforme"
+            className="uniformes-action-btn uniformes-action-btn--entrega"
             onClick={handleAbrirEntrega}
-            style={{
-              background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-              color: '#ffffff',
-              border: '1px solid #34d399',
-              padding: '10px 18px',
-              borderRadius: '8px',
-              fontSize: '13.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              transition: 'all 0.25s ease',
-              boxShadow: '0 4px 14px rgba(16, 185, 129, 0.35)',
-            }}
+            title="Registrar entrega ou troca de uniforme para colaborador"
           >
-            <span>📦</span> Entrega de Uniforme
+            <span className="btn-ico">📦</span>
+            <span className="btn-label">Entrega de Uniforme</span>
             {rascunhosEntrega.length > 0 && (
               <span
                 className="badge-rascunhos-btn entrega"
                 title={`${rascunhosEntrega.length} rascunho(s) de entrega pendente(s)`}
               >
-                {rascunhosEntrega.length} {rascunhosEntrega.length === 1 ? 'rascunho' : 'rascunhos'}
+                {rascunhosEntrega.length}
               </span>
             )}
           </button>
 
-          {/* 2.1. Botão Ficha de Uniformes */}
+          {/* 3. Saída / Descarte de Uniforme */}
           <button
             type="button"
-            className="btn-ficha-uniforme"
+            className="uniformes-action-btn uniformes-action-btn--saida"
+            onClick={handleAbrirSaidaDescarte}
+            title="Registrar saída, baixa por avaria ou descarte de uniformes"
+          >
+            <span className="btn-ico">🗑️</span>
+            <span className="btn-label">Saída de Uniforme</span>
+            {rascunhosBaixa.length > 0 && (
+              <span
+                className="badge-rascunhos-btn baixa"
+                title={`${rascunhosBaixa.length} rascunho(s) de baixa/descarte pendente(s)`}
+              >
+                {rascunhosBaixa.length}
+              </span>
+            )}
+          </button>
+
+          {/* 4. Envio em Massa */}
+          <button
+            type="button"
+            className="uniformes-action-btn uniformes-action-btn--envio"
+            onClick={handleAbrirEnvioEmMassa}
+            title="Realizar transferência / envio de uniformes em massa entre filiais"
+          >
+            <span className="btn-ico">🚚</span>
+            <span className="btn-label">Envio em Massa</span>
+            {rascunhosEnvio.length > 0 && (
+              <span
+                className="badge-rascunhos-btn envio"
+                title={`${rascunhosEnvio.length} rascunho(s) de envio em massa pendente(s)`}
+              >
+                {rascunhosEnvio.length}
+              </span>
+            )}
+          </button>
+
+          {/* 5. Imprimir Ficha em Branco */}
+          <button
+            type="button"
+            className="uniformes-action-btn uniformes-action-btn--imprimir"
+            onClick={() => setModalImprimirFichaAberto(true)}
+            title="Imprimir fichas em branco (Cadastrar Uniforme, Entrega, Envio ou Saída/Descarte) com protocolo sequencial para preencher à caneta"
+          >
+            <span className="btn-ico">🖨️</span>
+            <span className="btn-label">Imprimir Ficha</span>
+          </button>
+
+          {/* 6. Ler QR Code */}
+          <button
+            type="button"
+            className="uniformes-action-btn uniformes-action-btn--qrcode"
+            onClick={() => setModalLeitorQRAberto(true)}
+            title="Abrir Leitor de QR Code para ler fichas impressas, termos de entrega, transferências ou laudos"
+          >
+            <span className="btn-ico">📷</span>
+            <span className="btn-label">Ler QR Code</span>
+          </button>
+
+          {/* 7. Ficha de Uniformes */}
+          <button
+            type="button"
+            className="uniformes-action-btn uniformes-action-btn--fichas"
             onClick={() => setModalFichasAberto(true)}
-            style={{
-              background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
-              color: '#ffffff',
-              border: '1px solid #38bdf8',
-              padding: '10px 18px',
-              borderRadius: '8px',
-              fontSize: '13.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              transition: 'all 0.25s ease',
-              boxShadow: '0 4px 14px rgba(2, 132, 199, 0.35)',
-            }}
             title="Abrir a Ficha de Uniformes dos Colaboradores, registrar entregas adicionais, trocas de peças e termos de responsabilidade"
           >
-            <span>📋</span> Ficha de Uniformes
+            <span className="btn-ico">📋</span>
+            <span className="btn-label">Ficha de Uniformes</span>
             {fichasColaboradores.length > 0 && (
               <span
-                style={{
-                  background: 'rgba(255, 255, 255, 0.22)',
-                  color: '#ffffff',
-                  fontSize: '11px',
-                  fontWeight: 800,
-                  padding: '2px 7px',
-                  borderRadius: '10px',
-                }}
+                className="uniformes-btn-count-pill"
                 title={`${fichasColaboradores.length} colaborador(es) com uniforme registrado`}
               >
                 {fichasColaboradores.length}
@@ -797,141 +1139,39 @@ export default function ControleUniformesPage() {
             )}
           </button>
 
-          {/* 3. Envio de Uniformes em Massa */}
+          {/* 8. Departamentos */}
           <button
             type="button"
-            className="btn-envio-massa-uniforme"
-            onClick={handleAbrirEnvioEmMassa}
-            style={{
-              background: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)',
-              color: '#ffffff',
-              border: '1px solid #a78bfa',
-              padding: '10px 18px',
-              borderRadius: '8px',
-              fontSize: '13.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              transition: 'all 0.25s ease',
-              boxShadow: '0 4px 14px rgba(139, 92, 246, 0.35)',
-            }}
-          >
-            <span>🚚</span> Envio de Uniformes em Massa
-            {rascunhosEnvio.length > 0 && (
-              <span
-                className="badge-rascunhos-btn envio"
-                title={`${rascunhosEnvio.length} rascunho(s) de envio em massa pendente(s)`}
-              >
-                {rascunhosEnvio.length} {rascunhosEnvio.length === 1 ? 'rascunho' : 'rascunhos'}
-              </span>
-            )}
-          </button>
-
-          {/* 4. Departamentos */}
-          <button
-            type="button"
-            className="btn-departamentos-uniforme"
+            className="uniformes-action-btn uniformes-action-btn--departamentos"
             onClick={() => setModalDepartamentosAberto(true)}
-            style={{
-              background: '#0f172a',
-              color: '#38bdf8',
-              border: '1px solid #38bdf8',
-              padding: '10px 18px',
-              borderRadius: '8px',
-              fontSize: '13.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              transition: 'all 0.2s ease',
-            }}
+            title="Visualizar e gerenciar departamentos de uniformes"
           >
-            <span>🏢</span> Departamentos
+            <span className="btn-ico">🏢</span>
+            <span className="btn-label">Departamentos</span>
           </button>
 
-          {/* 5. Saída de Uniforme */}
+          {/* 9. Relatório de Uniformes */}
           <button
             type="button"
-            className="btn-saida-descarte-uniforme"
-            onClick={handleAbrirSaidaDescarte}
-            style={{
-              background: 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)',
-              color: '#ffffff',
-              border: '1px solid #f87171',
-              padding: '10px 18px',
-              borderRadius: '8px',
-              fontSize: '13.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              transition: 'all 0.25s ease',
-              boxShadow: '0 4px 14px rgba(220, 38, 38, 0.35)',
-            }}
-          >
-            <span>🗑️</span> Saída de Uniforme
-            {rascunhosBaixa.length > 0 && (
-              <span
-                className="badge-rascunhos-btn baixa"
-                title={`${rascunhosBaixa.length} rascunho(s) de baixa/descarte pendente(s)`}
-              >
-                {rascunhosBaixa.length} {rascunhosBaixa.length === 1 ? 'rascunho' : 'rascunhos'}
-              </span>
-            )}
-          </button>
-
-          {/* 6. Relatório de Uniformes */}
-          <button
-            type="button"
-            className="btn-relatorio-uniforme"
+            className="uniformes-action-btn uniformes-action-btn--relatorio"
             onClick={() => setModalRelatorioUniformesAberto(true)}
-            style={{
-              background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
-              color: '#ffffff',
-              border: '1px solid #60a5fa',
-              padding: '10px 18px',
-              borderRadius: '8px',
-              fontSize: '13.5px',
-              fontWeight: 700,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              transition: 'all 0.25s ease',
-              boxShadow: '0 4px 14px rgba(37, 99, 235, 0.35)',
-            }}
+            title="Gerar relatórios completos de estoque e movimentações de uniformes"
           >
-            <span>📋</span> Relatório de Uniformes
+            <span className="btn-ico">📊</span>
+            <span className="btn-label">Relatório de Uniformes</span>
           </button>
 
-          {/* 7. Alerta de Estoque Baixo (quando houver departamentos <= 10 un) */}
+          {/* 10. Alerta de Estoque Baixo (quando houver departamentos <= 10 un) */}
           {departamentosCriticosAlerta.length > 0 && (
             <button
               type="button"
-              className="btn-alerta-estoque-baixo-uniformes"
+              className="uniformes-action-btn uniformes-action-btn--alerta"
               onClick={() => setModalEstoqueBaixoAberto(true)}
-              style={{
-                background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)',
-                color: '#ffffff',
-                border: '1px solid #f87171',
-                padding: '10px 18px',
-                borderRadius: '8px',
-                fontSize: '13.5px',
-                fontWeight: 800,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                transition: 'all 0.25s ease',
-                boxShadow: '0 4px 14px rgba(239, 68, 68, 0.45)',
-              }}
               title="Clique para ver os departamentos com estoque baixo"
             >
-              <span>⚠️</span> Estoque Baixo ({departamentosCriticosAlerta.length})
+              <span className="btn-ico">⚠️</span>
+              <span className="btn-label">Estoque Baixo</span>
+              <span className="uniformes-btn-count-pill">{departamentosCriticosAlerta.length}</span>
             </button>
           )}
         </div>
@@ -977,8 +1217,435 @@ export default function ControleUniformesPage() {
         </div>
       )}
 
-      {/* Seção / Campo Unificado de Processos e Rascunhos em Andamento (Em Destaque no Topo) */}
-      {rascunhos.length > 0 && (
+      {/* CONTAINER EXCLUSIVO ADMIN: Monitor Global de Todos os Rascunhos em Espera de Todos os Usuários */}
+      {isUserAdmin && (
+        <div
+          className="uniformes-rascunhos-container"
+          style={{
+            background: 'linear-gradient(155deg, rgba(15, 23, 42, 0.96) 0%, rgba(17, 24, 39, 0.98) 100%)',
+            border: '1.5px solid rgba(245, 158, 11, 0.45)',
+            boxShadow: '0 8px 28px rgba(0, 0, 0, 0.45), 0 0 22px rgba(245, 158, 11, 0.08)',
+          }}
+        >
+          <div className="uniformes-rascunhos-header" style={{ flexWrap: 'wrap', gap: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div
+                className="uniformes-rascunhos-icon-wrapper"
+                style={{
+                  background: 'rgba(245, 158, 11, 0.16)',
+                  border: '1px solid rgba(245, 158, 11, 0.45)',
+                }}
+              >
+                <span style={{ fontSize: '20px' }}>👑</span>
+              </div>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <h3 style={{ margin: 0, fontSize: '15.5px', color: '#f8fafc', fontWeight: 800 }}>
+                    Central de Rascunhos em Espera • Todos os Usuários
+                  </h3>
+                  <span
+                    style={{
+                      background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.22) 0%, rgba(217, 119, 6, 0.28) 100%)',
+                      color: '#fbbf24',
+                      border: '1px solid rgba(245, 158, 11, 0.55)',
+                      fontSize: '10.5px',
+                      fontWeight: 800,
+                      padding: '2px 9px',
+                      borderRadius: '999px',
+                      letterSpacing: '0.4px',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    🔒 Privilégio ADMIN
+                  </span>
+                  <span className="uniformes-rascunho-badge-count">
+                    {rascunhosGlobalAdmin.length}{' '}
+                    {rascunhosGlobalAdmin.length === 1 ? 'rascunho em espera' : 'rascunhos em espera'}
+                  </span>
+                </div>
+                <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#94a3b8' }}>
+                  Visão global exclusiva do Administrador: acompanhe, retome ou descarte todos os rascunhos gerados por qualquer usuário em todas as filiais.
+                </p>
+              </div>
+            </div>
+
+            {/* Ações rápidas do Header ADMIN */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={() => carregarRascunhos(true)}
+                disabled={atualizandoRascunhosAdmin}
+                style={{
+                  background: '#1e293b',
+                  border: '1px solid #38bdf8',
+                  color: '#38bdf8',
+                  padding: '6px 12px',
+                  borderRadius: '7px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+                title="Sincronizar agora todos os rascunhos pendentes do banco de dados"
+              >
+                <span>🔄</span> {atualizandoRascunhosAdmin ? 'Atualizando...' : 'Atualizar'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPainelAdminRascunhosExpandido((prev) => !prev)}
+                style={{
+                  background: '#0f172a',
+                  border: '1px solid #334155',
+                  color: '#cbd5e1',
+                  padding: '6px 12px',
+                  borderRadius: '7px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                }}
+              >
+                {painelAdminRascunhosExpandido ? '▲ Recolher' : '▼ Expandir'}
+              </button>
+            </div>
+          </div>
+
+          {painelAdminRascunhosExpandido && (
+            <>
+              {/* Barra de Filtros Global do ADMIN (Tipo, Filial, Usuário e Busca) */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '10px',
+                  marginTop: '12px',
+                  padding: '10px 12px',
+                  background: 'rgba(11, 15, 25, 0.72)',
+                  border: '1px solid #1e293b',
+                  borderRadius: '8px',
+                }}
+              >
+                <div className="uniformes-rascunhos-filtros">
+                  <button
+                    type="button"
+                    className={`rascunho-filtro-btn ${filtroAdminTipoRascunho === 'TODOS' ? 'active' : ''}`}
+                    onClick={() => setFiltroAdminTipoRascunho('TODOS')}
+                  >
+                    Todos ({rascunhosGlobalAdmin.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`rascunho-filtro-btn ${filtroAdminTipoRascunho === 'ENTREGA' ? 'active' : ''}`}
+                    onClick={() => setFiltroAdminTipoRascunho('ENTREGA')}
+                  >
+                    📦 Entregas ({rascunhosGlobalAdmin.filter((r) => r.tipo === 'ENTREGA').length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`rascunho-filtro-btn ${filtroAdminTipoRascunho === 'ENTRADA' ? 'active' : ''}`}
+                    onClick={() => setFiltroAdminTipoRascunho('ENTRADA')}
+                  >
+                    ➕ Entradas ({rascunhosGlobalAdmin.filter((r) => r.tipo === 'ENTRADA').length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`rascunho-filtro-btn ${filtroAdminTipoRascunho === 'BAIXA' ? 'active' : ''}`}
+                    onClick={() => setFiltroAdminTipoRascunho('BAIXA')}
+                  >
+                    🗑️ Baixas ({rascunhosGlobalAdmin.filter((r) => r.tipo === 'BAIXA').length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`rascunho-filtro-btn ${filtroAdminTipoRascunho === 'ENVIO_MASSA' ? 'active' : ''}`}
+                    onClick={() => setFiltroAdminTipoRascunho('ENVIO_MASSA')}
+                  >
+                    🚚 Envios ({rascunhosGlobalAdmin.filter((r) => r.tipo === 'ENVIO_MASSA').length})
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <input
+                    type="text"
+                    value={buscaAdminRascunho}
+                    onChange={(e) => setBuscaAdminRascunho(e.target.value)}
+                    placeholder="🔍 Buscar colaborador, usuário ou setor..."
+                    style={{
+                      background: '#0f172a',
+                      border: '1px solid #334155',
+                      color: '#f8fafc',
+                      borderRadius: '6px',
+                      padding: '6px 10px',
+                      fontSize: '12px',
+                      minWidth: '210px',
+                    }}
+                  />
+
+                  <select
+                    value={filtroAdminFilialRascunho}
+                    onChange={(e) => setFiltroAdminFilialRascunho(e.target.value)}
+                    style={{
+                      background: '#0f172a',
+                      border: '1px solid #334155',
+                      color: '#f8fafc',
+                      borderRadius: '6px',
+                      padding: '6px 10px',
+                      fontSize: '12px',
+                    }}
+                    title="Filtrar rascunhos por filial"
+                  >
+                    <option value="">🏢 Todas as Filiais</option>
+                    {Array.from(new Set([...filiaisRascunhosAdmin, ...LISTA_FILIAIS_SISTEMA])).map((f) => (
+                      <option key={f} value={f}>
+                        {f}
+                      </option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={filtroAdminAutorRascunho}
+                    onChange={(e) => setFiltroAdminAutorRascunho(e.target.value)}
+                    style={{
+                      background: '#0f172a',
+                      border: '1px solid #334155',
+                      color: '#f8fafc',
+                      borderRadius: '6px',
+                      padding: '6px 10px',
+                      fontSize: '12px',
+                    }}
+                    title="Filtrar rascunhos por usuário criador"
+                  >
+                    <option value="">👤 Todos os Usuários</option>
+                    {autoresRascunhosAdmin.map((autor) => (
+                      <option key={autor} value={autor}>
+                        ✍️ {autor}
+                      </option>
+                    ))}
+                  </select>
+
+                  {(filtroAdminFilialRascunho || filtroAdminAutorRascunho || filtroAdminTipoRascunho !== 'TODOS' || buscaAdminRascunho) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFiltroAdminFilialRascunho('');
+                        setFiltroAdminAutorRascunho('');
+                        setFiltroAdminTipoRascunho('TODOS');
+                        setBuscaAdminRascunho('');
+                      }}
+                      style={{
+                        background: 'rgba(239, 68, 68, 0.14)',
+                        border: '1px solid rgba(239, 68, 68, 0.4)',
+                        color: '#f87171',
+                        borderRadius: '6px',
+                        padding: '6px 10px',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Grade de Rascunhos ou Estado Vazio */}
+              {rascunhosGlobalAdminFiltrados.length === 0 ? (
+                <div
+                  style={{
+                    marginTop: '12px',
+                    padding: '18px 16px',
+                    borderRadius: '8px',
+                    background: 'rgba(11, 15, 25, 0.55)',
+                    border: '1px dashed #334155',
+                    textAlign: 'center',
+                    color: '#94a3b8',
+                    fontSize: '13px',
+                  }}
+                >
+                  {rascunhosGlobalAdmin.length === 0
+                    ? '✅ Nenhum rascunho em espera no momento. Todos os rascunhos iniciados por qualquer usuário em qualquer filial aparecerão automaticamente aqui.'
+                    : '🔍 Nenhum rascunho corresponde aos filtros selecionados.'}
+                </div>
+              ) : (
+                <div className="uniformes-rascunhos-grid" style={{ marginTop: '12px' }}>
+                  {rascunhosGlobalAdminFiltrados.map((r) => {
+                    const isEntrega = r.tipo === 'ENTREGA';
+                    const isEntrada = r.tipo === 'ENTRADA';
+                    const isBaixa = r.tipo === 'BAIXA';
+                    const isEnvio = r.tipo === 'ENVIO_MASSA';
+
+                    const tipoLabel = isEntrega
+                      ? '📦 Entrega em Espera'
+                      : isEntrada
+                        ? '➕ Entrada em Espera'
+                        : isBaixa
+                          ? '🗑️ Baixa em Espera'
+                          : '🚚 Envio em Espera';
+
+                    const tipoBadgeClass = isEntrega
+                      ? 'entrega'
+                      : isEntrada
+                        ? 'entrada'
+                        : isBaixa
+                          ? 'baixa'
+                          : 'envio';
+
+                    const btnRetomarClass = isEntrega
+                      ? ''
+                      : isEntrada
+                        ? 'entrada'
+                        : isBaixa
+                          ? 'baixa'
+                          : 'envio';
+
+                    const btnRetomarTexto = isEntrega
+                      ? '⚡ Retomar & Finalizar'
+                      : isEntrada
+                        ? '✏️ Retomar Entrada'
+                        : isBaixa
+                          ? '✏️ Retomar Baixa'
+                          : '✏️ Retomar Envio';
+
+                    const autorCriador = r.criadoPor || r.dados?.criadoPor || 'Operador';
+                    const autorUltimo = r.atualizadoPor || r.dados?.atualizadoPor || autorCriador;
+                    const filialOrigem = r.filial || r.dados?.filialUsuario || r.dados?.filial || 'Não informada';
+
+                    return (
+                      <div
+                        key={r.id}
+                        className={`uniformes-rascunho-card ${tipoBadgeClass}`}
+                        onClick={() => handleRetomarRascunho(r)}
+                        title="Clique para abrir e finalizar este rascunho"
+                      >
+                        <div className="uniformes-rascunho-card-header">
+                          <span className={`rascunho-tipo-badge ${tipoBadgeClass}`}>
+                            {tipoLabel}
+                          </span>
+
+                          <button
+                            type="button"
+                            className="btn-descartar-rascunho-card"
+                            onClick={(e) => handleSolicitarDescarteRascunho(e, r)}
+                            title="Descartar este rascunho definitivamente"
+                          >
+                            ✕
+                          </button>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                          <div className="uniformes-rascunho-avatar">
+                            {isEntrega ? '👤' : isEntrada ? '📥' : isBaixa ? '⚠️' : '🏢'}
+                          </div>
+                          <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            <span className="uniformes-rascunho-nome">
+                              {r.identificador || r.dados?.nome || 'Colaborador não informado'}
+                            </span>
+                            <div className="uniformes-rascunho-sub">
+                              {r.detalhes || `${r.dados?.departamento || 'Setor'} • Tam: ${r.dados?.tamanho || 'M'} • ${r.dados?.quantidade || 1} un`}
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Destaque de Usuário & Filial (exclusivo painel ADMIN) */}
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: '6px',
+                            padding: '6px 8px',
+                            borderRadius: '6px',
+                            background: 'rgba(15, 23, 42, 0.75)',
+                            border: '1px solid rgba(56, 189, 248, 0.22)',
+                            fontSize: '11.5px',
+                          }}
+                        >
+                          <span style={{ color: '#38bdf8', fontWeight: 700 }}>
+                            ✍️ Usuário: {autorCriador}
+                          </span>
+                          {autorUltimo && autorUltimo !== autorCriador && (
+                            <span style={{ color: '#a78bfa', fontWeight: 600 }}>
+                              • Editado por: {autorUltimo}
+                            </span>
+                          )}
+                          <span style={{ color: '#fbbf24', fontWeight: 700, marginLeft: 'auto' }}>
+                            {filialOrigem.includes('Fazenda') ? '🌾' : '🏢'} {filialOrigem}
+                          </span>
+                        </div>
+
+                        <div className="uniformes-rascunho-tags">
+                          {r.dados?.isFichaImpressa && r.dados?.protocolo && (
+                            <span className="rascunho-tag tag-dep" style={{ color: '#2dd4bf', borderColor: '#0d9488', background: 'rgba(13, 148, 136, 0.16)' }}>
+                              🖨️ Ficha Impressa • {r.dados.protocolo}
+                            </span>
+                          )}
+                          {r.dados?.departamento && (
+                            <span className="rascunho-tag tag-dep">
+                              🏢 {r.dados.departamento}
+                            </span>
+                          )}
+                          {r.dados?.tamanho && (
+                            <span className="rascunho-tag tag-tam">
+                              📏 {r.dados.tamanho}
+                            </span>
+                          )}
+                          {r.dados?.estado && (
+                            <span className="rascunho-tag tag-estado">
+                              {r.dados.estado === 'Novo' ? '✨ Novo' : '🔄 Usado'}
+                            </span>
+                          )}
+                          {r.dados?.quantidade && (
+                            <span className="rascunho-tag tag-qtd">
+                              🔢 {r.dados.quantidade} un
+                            </span>
+                          )}
+                          {r.dados?.matricula && (
+                            <span className="rascunho-tag tag-dep">
+                              🏷️ Matrícula: {r.dados.matricula}
+                            </span>
+                          )}
+                          {r.dados?.trocaDevolucao && (
+                            <span className="rascunho-tag tag-troca">
+                              🔄 C/ Devolução
+                            </span>
+                          )}
+                          {isEnvio && r.dados?.itens && (
+                            <span className="rascunho-tag tag-tam">
+                              📦 {r.dados.itens.length} {r.dados.itens.length === 1 ? 'item' : 'itens'}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="uniformes-rascunho-card-footer">
+                          <span className="uniformes-rascunho-data">
+                            🕒 {r.atualizadoEm ? new Date(r.atualizadoEm).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : 'Recente'}
+                          </span>
+                          <button
+                            type="button"
+                            className={`btn-retomar-rascunho ${btnRetomarClass}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRetomarRascunho(r);
+                            }}
+                          >
+                            {btnRetomarTexto}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Seção / Campo Unificado de Processos e Rascunhos em Andamento (Usuários comuns: apenas sua filial / cluster 1,4,6) */}
+      {!isUserAdmin && rascunhos.length > 0 && (
         <div className="uniformes-rascunhos-container">
           <div className="uniformes-rascunhos-header">
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -1124,6 +1791,11 @@ export default function ControleUniformesPage() {
                   </div>
 
                   <div className="uniformes-rascunho-tags">
+                    {r.dados?.isFichaImpressa && r.dados?.protocolo && (
+                      <span className="rascunho-tag tag-dep" style={{ color: '#2dd4bf', borderColor: '#0d9488', background: 'rgba(13, 148, 136, 0.16)' }}>
+                        🖨️ Ficha Impressa • {r.dados.protocolo}
+                      </span>
+                    )}
                     {r.dados?.departamento && (
                       <span className="rascunho-tag tag-dep">
                         🏢 {r.dados.departamento}
@@ -1154,9 +1826,14 @@ export default function ControleUniformesPage() {
                         🔄 C/ Devolução
                       </span>
                     )}
-                    {(r.dados?.filial || r.filial) && (
+                    {(r.filial || r.dados?.filialUsuario || r.dados?.filial) && (
                       <span className="rascunho-tag tag-dep" style={{ color: '#fbbf24', borderColor: '#d97706' }}>
-                        {(r.dados?.filial || r.filial).includes('Fazenda') ? '🌾' : '🏢'} {r.dados?.filial || r.filial}
+                        {(r.filial || r.dados?.filialUsuario || r.dados?.filial).includes('Fazenda') ? '🌾' : '🏢'} {r.filial || r.dados?.filialUsuario || r.dados?.filial}
+                      </span>
+                    )}
+                    {(r.criadoPor || r.dados?.criadoPor) && (
+                      <span className="rascunho-tag tag-dep" style={{ color: '#38bdf8', borderColor: '#0284c7' }}>
+                        ✍️ {r.criadoPor || r.dados?.criadoPor}
                       </span>
                     )}
                     {isEnvio && r.dados?.itens && (
@@ -1266,7 +1943,7 @@ export default function ControleUniformesPage() {
               className={`uniformes-tab-btn ${abaAtiva === 'movimentacoes' ? 'active' : ''}`}
               onClick={() => setAbaAtiva('movimentacoes')}
             >
-              📥 Histórico de Entradas ({movimentacoes.length})
+              📥 Histórico de Movimentações ({movimentacoesFiltradas.length})
             </button>
           </div>
 
@@ -1406,7 +2083,7 @@ export default function ControleUniformesPage() {
                   title="Filtrar por Filial (Privilégio ADMIN)"
                 >
                   <option value="">🏢 Todas as Filiais</option>
-                  <option value="Filiais 1, 4, 6 e 7">🏢 Filiais 1, 4, 6 e 7 (Estoque Compartilhado)</option>
+                  <option value="Filiais 1, 4 e 6">🏢 Filiais 1, 4 e 6 (Estoque Compartilhado)</option>
                   {LISTA_FILIAIS_SISTEMA.map((f) => (
                     <option key={f} value={f}>
                       {f.includes('Fazenda') ? `🌾 ${f}` : `🏬 ${f}`}
@@ -1421,7 +2098,7 @@ export default function ControleUniformesPage() {
                   className="prevencao-filter-select prevencao-select-locked"
                   title={
                     ehCompartilhadaUsuario
-                      ? `🔒 Estoque Unificado (${filialUsuario} • Filiais 1, 4, 6 e 7). Somente ADMIN pode alternar filiais.`
+                      ? `🔒 Estoque Unificado (${filialUsuario} • Filiais 1, 4 e 6). Somente ADMIN pode alternar filiais.`
                       : `🔒 Filtro fixado na sua filial (${filialUsuario}). Somente ADMIN pode alternar filiais.`
                   }
                 >
@@ -1749,10 +2426,7 @@ export default function ControleUniformesPage() {
                       <button
                         type="button"
                         className="dep-action-btn entrada"
-                        onClick={() => {
-                          setFiltroDepartamento(depData.departamento);
-                          setModalEntradaAberto(true);
-                        }}
+                        onClick={() => handleAbrirEntrada(depData.departamento)}
                         title={`Cadastrar entrada para ${depData.departamento}`}
                       >
                         <span>➕</span> Entrada
@@ -1761,10 +2435,7 @@ export default function ControleUniformesPage() {
                       <button
                         type="button"
                         className="dep-action-btn entrega"
-                        onClick={() => {
-                          setFiltroDepartamento(depData.departamento);
-                          setModalEntregaAberto(true);
-                        }}
+                        onClick={() => handleAbrirEntrega(depData.departamento)}
                         title={`Entregar uniforme de ${depData.departamento}`}
                       >
                         <span>📦</span> Entrega
@@ -1773,10 +2444,7 @@ export default function ControleUniformesPage() {
                       <button
                         type="button"
                         className="dep-action-btn baixa"
-                        onClick={() => {
-                          setFiltroDepartamento(depData.departamento);
-                          setModalSaidaDescarteAberto(true);
-                        }}
+                        onClick={() => handleAbrirSaidaDescarte(depData.departamento)}
                         title={`Dar baixa por avaria em ${depData.departamento}`}
                       >
                         <span>🗑️</span> Baixa
@@ -1793,6 +2461,7 @@ export default function ControleUniformesPage() {
             <table className="uniformes-table">
               <thead>
                 <tr>
+                  {isUserAdmin && !filialEfetiva && <th>Filial</th>}
                   <th>Departamento</th>
                   <th>Tamanho</th>
                   <th>Fabricante Principal</th>
@@ -1805,13 +2474,18 @@ export default function ControleUniformesPage() {
               <tbody>
                 {estoqueFiltrado.length === 0 ? (
                   <tr>
-                    <td colSpan="7" style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>
+                    <td colSpan={isUserAdmin && !filialEfetiva ? 8 : 7} style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>
                       Nenhum registro de uniforme encontrado para os filtros selecionados.
                     </td>
                   </tr>
                 ) : (
-                  estoqueFiltrado.map((item) => (
-                    <tr key={`${item.departamento}_${item.tamanho}`}>
+                  estoqueFiltrado.map((item, idx) => (
+                    <tr key={`${item.id || idx}_${item.filial || 'F1'}_${item.departamento}_${item.tamanho}`}>
+                      {isUserAdmin && !filialEfetiva && (
+                        <td style={{ fontSize: '12px', color: '#fbbf24', fontWeight: 700 }}>
+                          {ehFilialCompartilhadaUniformes(item.filial || 'Filial 1') ? 'Filiais 1, 4 e 6' : (item.filial || 'Filial 1')}
+                        </td>
+                      )}
                       <td>
                         <span className="badge-dep">{item.departamento}</span>
                       </td>
@@ -1848,6 +2522,7 @@ export default function ControleUniformesPage() {
             <thead>
               <tr>
                 <th>Data / Hora</th>
+                <th>Protocolo</th>
                 <th>Tipo</th>
                 <th>Filial</th>
                 <th>Departamento</th>
@@ -1863,14 +2538,22 @@ export default function ControleUniformesPage() {
             <tbody>
               {movimentacoesFiltradas.length === 0 ? (
                 <tr>
-                  <td colSpan="11" style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>
+                  <td colSpan="12" style={{ textAlign: 'center', padding: '32px', color: '#94a3b8' }}>
                     Nenhuma movimentação registrada até o momento.
                   </td>
                 </tr>
               ) : (
-                movimentacoesFiltradas.map((mov) => (
-                  <tr key={mov.id}>
-                    <td>{new Date(mov.created_at).toLocaleString('pt-BR')}</td>
+                movimentacoesFiltradas.map((mov, idx) => {
+                  const rawDt = mov.created_at || mov.data;
+                  const dtFormatada = rawDt && !isNaN(new Date(rawDt).getTime())
+                    ? new Date(rawDt).toLocaleString('pt-BR')
+                    : '-';
+                  return (
+                  <tr key={mov.id || `mov_${idx}`}>
+                    <td>{dtFormatada}</td>
+                    <td style={{ fontSize: '11.5px', color: '#38bdf8', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                      {mov.protocolo || mov.protocoloFicha || '-'}
+                    </td>
                     <td>
                       <span style={{ color: mov.tipo === 'ENTRADA' ? '#34d399' : '#f87171', fontWeight: 700 }}>
                         {mov.tipo === 'ENTRADA' ? '📥 Entrada' : '📤 Saída'}
@@ -1898,7 +2581,8 @@ export default function ControleUniformesPage() {
                     <td>{mov.responsavel || 'Operador'}</td>
                     <td style={{ color: '#94a3b8', fontSize: '12px' }}>{mov.observacoes || '-'}</td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1911,13 +2595,21 @@ export default function ControleUniformesPage() {
         onClose={() => {
           setModalEntradaAberto(false);
           setRascunhoAtivo(null);
+          setFichaImpressaAtiva(null);
+          setDepartamentoPreSelecionado('');
           carregarRascunhos();
         }}
         onSave={handleSalvarEntrada}
         rascunhoAtivo={rascunhoAtivo?.tipo === 'ENTRADA' ? rascunhoAtivo : null}
         onRascunhosChange={carregarRascunhos}
         usuarioFilial={filialUsuario}
-        bloquearFilial={!isUserAdmin}
+        departamentoInicial={departamentoPreSelecionado}
+        fichaImpressaAtiva={fichaImpressaAtiva?.tipo === 'ENTRADA' ? fichaImpressaAtiva : null}
+        onFichaImpressaConcluida={() => {
+          setFichaImpressaAtiva(null);
+          carregarDados();
+        }}
+        bloquearFilial={false}
       />
 
       {/* Modal 1: Lista das Fichas de Todos os Colaboradores */}
@@ -1926,6 +2618,7 @@ export default function ControleUniformesPage() {
         onClose={() => setModalFichasAberto(false)}
         fichas={fichasColaboradores}
         filialAtual={filialUsuario}
+        isUserAdmin={isUserAdmin}
         onSelecionarColaborador={(colab) => {
           setColaboradorSelecionadoFicha(colab);
           setModalFichaIndividualAberto(true);
@@ -1957,6 +2650,8 @@ export default function ControleUniformesPage() {
         onClose={() => {
           setModalEntregaAberto(false);
           setRascunhoAtivo(null);
+          setFichaImpressaAtiva(null);
+          setDepartamentoPreSelecionado('');
           carregarRascunhos();
         }}
         estoque={estoqueBaseVisivel}
@@ -1964,7 +2659,13 @@ export default function ControleUniformesPage() {
         rascunhoAtivo={rascunhoAtivo?.tipo === 'ENTREGA' ? rascunhoAtivo : null}
         onRascunhosChange={carregarRascunhos}
         usuarioFilial={filialUsuario}
-        bloquearFilial={!isUserAdmin}
+        departamentoInicial={departamentoPreSelecionado}
+        fichaImpressaAtiva={fichaImpressaAtiva?.tipo === 'ENTREGA' ? fichaImpressaAtiva : null}
+        onFichaImpressaConcluida={() => {
+          setFichaImpressaAtiva(null);
+          carregarDados();
+        }}
+        bloquearFilial={false}
       />
 
       {/* Modal de Saída de Uniforme por Descarte / Avaria */}
@@ -1973,6 +2674,8 @@ export default function ControleUniformesPage() {
         onClose={() => {
           setModalSaidaDescarteAberto(false);
           setRascunhoAtivo(null);
+          setFichaImpressaAtiva(null);
+          setDepartamentoPreSelecionado('');
           carregarRascunhos();
         }}
         estoque={estoqueBaseVisivel}
@@ -1980,7 +2683,17 @@ export default function ControleUniformesPage() {
         rascunhoAtivo={rascunhoAtivo?.tipo === 'BAIXA' ? rascunhoAtivo : null}
         onRascunhosChange={carregarRascunhos}
         usuarioFilial={filialUsuario}
-        bloquearFilial={!isUserAdmin}
+        departamentoInicial={departamentoPreSelecionado}
+        fichaImpressaAtiva={
+          fichaImpressaAtiva && (fichaImpressaAtiva.tipo === 'BAIXA' || fichaImpressaAtiva.tipo === 'DESCARTE')
+            ? fichaImpressaAtiva
+            : null
+        }
+        onFichaImpressaConcluida={() => {
+          setFichaImpressaAtiva(null);
+          carregarDados();
+        }}
+        bloquearFilial={false}
       />
 
       {/* Modal de Envio de Uniformes em Massa para Filiais */}
@@ -1989,6 +2702,7 @@ export default function ControleUniformesPage() {
         onClose={() => {
           setModalEnvioEmMassaAberto(false);
           setRascunhoAtivo(null);
+          setFichaImpressaAtiva(null);
           carregarRascunhos();
         }}
         estoque={estoqueBaseVisivel}
@@ -1996,7 +2710,16 @@ export default function ControleUniformesPage() {
         rascunhoAtivo={rascunhoAtivo?.tipo === 'ENVIO_MASSA' ? rascunhoAtivo : null}
         onRascunhosChange={carregarRascunhos}
         usuarioFilial={filialUsuario}
-        bloquearFilial={!isUserAdmin}
+        fichaImpressaAtiva={
+          fichaImpressaAtiva && (fichaImpressaAtiva.tipo === 'ENVIO' || fichaImpressaAtiva.tipo === 'ENVIO_MASSA' || fichaImpressaAtiva.tipo === 'TRANSFERENCIA')
+            ? fichaImpressaAtiva
+            : null
+        }
+        onFichaImpressaConcluida={() => {
+          setFichaImpressaAtiva(null);
+          carregarDados();
+        }}
+        bloquearFilial={false}
       />
 
       {/* Modal de Visão Geral por Departamentos */}
@@ -2006,6 +2729,7 @@ export default function ControleUniformesPage() {
         estoque={estoqueBaseVisivel}
         onSelecionarDepartamento={(dep) => {
           setFiltroDepartamento(dep);
+          setAppliedDepartamento(dep);
           setAbaAtiva('consolidado');
         }}
         onDepartamentoCadastrado={() => {
@@ -2021,6 +2745,18 @@ export default function ControleUniformesPage() {
         movimentacoes={movimentacoesFiltradas}
         usuarioFilial={filialUsuario}
         bloquearFilial={!isUserAdmin}
+      />
+
+      {/* Modal para Imprimir Fichas em Branco (Preenchimento à Caneta com Protocolo Sequencial) */}
+      <ModalImprimirFichaUniforme
+        isOpen={modalImprimirFichaAberto}
+        onClose={() => {
+          setModalImprimirFichaAberto(false);
+          carregarRascunhos();
+          carregarDados();
+        }}
+        onLancarPorProtocolo={abrirFichaImpressaParaLancamento}
+        onAbrirLeitorQRCode={() => setModalLeitorQRAberto(true)}
       />
 
       {/* Modal de Confirmação do Sistema para Descarte de Rascunho */}
@@ -2066,7 +2802,7 @@ export default function ControleUniformesPage() {
         isOpen={modalLeitorQRAberto}
         onClose={() => setModalLeitorQRAberto(false)}
         filtroModulo="uniformes"
-        onDocumentoIdentificado={(doc) => {
+        onDocumentoIdentificado={async (doc) => {
           if (doc?.modulo === 'prevencao' || String(doc?.id || '').toUpperCase().startsWith('OC-')) {
             setModalLeitorQRAberto(false);
             const ocId = doc.id || doc.numero || '';
@@ -2075,9 +2811,11 @@ export default function ControleUniformesPage() {
             return;
           }
 
-          const codIdentificado = String(doc?.id || doc?.numero || doc?.payload?.numero || doc?.payload?.id || '').trim();
+          const codIdentificado = String(
+            doc?.protocolo || doc?.id || doc?.numero || doc?.payload?.numero || doc?.payload?.id || doc?.textoOriginal || ''
+          ).trim();
           if (codIdentificado) {
-            // Se for um envio em massa a caminho correspondente, abre o modal de validação e recebimento direto
+            // 1. Se for um envio em massa a caminho correspondente, abre o modal de validação e recebimento direto
             const envioMatch = enviosPendentes.find(
               (e) => String(e.numeroEnvio || '').toUpperCase() === String(codIdentificado || '').toUpperCase()
             );
@@ -2086,6 +2824,13 @@ export default function ControleUniformesPage() {
               setEnvioSelecionadoParaReceber(envioMatch);
               setModalReceberEnvioAberto(true);
               toast.success(`Guia de Envio #${codIdentificado} localizada! Valide o recebimento.`);
+              return;
+            }
+
+            // 2. Verifica se é uma Ficha Impressa em Branco (por Protocolo FU-... / Unifi-... ou QR Code) e abre o modal obrigatório
+            const abriuFicha = await abrirFichaImpressaParaLancamento(doc);
+            if (abriuFicha) {
+              setModalLeitorQRAberto(false);
             }
           }
         }}

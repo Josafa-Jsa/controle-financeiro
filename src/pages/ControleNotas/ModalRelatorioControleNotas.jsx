@@ -1,9 +1,11 @@
 // src/components/Modais/ModalRelatorioControleNotas.jsx
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-toastify';
+import QRCode from 'qrcode';
 import {
   gerarRelatorioControleNotasBlob,
   baixarRelatorioControleNotasPDF,
+  montarTextoQrCodeRelatorioNotas,
 } from '../../utils/gerarRelatorioControleNotasPDF';
 import { formatCurrencyBRL, formatDateBR } from '../../utils/telegram';
 import { getUser } from '../../auth/auth';
@@ -17,6 +19,7 @@ export default function ModalRelatorioControleNotas({
   onClose = () => {},
   notas = [],
   dataReferencia = '',
+  metaRelatorio = null,
 }) {
   const [busca, setBusca] = useState('');
   const [filtroDanfe, setFiltroDanfe] = useState('todos'); // 'todos' | 'com_danfe' | 'sem_danfe'
@@ -24,8 +27,11 @@ export default function ModalRelatorioControleNotas({
   const [modoExibicao, setModoExibicao] = useState('documento'); // 'documento' | 'pdf'
   const [zoomNivel, setZoomNivel] = useState('100'); // '100' | '90' | '80' | 'auto'
   const [pdfUrl, setPdfUrl] = useState('');
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
   const [carregandoPdf, setCarregandoPdf] = useState(false);
+  const [modalImprimirOpen, setModalImprimirOpen] = useState(false);
   const iframeRef = useRef(null);
+  const printIframeRef = useRef(null);
   const containerRef = useRef(null);
 
   const usuarioLogado = getUser();
@@ -42,7 +48,12 @@ export default function ModalRelatorioControleNotas({
     'Filial 1'
   );
 
-  const dataFormatadaBR = dataReferencia ? dataReferencia.split('-').reverse().join('/') : '';
+  const dataFormatadaBR = metaRelatorio?.labelPeriodo
+    ? `${metaRelatorio.tituloTipo || 'Relatório'} • ${metaRelatorio.labelPeriodo}`
+    : dataReferencia
+    ? dataReferencia.split('-').reverse().join('/')
+    : '';
+  const filialExibicao = metaRelatorio?.filial || filialUsuario;
 
   // Helper para formatar data e hora
   const formatarDataHora = (dtStr) => {
@@ -69,6 +80,10 @@ export default function ModalRelatorioControleNotas({
         const forn = String(n.fornecedor || '').toLowerCase();
         const cnpj = String(n.cnpj || '').toLowerCase();
         const quem = String(n.quemRecebeu || '').toLowerCase();
+        const inseriu = String(n.usuarioInseriu || n.usuarioNome || n.operador || '').toLowerCase();
+        const fil = String(n.filial || '').toLowerCase();
+        const exclPor = String(n.excluidaPor || '').toLowerCase();
+        const motExcl = String(n.motivoExclusao || '').toLowerCase();
 
         return (
           num.includes(termo) ||
@@ -76,7 +91,11 @@ export default function ModalRelatorioControleNotas({
           (termoLimpo && chave.replace(/\D+/g, '').includes(termoLimpo)) ||
           forn.includes(termo) ||
           cnpj.includes(termo) ||
-          quem.includes(termo)
+          quem.includes(termo) ||
+          inseriu.includes(termo) ||
+          fil.includes(termo) ||
+          exclPor.includes(termo) ||
+          motExcl.includes(termo)
         );
       })
       .filter((n) => {
@@ -94,41 +113,67 @@ export default function ModalRelatorioControleNotas({
   // Métricas calculadas
   const metricas = useMemo(() => {
     const total = notasFiltradas.length;
-    const valor = notasFiltradas.reduce((acc, n) => acc + (Number(n.valor) || 0), 0);
+    const excluidas = notasFiltradas.filter((n) => n.excluida || n.status === 'Excluída').length;
+    const valor = notasFiltradas.reduce((acc, n) => acc + (n.excluida || n.status === 'Excluída' ? 0 : (Number(n.valor) || 0)), 0);
     const fornecedores = new Set(notasFiltradas.map((n) => n.fornecedor?.trim() || n.cnpj?.trim()).filter(Boolean)).size;
     const comDanfe = notasFiltradas.filter((n) => !!n.anexoDanfe).length;
     const estimativaPaginas = Math.max(1, Math.ceil(total / 12));
 
-    return { total, valor, fornecedores, comDanfe, estimativaPaginas };
+    return { total, excluidas, valor, fornecedores, comDanfe, estimativaPaginas };
   }, [notasFiltradas]);
 
-  // Atualiza visualização do PDF
+  // Atualiza QR Code e visualização do PDF com todos os dados do relatório
   useEffect(() => {
+    let cancelado = false;
+    let urlCriada = '';
+
     if (isOpen && notasFiltradas.length >= 0) {
-      try {
-        const blob = gerarRelatorioControleNotasBlob({
-          notas: notasFiltradas,
-          responsavel,
-          filial: filialUsuario,
-          tituloPersonalizado: dataFormatadaBR
-            ? `RELATÓRIO DE CONTROLE DE NOTAS • ${dataFormatadaBR} • ${String(filialUsuario).toUpperCase()}`
-            : `RELATÓRIO CONSOLIDADO DE CONTROLE DE NOTAS • ${String(filialUsuario).toUpperCase()}`,
-          filtroPeriodo: dataFormatadaBR ? `Data: ${dataFormatadaBR}` : 'Geral',
+      const filialTitulo =
+        !filialExibicao || String(filialExibicao).toLowerCase() === 'todas'
+          ? 'TODAS AS FILIAIS'
+          : String(filialExibicao).toUpperCase();
+
+      const textoQr = montarTextoQrCodeRelatorioNotas({
+        notas: notasFiltradas,
+        responsavel,
+        filial: filialExibicao,
+        filtroPeriodo: dataFormatadaBR || 'Geral',
+      });
+
+      QRCode.toDataURL(textoQr, { errorCorrectionLevel: 'M', margin: 2, width: 512 })
+        .catch(() => '')
+        .then((qrUrl) => {
+          if (cancelado) return;
+          setQrCodeDataUrl(qrUrl || '');
+          try {
+            const blob = gerarRelatorioControleNotasBlob({
+              notas: notasFiltradas,
+              responsavel,
+              filial: filialExibicao,
+              tituloPersonalizado: dataFormatadaBR
+                ? `${String(dataFormatadaBR).toUpperCase()} • ${filialTitulo}`
+                : `RELATÓRIO CONSOLIDADO DE CONTROLE DE NOTAS • ${filialTitulo}`,
+              filtroPeriodo: dataFormatadaBR || 'Geral',
+              qrCodeDataUrl: qrUrl || '',
+            });
+            if (blob) {
+              urlCriada = URL.createObjectURL(blob);
+              setPdfUrl(urlCriada);
+            }
+          } catch (err) {
+            console.error('Erro ao gerar preview do PDF:', err);
+          }
         });
-        if (blob) {
-          const url = URL.createObjectURL(blob);
-          setPdfUrl(url);
-          return () => {
-            if (url) URL.revokeObjectURL(url);
-          };
-        }
-      } catch (err) {
-        console.error('Erro ao gerar preview do PDF:', err);
-      }
     } else {
       setPdfUrl('');
+      setQrCodeDataUrl('');
     }
-  }, [isOpen, notasFiltradas, responsavel, filialUsuario, dataFormatadaBR]);
+
+    return () => {
+      cancelado = true;
+      if (urlCriada) URL.revokeObjectURL(urlCriada);
+    };
+  }, [isOpen, notasFiltradas, responsavel, filialExibicao, dataFormatadaBR]);
 
   // Fecha no ESC
   useEffect(() => {
@@ -144,49 +189,43 @@ export default function ModalRelatorioControleNotas({
   if (!isOpen) return null;
 
   const handleImprimir = () => {
+    setModalImprimirOpen(true);
+  };
+
+  const handleDispararImpressaoModal = () => {
     try {
-      if (iframeRef.current && iframeRef.current.contentWindow) {
-        iframeRef.current.contentWindow.focus();
-        iframeRef.current.contentWindow.print();
+      const targetIframe = printIframeRef.current || iframeRef.current;
+      if (targetIframe && targetIframe.contentWindow) {
+        targetIframe.contentWindow.focus();
+        targetIframe.contentWindow.print();
       } else {
-        const blob = gerarRelatorioControleNotasBlob({
-          notas: notasFiltradas,
-          responsavel,
-          filial: filialUsuario,
-          tituloPersonalizado: dataFormatadaBR
-            ? `RELATÓRIO DE CONTROLE DE NOTAS • ${dataFormatadaBR} • ${String(filialUsuario).toUpperCase()}`
-            : `RELATÓRIO CONSOLIDADO DE CONTROLE DE NOTAS • ${String(filialUsuario).toUpperCase()}`,
-        });
-        const url = URL.createObjectURL(blob);
-        const win = window.open(url, '_blank');
-        if (win) win.focus();
+        toast.warn('Aguarde o documento carregar para enviar para a impressora.');
       }
     } catch (e) {
-      console.warn('Erro ao imprimir relatório:', e);
-      baixarRelatorioControleNotasPDF({
-        notas: notasFiltradas,
-        responsavel,
-        filial: filialUsuario,
-        tituloPersonalizado: dataFormatadaBR
-          ? `RELATÓRIO DE CONTROLE DE NOTAS • ${dataFormatadaBR} • ${String(filialUsuario).toUpperCase()}`
-          : `RELATÓRIO CONSOLIDADO DE CONTROLE DE NOTAS • ${String(filialUsuario).toUpperCase()}`,
-      });
+      console.warn('Erro ao acionar impressão no modal:', e);
+      toast.info('Use o botão Baixar PDF caso seu navegador bloqueie a impressão direta.');
     }
   };
 
   const handleBaixarPDF = () => {
     try {
       const dataStr = dataReferencia || new Date().toISOString().slice(0, 10);
+      const filialTitulo =
+        !filialExibicao || String(filialExibicao).toLowerCase() === 'todas'
+          ? 'TODAS AS FILIAIS'
+          : String(filialExibicao).toUpperCase();
       baixarRelatorioControleNotasPDF(
         {
           notas: notasFiltradas,
           responsavel,
-          filial: filialUsuario,
+          filial: filialExibicao,
           tituloPersonalizado: dataFormatadaBR
-            ? `RELATÓRIO DE CONTROLE DE NOTAS • ${dataFormatadaBR} • ${String(filialUsuario).toUpperCase()}`
-            : `RELATÓRIO CONSOLIDADO DE CONTROLE DE NOTAS • ${String(filialUsuario).toUpperCase()}`,
+            ? `${String(dataFormatadaBR).toUpperCase()} • ${filialTitulo}`
+            : `RELATÓRIO CONSOLIDADO DE CONTROLE DE NOTAS • ${filialTitulo}`,
+          filtroPeriodo: dataFormatadaBR || 'Geral',
+          qrCodeDataUrl,
         },
-        `Relatorio_Controle_Notas_${filialUsuario.replace(/\s+/g, '_')}_${dataStr}.pdf`
+        `Relatorio_Controle_Notas_${String(filialExibicao || 'Filial').replace(/\s+/g, '_')}_${dataStr}.pdf`
       );
       toast.success('Relatório PDF baixado com sucesso!');
     } catch (e) {
@@ -627,7 +666,7 @@ export default function ModalRelatorioControleNotas({
                 >
                   <div>
                     <div style={{ fontSize: '0.78rem', color: '#38bdf8', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      🛒 BIG MASTER SUPERMERCADOS • {String(filialUsuario).toUpperCase()} • CONTROLE DE NOTAS FISCAIS
+                      🛒 BIG MASTER SUPERMERCADOS • {String(filialExibicao === 'Todas' ? 'TODAS AS FILIAIS' : filialExibicao).toUpperCase()} • CONTROLE DE NOTAS FISCAIS
                     </div>
                     <h3 style={{ margin: '2px 0 0 0', fontSize: '1.1rem', color: '#f8fafc', fontWeight: 800 }}>
                       {dataFormatadaBR
@@ -639,9 +678,27 @@ export default function ModalRelatorioControleNotas({
                     </div>
                   </div>
 
-                  <div style={{ textAlign: 'right', fontSize: '0.74rem', color: '#cbd5e1' }}>
-                    <div>📅 <strong>Emissão:</strong> {new Date().toLocaleDateString('pt-BR')} às {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
-                    <div style={{ marginTop: '2px' }}>👤 <strong>Responsável:</strong> {responsavel} ({filialUsuario})</div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+                    <div style={{ textAlign: 'right', fontSize: '0.74rem', color: '#cbd5e1' }}>
+                      <div>📅 <strong>Emissão:</strong> {new Date().toLocaleDateString('pt-BR')} às {new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</div>
+                      <div style={{ marginTop: '2px' }}>👤 <strong>Responsável:</strong> {responsavel} ({filialExibicao === 'Todas' ? 'Todas as Filiais' : filialExibicao})</div>
+                    </div>
+                    {qrCodeDataUrl && (
+                      <div
+                        style={{
+                          background: '#ffffff',
+                          padding: '4px',
+                          borderRadius: '6px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
+                        }}
+                        title="Escaneie o QR Code para ver todas as informações contidas neste relatório"
+                      >
+                        <img src={qrCodeDataUrl} alt="QR Code do Relatório" style={{ width: '66px', height: '66px', display: 'block' }} />
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -662,8 +719,12 @@ export default function ModalRelatorioControleNotas({
                     <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#c084fc' }}>{metricas.fornecedores} fornecedor(es)</div>
                   </div>
                   <div style={{ background: '#090d16', border: '1px solid #1e293b', borderRadius: '6px', padding: '8px 12px' }}>
-                    <div style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>DANFE Anexada (FSIST)</div>
+                    <div style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase' }}>XML / DANFE Anexada</div>
                     <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#fbbf24' }}>{metricas.comDanfe} de {metricas.total}</div>
+                  </div>
+                  <div style={{ background: 'rgba(127, 29, 29, 0.25)', border: '1px solid rgba(239, 68, 68, 0.4)', borderRadius: '6px', padding: '8px 12px' }}>
+                    <div style={{ fontSize: '0.68rem', color: '#fca5a5', fontWeight: 700, textTransform: 'uppercase' }}>Notas Excluídas</div>
+                    <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#f87171' }}>{metricas.excluidas} excluída(s)</div>
                   </div>
                 </div>
 
@@ -698,9 +759,11 @@ export default function ModalRelatorioControleNotas({
                           <th style={{ padding: '8px 10px', width: '36px', textAlign: 'center' }}>#</th>
                           <th style={{ padding: '8px 10px', color: '#fbbf24', whiteSpace: 'nowrap' }}>🕒 Hora Chegada</th>
                           <th style={{ padding: '8px 10px', color: '#38bdf8', whiteSpace: 'nowrap' }}>Número da Nota</th>
+                          <th style={{ padding: '8px 10px', color: '#38bdf8', whiteSpace: 'nowrap' }}>Filial</th>
                           <th style={{ padding: '8px 10px' }}>Fornecedor / CNPJ</th>
                           <th style={{ padding: '8px 10px' }}>Chave de Acesso (44 dígitos)</th>
                           <th style={{ padding: '8px 10px' }}>Quem Recebeu</th>
+                          <th style={{ padding: '8px 10px' }}>Inserido por</th>
                           <th style={{ padding: '8px 10px', textAlign: 'center' }}>DANFE</th>
                           <th style={{ padding: '8px 10px', textAlign: 'right', color: '#4ade80' }}>Valor Total</th>
                         </tr>
@@ -711,7 +774,7 @@ export default function ModalRelatorioControleNotas({
                             {/* Se houver quebra de página visual a cada ~14 itens */}
                             {idx > 0 && idx % 14 === 0 && (
                               <tr>
-                                <td colSpan={8} style={{ padding: '6px 0' }}>
+                                <td colSpan={10} style={{ padding: '6px 0' }}>
                                   <div className="relatorio-page-divider">
                                     📄 Quebra de Página {Math.floor(idx / 14) + 1} de {metricas.estimativaPaginas}
                                   </div>
@@ -720,7 +783,9 @@ export default function ModalRelatorioControleNotas({
                             )}
                             <tr
                               style={{
-                                background: idx % 2 === 0 ? 'rgba(15, 23, 42, 0.7)' : 'rgba(30, 41, 59, 0.4)',
+                                background: (n.excluida || n.status === 'Excluída')
+                                  ? 'rgba(239, 68, 68, 0.12)'
+                                  : idx % 2 === 0 ? 'rgba(15, 23, 42, 0.7)' : 'rgba(30, 41, 59, 0.4)',
                                 borderBottom: '1px solid #1e293b',
                               }}
                             >
@@ -730,9 +795,25 @@ export default function ModalRelatorioControleNotas({
                               <td style={{ padding: '7px 10px', fontWeight: 700, color: '#fbbf24', whiteSpace: 'nowrap' }}>
                                 {formatarDataHora(n.dataHoraEntrega)}
                               </td>
-                              <td style={{ padding: '7px 10px', fontWeight: 800, color: '#38bdf8', whiteSpace: 'nowrap' }}>
+                              <td style={{ padding: '7px 10px', fontWeight: 800, color: (n.excluida || n.status === 'Excluída') ? '#f87171' : '#38bdf8', whiteSpace: 'nowrap' }}>
                                 <div>{n.numero ? `NF #${n.numero}` : `NF #${n.id}`}</div>
-                                {n.situacaoNota && (
+                                {(n.excluida || n.status === 'Excluída') ? (
+                                  <div style={{ marginTop: '2px' }}>
+                                    <span
+                                      style={{
+                                        fontSize: '0.66rem',
+                                        fontWeight: 800,
+                                        padding: '1px 6px',
+                                        borderRadius: '3px',
+                                        background: 'rgba(239, 68, 68, 0.25)',
+                                        color: '#fca5a5',
+                                        border: '1px solid rgba(239, 68, 68, 0.5)',
+                                      }}
+                                    >
+                                      🗑️ EXCLUÍDA
+                                    </span>
+                                  </div>
+                                ) : n.situacaoNota && (
                                   <div style={{ marginTop: '2px' }}>
                                     <span
                                       style={{
@@ -750,6 +831,21 @@ export default function ModalRelatorioControleNotas({
                                   </div>
                                 )}
                               </td>
+                              <td style={{ padding: '7px 10px', whiteSpace: 'nowrap' }}>
+                                <span
+                                  style={{
+                                    fontSize: '0.72rem',
+                                    fontWeight: 700,
+                                    padding: '2px 7px',
+                                    borderRadius: '5px',
+                                    background: 'rgba(56, 189, 248, 0.14)',
+                                    border: '1px solid rgba(56, 189, 248, 0.35)',
+                                    color: '#7dd3fc',
+                                  }}
+                                >
+                                  🏢 {n.filial || (filialExibicao === 'Todas' ? '-' : filialExibicao)}
+                                </span>
+                              </td>
                               <td style={{ padding: '7px 10px' }}>
                                 <div style={{ fontWeight: 700, color: '#f1f5f9' }}>{n.fornecedor || 'Não informado'}</div>
                                 {n.cnpj && (
@@ -757,11 +853,16 @@ export default function ModalRelatorioControleNotas({
                                     CNPJ: {n.cnpj}
                                   </div>
                                 )}
+                                {(n.excluida || n.status === 'Excluída') && n.motivoExclusao && (
+                                  <div style={{ fontSize: '0.7rem', color: '#fca5a5', marginTop: '3px', fontWeight: 600 }}>
+                                    📝 Motivo: {n.motivoExclusao}
+                                  </div>
+                                )}
                               </td>
                               <td style={{ padding: '7px 10px' }}>
                                 {n.chavedeacesso ? (
                                   <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                    <span style={{ fontFamily: 'monospace', fontSize: '0.7rem', color: '#94a3b8', wordBreak: 'break-all' }}>
+                                    <span style={{ fontFamily: 'monospace', fontSize: '0.76rem', fontWeight: 700, color: '#f8fafc', letterSpacing: '0.2px', wordBreak: 'break-all' }}>
                                       {n.chavedeacesso}
                                     </span>
                                     <button
@@ -784,8 +885,24 @@ export default function ModalRelatorioControleNotas({
                                   <span style={{ color: '#64748b', fontSize: '0.72rem' }}>-</span>
                                 )}
                               </td>
-                              <td style={{ padding: '7px 10px', color: '#cbd5e1' }}>
-                                👤 {n.quemRecebeu || 'Não especificado'}
+                              <td style={{ padding: '7px 10px', color: (n.excluida || n.status === 'Excluída') ? '#fca5a5' : '#cbd5e1' }}>
+                                {(n.excluida || n.status === 'Excluída') ? (
+                                  <div>
+                                    <div style={{ fontWeight: 800, color: '#f87171', fontSize: '0.74rem' }}>
+                                      🗑️ Excluída por: {n.excluidaPor || 'Usuário'}
+                                    </div>
+                                    {n.excluidaEm && (
+                                      <div style={{ fontSize: '0.68rem', color: '#fca5a5' }}>
+                                        {formatarDataHora(n.excluidaEm)}
+                                      </div>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <>👤 {n.quemRecebeu || 'Não especificado'}</>
+                                )}
+                              </td>
+                              <td style={{ padding: '7px 10px', color: '#7dd3fc', fontWeight: 600 }}>
+                                👤 {n.usuarioInseriu || n.usuarioNome || n.operador || n.quemRecebeu || n.userEmail || 'Operador'}
                               </td>
                               <td style={{ padding: '7px 10px', textAlign: 'center' }}>
                                 {n.anexoDanfe ? (
@@ -834,8 +951,8 @@ export default function ModalRelatorioControleNotas({
                             fontSize: '0.85rem',
                           }}
                         >
-                          <td colSpan={7} style={{ padding: '10px 12px', textAlign: 'right', color: '#f8fafc' }}>
-                            TOTAL CONSOLIDADO ({notasFiltradas.length} NOTAS):
+                          <td colSpan={9} style={{ padding: '10px 12px', textAlign: 'right', color: '#f8fafc' }}>
+                            TOTAL CONSOLIDADO ({notasFiltradas.length - metricas.excluidas} ATIVA(S) • {metricas.excluidas} EXCLUÍDA(S)):
                           </td>
                           <td style={{ padding: '10px 12px', textAlign: 'right', color: '#4ade80', fontSize: '1rem' }}>
                             {formatCurrencyBRL(metricas.valor)}
@@ -951,6 +1068,142 @@ export default function ModalRelatorioControleNotas({
           </div>
         </div>
       </div>
+
+      {/* Modal Interno de Impressão do Sistema */}
+      {modalImprimirOpen && (
+        <div
+          onClick={() => setModalImprimirOpen(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.85)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000010,
+            padding: '16px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '96%',
+              maxWidth: '1080px',
+              height: '92vh',
+              background: '#0f172a',
+              border: '1.5px solid rgba(56, 189, 248, 0.45)',
+              borderRadius: '16px',
+              boxShadow: '0 25px 70px rgba(0, 0, 0, 0.78)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              color: '#e2e8f0',
+            }}
+          >
+            {/* Cabeçalho do Modal de Impressão */}
+            <div
+              style={{
+                padding: '14px 20px',
+                borderBottom: '1px solid #1e293b',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                flexWrap: 'wrap',
+                background: 'rgba(15, 23, 42, 0.96)',
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span>🖨️</span> Central de Impressão — Relatório de Controle de Notas
+                </h3>
+                <div style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '2px' }}>
+                  {dataFormatadaBR || 'Consolidado'} • {filialExibicao === 'Todas' ? 'Todas as Filiais' : filialExibicao} •{' '}
+                  <strong>{notasFiltradas.length}</strong> nota(s) • <strong>{formatCurrencyBRL(metricas.valor)}</strong>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  onClick={handleDispararImpressaoModal}
+                  style={{
+                    padding: '8px 16px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)',
+                    color: '#ffffff',
+                    fontSize: '0.84rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    boxShadow: '0 4px 14px rgba(37, 99, 235, 0.4)',
+                  }}
+                >
+                  <span>🖨️</span> Enviar para Impressora
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBaixarPDF}
+                  style={{
+                    padding: '8px 14px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(16, 185, 129, 0.45)',
+                    background: 'rgba(16, 185, 129, 0.16)',
+                    color: '#34d399',
+                    fontSize: '0.82rem',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  💾 Baixar PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModalImprimirOpen(false)}
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid #334155',
+                    background: '#1e293b',
+                    color: '#cbd5e1',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Fechar ✕
+                </button>
+              </div>
+            </div>
+
+            {/* Pré-visualização do PDF pronto para impressão */}
+            <div style={{ flex: 1, background: '#090d16', padding: '12px', display: 'flex', overflow: 'hidden' }}>
+              {pdfUrl ? (
+                <iframe
+                  ref={printIframeRef}
+                  src={pdfUrl}
+                  title="Pré-visualização de Impressão do Relatório"
+                  style={{
+                    width: '100%',
+                    height: '100%',
+                    border: '1px solid #1e293b',
+                    borderRadius: '8px',
+                    background: '#ffffff',
+                  }}
+                />
+              ) : (
+                <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
+                  ⏳ Preparando documento para impressão...
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

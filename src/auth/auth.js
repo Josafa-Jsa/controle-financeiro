@@ -9,6 +9,8 @@ const USER_KEY = "auth_user";
 const EXPIRES_KEY = "auth_expires_at";
 const USERS_KEY = "auth_users";
 const MUST_CHANGE_KEY = "auth_must_change_pass";
+const LOGIN_SESSION_KEY = "auth_login_session_id";
+const UNIFORMES_ALERTA_VISTO_KEY = "uniformes_alerta_estoque_baixo_visto_sessao";
 const DURATION_MS = 12 * 60 * 60 * 1000; // 12h
 
 export const ROLES = {
@@ -78,7 +80,25 @@ export function clearUser() {
   try {
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem(MUST_CHANGE_KEY);
+    localStorage.removeItem(LOGIN_SESSION_KEY);
+    localStorage.removeItem(UNIFORMES_ALERTA_VISTO_KEY);
   } catch {}
+}
+
+export function getLoginSessionId() {
+  try {
+    let sessId = localStorage.getItem(LOGIN_SESSION_KEY);
+    if (!sessId) {
+      const u = getUser();
+      const ident = String(u?.email || u?.username || u?.id || "anon").toLowerCase().trim();
+      const exp = getExpiry() || "ativa";
+      sessId = `sess_${ident}_${exp}`;
+      localStorage.setItem(LOGIN_SESSION_KEY, sessId);
+    }
+    return sessId;
+  } catch {
+    return "sess_padrao";
+  }
 }
 
 export function getExpiry() {
@@ -278,6 +298,13 @@ export async function login(user) {
   const userIsAdmin = isAdmin(user);
   setUser(user);
 
+  // Gera novo ID único de sessão de login e limpa alertas vistos da sessão anterior
+  try {
+    const newSessionId = `sess_${now}_${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem(LOGIN_SESSION_KEY, newSessionId);
+    localStorage.removeItem(UNIFORMES_ALERTA_VISTO_KEY);
+  } catch {}
+
   if (userIsAdmin) {
     // ADMIN não possui expiração por tempo nem contador (Sessão Ilimitada)
     try {
@@ -298,7 +325,14 @@ export async function login(user) {
       );
     } catch {}
   }
-  api.post("/auth/heartbeat", { email: user?.email, userId: user?.id, name: user?.name }).catch(() => {});
+  const deviceType =
+    (typeof window !== "undefined" &&
+      (Boolean(window.Capacitor?.isNativePlatform?.()) ||
+        /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || "") ||
+        window.innerWidth <= 768))
+      ? "Smartphone"
+      : "Desktop";
+  api.post("/auth/heartbeat", { email: user?.email, userId: user?.id, name: user?.name, deviceType }).catch(() => {});
   try {
     localStorage.setItem(
       "user_presence_event",
@@ -332,6 +366,7 @@ export async function logout(reason = "User logout") {
       reason,
       expired: isExpired,
       silent: isSilent,
+      force: false,
     }).catch(() => {});
   }
   try {
@@ -344,6 +379,8 @@ export async function logout(reason = "User logout") {
     localStorage.removeItem(USER_KEY);
     localStorage.removeItem(EXPIRES_KEY);
     localStorage.removeItem(MUST_CHANGE_KEY);
+    localStorage.removeItem(LOGIN_SESSION_KEY);
+    localStorage.removeItem(UNIFORMES_ALERTA_VISTO_KEY);
   } catch {}
   if (!isSilent) {
     await notifyLogout(u, reason);
@@ -707,11 +744,20 @@ export function initAuthWatcher() {
         } catch {}
       }
 
+      const deviceType =
+        typeof window !== "undefined" &&
+        (Boolean(window.Capacitor?.isNativePlatform?.()) ||
+          /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || "") ||
+          window.innerWidth <= 768)
+          ? "Smartphone"
+          : "Desktop";
+
       const resp = await api.post("/auth/heartbeat", {
         email: u.email || u.username,
         username: u.username,
         userId: u.id,
         name: u.name || u.nome || u.username || u.email,
+        deviceType,
       });
 
       if (resp && resp.data && resp.data.forceDisconnect) {

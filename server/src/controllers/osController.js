@@ -125,9 +125,18 @@ export async function updateOS(req, res) {
 
 export async function deleteOS(req, res) {
   try {
-    const { id } = req.params;
-    await pool.query('DELETE FROM ordens_servico WHERE id = ? OR numero_os = ?', [id, id]);
-    res.json({ message: 'Ordem de serviço removida com sucesso.' });
+    const rawId = String(req.params.id || '').trim();
+    if (!rawId) {
+      return res.status(400).json({ error: 'ID ou número da O.S é obrigatório.' });
+    }
+    const isNumericId = /^\d+$/.test(rawId);
+    let result;
+    if (isNumericId) {
+      [result] = await pool.query('DELETE FROM ordens_servico WHERE id = ? OR numero_os = ?', [Number(rawId), rawId]);
+    } else {
+      [result] = await pool.query('DELETE FROM ordens_servico WHERE numero_os = ? OR TRIM(numero_os) = ?', [rawId, rawId]);
+    }
+    res.json({ message: 'Ordem de serviço removida com sucesso.', affectedRows: result?.affectedRows || 0 });
   } catch (error) {
     console.error('Erro ao excluir O.S:', error);
     res.status(500).json({ error: 'Erro ao excluir ordem de serviço.' });

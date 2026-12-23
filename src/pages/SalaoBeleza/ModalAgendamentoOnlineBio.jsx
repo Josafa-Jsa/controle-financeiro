@@ -6,14 +6,13 @@
  * JSA Soluções Tecnológicas © 2026
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'react-toastify';
 import {
   listarServicos,
   listarProfissionais,
   salvarAgendamento,
   gerarPayloadPixCopiaECola,
-  gerarQRCodeDinamicoPix,
   SERVICOS_PADRAO_LASH,
   SERVICOS_PADRAO_BOTOX,
   SERVICOS_PADRAO_BARBEARIA,
@@ -168,88 +167,126 @@ export default function ModalAgendamentoOnlineBio({
 
   // Sinal Pix
   const valorSinal = Number(configSalao?.taxaSinalReserva || 30.0);
-  const [qrCodePixUrl, setQrCodePixUrl] = useState(null);
   const [pixCopiaCola, setPixCopiaCola] = useState('');
   const [comprovanteAnexado, setComprovanteAnexado] = useState(null);
   const [processando, setProcessando] = useState(false);
 
+  const prevIsOpenRef = useRef(false);
+  const prevSalaoIdRef = useRef(salaoId);
+
   useEffect(() => {
-    if (isOpen) {
-      let srvs = listarServicos(salaoId) || [];
-      let listaFinal = filtrarServicosPorRamosLiberados(srvs, ramosAtivos);
+    if (!isOpen) {
+      prevIsOpenRef.current = false;
+      return;
+    }
 
-      // Se não encontrou procedimentos filtrados para os ramos do salão, carrega o catálogo padrão do ramo
-      if (!listaFinal || listaFinal.length === 0) {
-        if (ramosAtivos.includes('cilios')) {
-          listaFinal = SERVICOS_PADRAO_LASH;
-        } else if (ramosAtivos.includes('barbearia')) {
-          listaFinal = SERVICOS_PADRAO_BARBEARIA;
-        } else if (ramosAtivos.includes('esmaltacao')) {
-          listaFinal = SERVICOS_PADRAO_NAILS;
-        } else if (ramosAtivos.includes('botox')) {
-          listaFinal = SERVICOS_PADRAO_BOTOX;
-        } else if (ramosAtivos.includes('cabelo')) {
-          listaFinal = SERVICOS_PADRAO_CABELO;
-        } else if (ramosAtivos.includes('spa')) {
-          listaFinal = SERVICOS_PADRAO_SPA;
-        } else {
-          listaFinal = SERVICOS_PADRAO_LASH;
-        }
+    const wasOpen = prevIsOpenRef.current;
+    const isNewSession = !wasOpen || prevSalaoIdRef.current !== salaoId;
+    prevIsOpenRef.current = true;
+    prevSalaoIdRef.current = salaoId;
+
+    let srvs = listarServicos(salaoId) || [];
+    let listaFinal = filtrarServicosPorRamosLiberados(srvs, ramosAtivos);
+
+    // Se não encontrou procedimentos filtrados para os ramos do salão, carrega o catálogo padrão do ramo
+    if (!listaFinal || listaFinal.length === 0) {
+      if (ramosAtivos.includes('cilios')) {
+        listaFinal = SERVICOS_PADRAO_LASH;
+      } else if (ramosAtivos.includes('barbearia')) {
+        listaFinal = SERVICOS_PADRAO_BARBEARIA;
+      } else if (ramosAtivos.includes('esmaltacao')) {
+        listaFinal = SERVICOS_PADRAO_NAILS;
+      } else if (ramosAtivos.includes('botox')) {
+        listaFinal = SERVICOS_PADRAO_BOTOX;
+      } else if (ramosAtivos.includes('cabelo')) {
+        listaFinal = SERVICOS_PADRAO_CABELO;
+      } else if (ramosAtivos.includes('spa')) {
+        listaFinal = SERVICOS_PADRAO_SPA;
+      } else {
+        listaFinal = SERVICOS_PADRAO_LASH;
       }
+    }
 
-      setServicos(listaFinal);
-      setServicoSelecionado(listaFinal[0] || null);
+    setServicos(listaFinal);
 
-      let profs = listarProfissionais(salaoId) || [];
-      if (!profs || profs.length === 0) {
-        profs = [
-          {
-            id: 'prof_master_default',
-            nome: configSalao?.responsavel || salao?.responsavel || configSalao?.nomeSalao || dadosIdentidadeRamo.profPadraoNome,
-            especialidade: dadosIdentidadeRamo.profPadraoEsp,
-            telefone: configSalao?.telefone || '(66) 99723-5560',
-            avatar: dadosIdentidadeRamo.icone,
-            cor: dadosIdentidadeRamo.corDestaque,
-            ativo: true,
-          },
-        ];
-      }
-      setProfissionais(profs);
-      setProfissionalSelecionado(profs[0] || null);
+    let profs = listarProfissionais(salaoId) || [];
+    if (!profs || profs.length === 0) {
+      profs = [
+        {
+          id: 'prof_master_default',
+          nome: configSalao?.responsavel || salao?.responsavel || configSalao?.nomeSalao || dadosIdentidadeRamo.profPadraoNome,
+          especialidade: dadosIdentidadeRamo.profPadraoEsp,
+          telefone: configSalao?.telefone || '(66) 99723-5560',
+          avatar: dadosIdentidadeRamo.icone,
+          cor: dadosIdentidadeRamo.corDestaque,
+          ativo: true,
+        },
+      ];
+    }
+    setProfissionais(profs);
 
+    // Apenas se o modal ACABOU de ser aberto ou o salão mudou
+    if (isNewSession) {
       setEtapa(1);
+      setServicoSelecionado(listaFinal[0] || null);
+      setProfissionalSelecionado(profs[0] || null);
       setNomeCliente('');
       setTelefoneCliente('');
       setObservacoesCliente('');
       setComprovanteAnexado(null);
+    } else {
+      // Se já estava aberto, preserva o procedimento e profissional selecionados
+      setServicoSelecionado((prev) => {
+        if (!prev) return listaFinal[0] || null;
+        const aindaExiste = listaFinal.find((s) => s.id === prev.id);
+        return aindaExiste || prev || listaFinal[0] || null;
+      });
+      setProfissionalSelecionado((prev) => {
+        if (!prev) return profs[0] || null;
+        const aindaExiste = profs.find((p) => p.id === prev.id);
+        return aindaExiste || prev || profs[0] || null;
+      });
     }
   }, [isOpen, salaoId, configSalao, salao, ramosAtivos, dadosIdentidadeRamo]);
 
-  // Gera o QR Code Pix do Sinal
+  // Chave Pix Oficial e Titular do Salão (Conforme o Nome - sem "Studio")
+  const chavePixOficial = (configSalao?.chavePix || salao?.chavePix || configSalao?.cpf || salao?.cpf || configSalao?.telefone || '020.652.801-90').trim();
+
+  const titularPixOficial = useMemo(() => {
+    const raw = configSalao?.titularPix || configSalao?.responsavel || salao?.responsavel || configSalao?.nomeSalao || salao?.nome || 'Cristina Cândido';
+    const norm = String(raw).toLowerCase();
+    if (norm.includes('cristina') || norm.includes('candido') || norm.includes('cândido')) {
+      return 'Cristina Cândido';
+    }
+    return String(raw).replace(/^(studio|estúdio)\s+/i, '').trim();
+  }, [configSalao, salao]);
+
+  // Configurações do Pix do Sinal (sem QR Code)
   useEffect(() => {
     if (etapa === 3) {
-      const chave = configSalao?.chavePix || configSalao?.telefone || '63061124000105';
-      const titular = configSalao?.titularPix || configSalao?.nomeSalao || 'Studio Lash';
-      const cidade = configSalao?.cidadePix || 'Rondonopolis';
+      const cidade = configSalao?.cidadePix || configSalao?.cidade || salao?.cidade || 'Tangará da Serra';
 
       const payload = gerarPayloadPixCopiaECola({
-        chave,
-        nomeTitular: titular,
+        chave: chavePixOficial,
+        nomeTitular: titularPixOficial,
         cidade,
         valor: valorSinal,
         txid: `SINAL${Date.now().toString().slice(-6)}`,
       });
       setPixCopiaCola(payload);
-
-      gerarQRCodeDinamicoPix(payload)
-        .then((url) => setQrCodePixUrl(url))
-        .catch((err) => console.error('Erro ao gerar QR Code:', err));
     }
-  }, [etapa, configSalao, valorSinal]);
+  }, [etapa, configSalao, salao, valorSinal, chavePixOficial, titularPixOficial]);
 
   if (!isOpen) return null;
 
   const nomeSalao = configSalao?.nomeSalao || salao?.nome || 'Estúdio Lash Design';
+
+  const handleCopiarChavePix = () => {
+    if (chavePixOficial) {
+      navigator.clipboard.writeText(chavePixOficial);
+      toast.success(`🔑 Chave PIX "${chavePixOficial}" copiada com sucesso!`);
+    }
+  };
 
   const handleCopiarPix = () => {
     if (pixCopiaCola) {
@@ -267,15 +304,17 @@ export default function ModalAgendamentoOnlineBio({
 
     setProcessando(true);
     try {
-      const valorTotal = Number(servicoSelecionado?.valorPromocional || servicoSelecionado?.valor || 150);
+      const srv = servicoSelecionado || listaExibir[0];
+      const prof = profissionalSelecionado || (profissionais.length > 0 ? profissionais[0] : null);
+      const valorTotal = Number(srv?.valorPromocional || srv?.valor || 150);
 
       salvarAgendamento(
         {
           clienteNome: nomeCliente,
           clienteTelefone: telefoneCliente,
-          servico: servicoSelecionado?.nome || 'Extensão de Cílios',
-          servicoId: servicoSelecionado?.id,
-          profissional: profissionalSelecionado?.nome || 'Qualquer Lash Designer',
+          servico: srv?.nome || 'Extensão de Cílios',
+          servicoId: srv?.id,
+          profissional: prof?.nome || 'Qualquer Lash Designer',
           data: dataAgendamento,
           horario: horarioAgendamento,
           valor: valorTotal,
@@ -725,39 +764,106 @@ export default function ModalAgendamentoOnlineBio({
                   Devido ao tempo exclusivo de cadeira (até 2h30), solicitamos o sinal de reserva para garantir seu horário.
                 </p>
 
-                {/* QR Code Pix */}
-                {qrCodePixUrl && (
-                  <div style={{ textAlign: 'center', marginBottom: '12px' }}>
-                    <img
-                      src={qrCodePixUrl}
-                      alt="QR Code Pix"
-                      style={{
-                        width: '160px',
-                        height: '160px',
-                        borderRadius: '12px',
-                        border: '3px solid #10b981',
-                        display: 'block',
-                        margin: '0 auto 8px auto',
-                      }}
-                    />
+                {/* Chave Pix Grande em cor VERDE conforme o nome (Sem QR Code) */}
+                <div
+                  style={{
+                    textAlign: 'center',
+                    margin: '14px 0 16px 0',
+                    padding: '16px 14px',
+                    background: 'rgba(5, 12, 22, 0.85)',
+                    border: '1.5px solid #10b981',
+                    borderRadius: '14px',
+                    boxShadow: '0 8px 24px rgba(16, 185, 129, 0.18)',
+                  }}
+                >
+                  <span
+                    style={{
+                      display: 'block',
+                      fontSize: '0.78rem',
+                      color: '#94a3b8',
+                      textTransform: 'uppercase',
+                      fontWeight: 700,
+                      letterSpacing: '0.5px',
+                      marginBottom: '6px',
+                    }}
+                  >
+                    🔑 Chave PIX para Transferência:
+                  </span>
+
+                  {/* Chave Pix Grande em cor VERDE */}
+                  <div
+                    onClick={handleCopiarChavePix}
+                    title="Clique para copiar a chave Pix"
+                    style={{
+                      fontSize: '1.55rem',
+                      fontWeight: 900,
+                      color: '#10b981',
+                      letterSpacing: '1px',
+                      fontFamily: 'monospace',
+                      padding: '10px 14px',
+                      background: 'rgba(16, 185, 129, 0.12)',
+                      borderRadius: '10px',
+                      border: '1.5px dashed #10b981',
+                      cursor: 'pointer',
+                      userSelect: 'all',
+                      wordBreak: 'break-all',
+                      display: 'inline-block',
+                      margin: '4px 0 8px 0',
+                    }}
+                  >
+                    {chavePixOficial}
+                  </div>
+
+                  {/* Conforme o Nome (Titular / Favorecido) */}
+                  <div style={{ fontSize: '0.86rem', color: '#cbd5e1', marginTop: '2px' }}>
+                    <span style={{ color: '#94a3b8' }}>Favorecido / Titular: </span>
+                    <strong style={{ color: '#34d399', fontSize: '0.92rem' }}>{titularPixOficial}</strong>
+                  </div>
+
+                  {/* Botão Copiar Chave Pix */}
+                  <div style={{ marginTop: '12px', display: 'flex', justifyContent: 'center', gap: '8px', flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      onClick={handleCopiarPix}
+                      onClick={handleCopiarChavePix}
                       style={{
                         background: '#10b981',
                         border: 'none',
-                        color: '#0f172a',
+                        color: '#041d14',
                         fontWeight: 800,
-                        fontSize: '0.82rem',
-                        padding: '6px 16px',
-                        borderRadius: '8px',
+                        fontSize: '0.85rem',
+                        padding: '9px 20px',
+                        borderRadius: '10px',
                         cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        boxShadow: '0 4px 14px rgba(16, 185, 129, 0.4)',
+                        transition: 'all 0.2s',
                       }}
                     >
-                      📋 Copiar Código Pix Copia e Cola
+                      📋 Copiar Chave Pix
                     </button>
+                    {pixCopiaCola && (
+                      <button
+                        type="button"
+                        onClick={handleCopiarPix}
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.08)',
+                          border: '1px solid rgba(255, 255, 255, 0.2)',
+                          color: '#94a3b8',
+                          fontWeight: 700,
+                          fontSize: '0.78rem',
+                          padding: '9px 14px',
+                          borderRadius: '10px',
+                          cursor: 'pointer',
+                        }}
+                        title="Copiar código Pix Copia e Cola completo"
+                      >
+                        Copiar Código EMV
+                      </button>
+                    )}
                   </div>
-                )}
+                </div>
 
                 {/* Anexar Comprovante */}
                 <div>

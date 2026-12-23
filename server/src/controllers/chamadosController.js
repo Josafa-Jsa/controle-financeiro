@@ -140,7 +140,7 @@ export async function createChamado(req, res) {
          LIMIT 1`
       );
 
-      const adminPhone = adminRows?.[0]?.whatsapp || adminRows?.[0]?.telefone || '(65) 98402-7342';
+      const adminPhone = adminRows?.[0]?.whatsapp || adminRows?.[0]?.telefone || '(65) 92004-0409';
       const dataCriacaoFormatada = new Date().toLocaleString('pt-BR');
 
       const infoAnexo = (listaAnexos && listaAnexos.length > 0)

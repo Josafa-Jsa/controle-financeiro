@@ -12,14 +12,14 @@ const STORAGE_CARGOS_KEY = 'jsa_rh_cargos';
 export const SETORES_INICIAIS = [];
 
 export const CARGOS_INICIAIS = [
-  { id: 'crg-1', nome: 'Operacional', nivel: 'Operacional', cargaHoraria: '44h', salarioBase: '1620.00', status: 'Ativo' },
-  { id: 'crg-2', nome: 'Auxiliar', nivel: 'Operacional', cargaHoraria: '44h', salarioBase: '1750.00', status: 'Ativo' },
-  { id: 'crg-3', nome: 'Assistente', nivel: 'Técnico', cargaHoraria: '44h', salarioBase: '2100.00', status: 'Ativo' },
-  { id: 'crg-4', nome: 'Operador Especialista', nivel: 'Técnico', cargaHoraria: '44h', salarioBase: '2400.00', status: 'Ativo' },
-  { id: 'crg-5', nome: 'Fiscal / Auditor de Loja', nivel: 'Técnico', cargaHoraria: '44h', salarioBase: '2200.00', status: 'Ativo' },
-  { id: 'crg-6', nome: 'Encarregado de Setor', nivel: 'Liderança', cargaHoraria: '44h', salarioBase: '3200.00', status: 'Ativo' },
-  { id: 'crg-7', nome: 'Subgerente de Loja', nivel: 'Gestão', cargaHoraria: '44h', salarioBase: '4500.00', status: 'Ativo' },
-  { id: 'crg-8', nome: 'Gerente Geral de Loja', nivel: 'Gestão', cargaHoraria: '44h', salarioBase: '6800.00', status: 'Ativo' },
+  { id: 'crg-1', nome: 'Operacional', nivel: 'Operacional', cargaHoraria: '40h (5x2)', salarioBase: '1620.00', status: 'Ativo' },
+  { id: 'crg-2', nome: 'Auxiliar', nivel: 'Operacional', cargaHoraria: '40h (5x2)', salarioBase: '1750.00', status: 'Ativo' },
+  { id: 'crg-3', nome: 'Assistente', nivel: 'Técnico', cargaHoraria: '40h (5x2)', salarioBase: '2100.00', status: 'Ativo' },
+  { id: 'crg-4', nome: 'Operador Especialista', nivel: 'Técnico', cargaHoraria: '40h (5x2)', salarioBase: '2400.00', status: 'Ativo' },
+  { id: 'crg-5', nome: 'Fiscal / Auditor de Loja', nivel: 'Técnico', cargaHoraria: '40h (5x2)', salarioBase: '2200.00', status: 'Ativo' },
+  { id: 'crg-6', nome: 'Encarregado de Setor', nivel: 'Liderança', cargaHoraria: '40h (5x2)', salarioBase: '3200.00', status: 'Ativo' },
+  { id: 'crg-7', nome: 'Subgerente de Loja', nivel: 'Gestão', cargaHoraria: '40h (5x2)', salarioBase: '4500.00', status: 'Ativo' },
+  { id: 'crg-8', nome: 'Gerente Geral de Loja', nivel: 'Gestão', cargaHoraria: '40h (5x2)', salarioBase: '6800.00', status: 'Ativo' },
   { id: 'crg-9', nome: 'Analista de Sistemas / TI', nivel: 'Técnico', cargaHoraria: '40h', salarioBase: '3800.00', status: 'Ativo' },
 ];
 
@@ -452,38 +452,38 @@ export function sincronizarPresencaComFolhaPonto(presencasPorDataEColaborador = 
       const presenteTarde = !!presenca?.t;
 
       if (presenteManha && presenteTarde) {
-        // Carga padrão completa de 7h20 diárias (Manhã 07:00-11:00 + Tarde 12:00-15:20)
+        // Escala 5x2: Carga padrão completa de 8h diárias (Manhã 08:00-12:00 + Tarde 13:00-17:00)
         folha.registros[diaNum] = {
           ...regDiaAtual,
           tipoDia: regDiaAtual.tipoDia || 'NORMAL',
-          entrada: regDiaAtual.entrada || '07:00',
-          saidaAlmoco: regDiaAtual.saidaAlmoco || '11:00',
-          retornoAlmoco: regDiaAtual.retornoAlmoco || '12:00',
-          saidaExpediente: regDiaAtual.saidaExpediente || '15:20',
-          observacao: regDiaAtual.observacao || 'Presença confirmada no serviço (M+T)',
+          entrada: regDiaAtual.entrada || '08:00',
+          saidaAlmoco: regDiaAtual.saidaAlmoco || '12:00',
+          retornoAlmoco: regDiaAtual.retornoAlmoco || '13:00',
+          saidaExpediente: regDiaAtual.saidaExpediente || '17:00',
+          observacao: regDiaAtual.observacao || 'Presença confirmada no serviço (M+T • 5x2)',
         };
         alterados++;
       } else if (presenteManha) {
-        // Apenas manhã (07:00 às 11:00)
+        // Apenas manhã (08:00 às 12:00)
         folha.registros[diaNum] = {
           ...regDiaAtual,
           tipoDia: regDiaAtual.tipoDia || 'NORMAL',
-          entrada: regDiaAtual.entrada || '07:00',
+          entrada: regDiaAtual.entrada || '08:00',
           saidaAlmoco: '',
           retornoAlmoco: '',
-          saidaExpediente: regDiaAtual.saidaExpediente || '11:00',
+          saidaExpediente: regDiaAtual.saidaExpediente || '12:00',
           observacao: regDiaAtual.observacao || 'Meio período - Manhã',
         };
         alterados++;
       } else if (presenteTarde) {
-        // Apenas tarde (12:00 às 15:20)
+        // Apenas tarde (13:00 às 17:00)
         folha.registros[diaNum] = {
           ...regDiaAtual,
           tipoDia: regDiaAtual.tipoDia || 'NORMAL',
-          entrada: regDiaAtual.entrada || '12:00',
+          entrada: regDiaAtual.entrada || '13:00',
           saidaAlmoco: '',
           retornoAlmoco: '',
-          saidaExpediente: regDiaAtual.saidaExpediente || '15:20',
+          saidaExpediente: regDiaAtual.saidaExpediente || '17:00',
           observacao: regDiaAtual.observacao || 'Meio período - Tarde',
         };
         alterados++;

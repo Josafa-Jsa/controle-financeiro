@@ -7,6 +7,24 @@ import { getCurrentUser, getUser, isAdmin } from "../auth/auth";
 
 const STORAGE_KEY = "contas";
 const DELETED_KEY = "contas_deleted_ids";
+const ADMIN_EMAILS_ALIAS = ["jsa@jsa.com", "jsa.admin@gmail.com", "josafa.santos.jss@gmail.com"];
+const REFERENCIAS_FATURA_ADMIN = ["FATURA_USUARIO_ESPELHO", "FATURA_ADMIN_RECEBER", "FATURA_ADMIN_MANUAL"];
+
+export function isFaturaSysLegadaNaoAutorizada(c) {
+  if (!c) return false;
+  const desc = String(c.descricao || "").trim();
+  if (!desc.startsWith("SYS_Liberação e Manutenção")) return false;
+  const ref = String(c.referenciaTipo || c.referencia_tipo || "").trim();
+  return !REFERENCIAS_FATURA_ADMIN.includes(ref);
+}
+
+function _obterEmailsUsuario(u) {
+  const email = String(u?.email || "").trim().toLowerCase();
+  if (u?.isUserAdmin || ADMIN_EMAILS_ALIAS.includes(email)) {
+    return Array.from(new Set([...ADMIN_EMAILS_ALIAS, ...(email ? [email] : [])]));
+  }
+  return email ? [email] : [];
+}
 
 export function getDeletedContasIds() {
   try {
@@ -72,24 +90,29 @@ function _resolveUser(provided = null) {
   return { email: emailLogado, id: idLogado, username: usernameLogado, isUserAdmin: isAdminUser };
 }
 
-// Filtra uma lista de contas estritamente para o usuário atualmente logado
+// Filtra uma lista de contas estritamente para o usuário atualmente logado (cada conta aparece somente na tela do seu dono)
 function filtrarParaUsuarioAtual(contas = [], customUser = null) {
   const u = _resolveUser(customUser);
-  if (!u.email && !u.id) return [];
+  const emailsPermitidos = _obterEmailsUsuario(u);
+  if (emailsPermitidos.length === 0 && !u.id) return [];
 
-  // Cada usuário (inclusive o Administrador em sua tela pessoal de contas) visualiza ESTRITAMENTE as contas pertencentes a si próprio
   return (contas || []).filter((c) => {
+    // Bloqueia/remove qualquer fatura SYS_Liberação e Manutenção antiga que não tenha sido gerada explicitamente pelo ADMIN
+    if (isFaturaSysLegadaNaoAutorizada(c)) return false;
+
     const cEmail = String(c.userEmail || c.user_email || "").trim().toLowerCase();
     const cId = String(c.userId || c.user_id || "").trim();
     const cUsername = String(c.username || "").trim().toLowerCase();
 
-    // 1. Se possui e-mail associado, deve bater exatamente com o e-mail do usuário logado
-    if (cEmail && u.email && cEmail === u.email) return true;
+    // 1. Se possui e-mail associado, compara estritamente com o e-mail (ou aliases oficiais do Admin) do usuário logado
+    if (cEmail) {
+      return emailsPermitidos.includes(cEmail);
+    }
 
-    // 2. Se possui ID associado, deve bater exatamente com o ID do usuário logado
+    // 2. Se não possui e-mail, compara com o ID do usuário logado
     if (cId && u.id && cId === u.id) return true;
 
-    // 3. Se possui username associado, deve bater exatamente com o username do usuário logado
+    // 3. Se não possui e-mail nem ID, compara com o username do usuário logado
     if (cUsername && u.username && cUsername === u.username) return true;
 
     // Não pertence a este usuário: não exibe
@@ -97,7 +120,7 @@ function filtrarParaUsuarioAtual(contas = [], customUser = null) {
   });
 }
 
-// Sincroniza ativamente com o servidor (garante consistência com isolamento estrito por usuário)
+// Sincroniza ativamente com o servidor (isolamento estrito por usuário: cada conta aparece somente no seu usuário)
 export async function sincronizarContasDoServidor(customUser = null) {
   const u = _resolveUser(customUser);
   try {
@@ -113,11 +136,32 @@ export async function sincronizarContasDoServidor(customUser = null) {
       headers: {
         "x-user-email": u.email,
         "x-user-id": u.id,
+        "x-user-role": u.isUserAdmin ? "ADMIN" : "USER",
       },
     });
 
-    if (Array.isArray(resp.data)) {
-      const serverContas = resp.data;
+    let serverContas = Array.isArray(resp.data) ? [...resp.data] : null;
+
+    // Garantia de compatibilidade para Admin: mescla também contas gravadas sob o alias canônico 'jsa@jsa.com'
+    if (serverContas && (u.isUserAdmin || ADMIN_EMAILS_ALIAS.includes(u.email)) && u.email !== "jsa@jsa.com") {
+      try {
+        const respAlias = await api.get("/contas", {
+          params: { userEmail: "jsa@jsa.com", user_email: "jsa@jsa.com" },
+          headers: { "x-user-email": "jsa@jsa.com" },
+        });
+        if (Array.isArray(respAlias.data) && respAlias.data.length > 0) {
+          const vistos = new Set(serverContas.map((c) => String(c.id)));
+          respAlias.data.forEach((c) => {
+            if (!vistos.has(String(c.id))) {
+              vistos.add(String(c.id));
+              serverContas.push(c);
+            }
+          });
+        }
+      } catch (_) {}
+    }
+
+    if (Array.isArray(serverContas)) {
       const localContas = safeRead();
       const deletedIds = getDeletedContasIds();
 
@@ -125,9 +169,15 @@ export async function sincronizarContasDoServidor(customUser = null) {
 
       // Mescla contas preservando baixas locais e valores calculados mais recentes
       for (const sc of serverContas) {
-        if (sc && sc.id != null && !deletedIds.has(String(sc.id))) {
+        if (sc && sc.id != null && !deletedIds.has(String(sc.id)) && !isFaturaSysLegadaNaoAutorizada(sc)) {
           const lc = localContas.find((l) => String(l.id) === String(sc.id));
-          if (lc) {
+          const isSysOuEditadaServidor =
+            sc.descricao === "SYS_Liberação e Manutenção" ||
+            sc.referenciaTipo === "FATURA_USUARIO_ESPELHO" ||
+            sc.referenciaTipo === "FATURA_ADMIN_RECEBER" ||
+            sc.editada === true;
+
+          if (lc && !isSysOuEditadaServidor) {
             const baixasLocais = Array.isArray(lc.baixas) ? lc.baixas : [];
             const baixasServer = Array.isArray(sc.baixas) ? sc.baixas : [];
             const baixasFinal = baixasLocais.length >= baixasServer.length ? baixasLocais : baixasServer;
@@ -149,11 +199,12 @@ export async function sincronizarContasDoServidor(customUser = null) {
             const valOrig = Number(sc.valorOriginal || 0) || Number(sc.valor || 0) + somaB;
             const saldoFinal = round2(Math.max(0, valOrig - somaB));
             mapa.set(String(sc.id), {
+              ...(lc || {}),
               ...sc,
               baixas: baixasServer,
               valorOriginal: valOrig,
               valor: saldoFinal,
-              status: saldoFinal <= 0.005 ? "Pago" : (sc.status || "Pendente"),
+              status: sc.status || (saldoFinal <= 0.005 ? "Pago" : "Pendente"),
             });
           }
         }
@@ -162,6 +213,15 @@ export async function sincronizarContasDoServidor(customUser = null) {
       // Adiciona contas locais caso ainda não existam no servidor (e não tenham sido deletadas)
       for (const lc of localContas) {
         if (lc && lc.id != null && !deletedIds.has(String(lc.id)) && !mapa.has(String(lc.id))) {
+          // Nunca ressuscita faturas SYS (antigas ou canceladas pelo Admin no servidor)
+          if (
+            isFaturaSysLegadaNaoAutorizada(lc) ||
+            String(lc.descricao || "").startsWith("SYS_Liberação e Manutenção") ||
+            lc.referenciaTipo === "FATURA_USUARIO_ESPELHO" ||
+            lc.referenciaTipo === "FATURA_ADMIN_RECEBER"
+          ) {
+            continue;
+          }
           // Se não for admin, não mescla nem envia contas de outro usuário para o servidor
           if (!u.isUserAdmin) {
             const lcEmail = String(lc.userEmail || lc.user_email || "").trim().toLowerCase();
@@ -328,7 +388,16 @@ function normalizeConta(c, lista = [], customUser = null) {
   // O saldo restante atualizado da conta
   const saldoRestante = round2(Math.max(0, valorOriginalNumerico - somaBaixas));
   const valorFinal = somaBaixas > 0 ? saldoRestante : valorNumerico;
-  const statusFinal = (somaBaixas > 0 && saldoRestante <= 0.005) ? "Pago" : (c.status === "Pago" ? "Pago" : "Pendente");
+  const statusFinal =
+    somaBaixas > 0 && saldoRestante <= 0.005
+      ? "Pago"
+      : c.status === "Pago"
+      ? "Pago"
+      : c.status === "Em Análise"
+      ? "Em Análise"
+      : c.status === "Aguardando Validação"
+      ? "Aguardando Validação"
+      : "Pendente";
 
   const codigoExistente =
     c.codigo ||
@@ -548,6 +617,54 @@ export async function salvarContasEmLote(novasContas = []) {
   }
 }
 
+// Propaga alterações ou cancelamentos entre a conta A Receber do Admin e a conta A Pagar do Usuário
+async function sincronizarContaEspelho(conta, acao = "atualizar") {
+  try {
+    if (!conta) return;
+    const refTipo = String(conta.referenciaTipo || conta.referencia_tipo || "").trim();
+    const refId = String(conta.referenciaId || conta.referencia_id || "").trim();
+    if (!refId) return;
+
+    const isEspelhoAdmin = refTipo === "FATURA_ADMIN_RECEBER";
+    const isEspelhoUsuario = refTipo === "FATURA_USUARIO_ESPELHO";
+    if (!isEspelhoAdmin && !isEspelhoUsuario) return;
+
+    if (acao === "excluir") {
+      if (isEspelhoAdmin) {
+        await api.delete(`/contas/${refId}`, { headers: { "x-user-email": "" } }).catch(() => {});
+      }
+      return;
+    }
+
+    // Extrai o e-mail do usuário alvo da observação (se presente) para preservar o dono na API
+    let targetEmail = "";
+    if (isEspelhoAdmin) {
+      const m = String(conta.observacao || "").match(/\(([^()@\s]+@[^()@\s]+)\)/);
+      if (m && m[1]) targetEmail = m[1].trim().toLowerCase();
+    } else if (isEspelhoUsuario) {
+      targetEmail = "jsa@jsa.com";
+    }
+
+    const payloadEspelho = {
+      valor: Number(conta.valor ?? 0),
+      vencimento: conta.vencimento ? String(conta.vencimento).slice(0, 10) : undefined,
+      status: conta.status || "Pendente",
+      dataPagamento: conta.dataPagamento ? String(conta.dataPagamento).slice(0, 10) : null,
+      editada: true,
+      ...(Array.isArray(conta.baixas) ? { baixas: conta.baixas } : {}),
+      ...(targetEmail ? { userEmail: targetEmail } : {}),
+    };
+
+    await api
+      .put(`/contas/${refId}`, payloadEspelho, {
+        headers: { "x-user-email": targetEmail || "" },
+      })
+      .catch((e) => console.warn("Aviso ao sincronizar conta espelho:", e.message));
+  } catch (err) {
+    console.warn("Aviso em sincronizarContaEspelho:", err);
+  }
+}
+
 export function atualizarConta(contaAtualizada, maybeData) {
   try {
     let contaObj = contaAtualizada;
@@ -581,6 +698,9 @@ export function atualizarConta(contaAtualizada, maybeData) {
     api.put(`/contas/${merged.id}`, merged).catch((e) =>
       console.warn("Aviso ao atualizar conta no banco via API:", e.message)
     );
+
+    // Se for fatura espelhada (Admin A Receber <-> Usuário A Pagar), propaga a alteração
+    sincronizarContaEspelho(merged, "atualizar");
 
     // LOG: atualização (com diff)
     logEvent({
@@ -635,6 +755,8 @@ export function marcarComoPago(id, dataPagamento = new Date()) {
       console.warn("Aviso ao marcar conta como paga via API:", e.message)
     );
 
+    sincronizarContaEspelho(contas[idx], "atualizar");
+
     toast.success(`Conta "${contas[idx].descricao}" marcada como paga!`);
     return contas[idx];
   } catch (error) {
@@ -660,6 +782,11 @@ export async function excluirConta(id) {
       await api.delete(`/contas/${id}`);
     } catch (e) {
       console.warn("Aviso ao excluir conta no banco via API:", e.message);
+    }
+
+    // Se o Admin excluiu/cancelou a conta A Receber espelhada, cancela também a conta A Pagar do usuário
+    if (contaAntes) {
+      await sincronizarContaEspelho(contaAntes, "excluir");
     }
 
     // LOG: exclusão
@@ -790,6 +917,8 @@ export function registrarBaixaParcialPorId(arg1, arg2) {
     api.put(`/contas/${contaAtualizada.id}`, contaAtualizada).catch((e) =>
       console.warn("Aviso ao registrar baixa parcial via API:", e.message)
     );
+
+    sincronizarContaEspelho(contaAtualizada, "atualizar");
 
     if (zerado) {
       toast.success(
@@ -932,6 +1061,8 @@ export async function aplicarPagamentoConta({
     api.put(`/contas/${contaAtualizada.id}`, contaAtualizada).catch((e) =>
       console.warn("Aviso ao atualizar conta no banco via API:", e.message)
     );
+
+    sincronizarContaEspelho(contaAtualizada, "atualizar");
 
     if (estaQuitada) {
       toast.success(

@@ -360,7 +360,7 @@
 
 .modal-pix-content {
   text-align: center;
-  max-width: 530px !important;
+  max-width: 660px !important;
   width: 95% !important;
   max-height: calc(100vh - 5vh - 20px) !important;
   overflow-y: auto !important;
@@ -369,7 +369,7 @@
   border: 1px solid #00a3be !important;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.7), 0 0 24px rgba(0, 163, 190, 0.25) !important;
   border-radius: 14px !important;
-  padding: 16px 20px !important;
+  padding: 24px 28px !important;
   position: relative !important;
   margin: 0 auto !important;
   z-index: 100000 !important;
@@ -392,18 +392,25 @@
   background: rgba(0, 163, 190, 0.15);
   border: 1px solid #00a3be;
   color: #38bdf8;
-  padding: 3px 14px !important;
+  padding: 10px 16px !important;
   border-radius: 20px;
   font-weight: 700;
-  font-size: 0.95rem !important;
-  display: inline-block;
-  margin-bottom: 6px !important;
+  font-size: 1.55rem !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  margin-bottom: 10px !important;
 }
 
 /* Grid Lado a Lado: QR Code Grande à esquerda e Ações à direita */
 .modal-pix-body-grid {
   display: grid;
-  grid-template-columns: 180px 1fr;
+  grid-template-columns: 245px 1fr;
   gap: 16px;
   align-items: center;
   text-align: left;
@@ -434,8 +441,8 @@
 }
 
 .qrcode-img {
-  width: 155px !important;
-  height: 155px !important;
+  width: 215px !important;
+  height: 215px !important;
   object-fit: contain;
   display: block;
 }
@@ -576,7 +583,7 @@
   width: min(840px, 94vw) !important;
   max-height: 88vh !important;
   margin: auto !important;
-  padding: 16px 20px !important;
+  padding: 24px 28px !important;
   background-color: #18181b !important;
   border: 1px solid #27272a !important;
   border-radius: 14px !important;
@@ -989,4 +996,64 @@
   background: rgba(56, 189, 248, 0.25);
   border-color: #38bdf8;
   transform: translateY(-1px);
+}
+
+/* Padronização global de todos os botões nos containers de contas (todos os usuários) */
+.conta-card-actions {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin-top: auto !important;
+  padding-top: 14px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.conta-card-actions > button,
+.conta-card-actions > div {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 10px !important;
+  border-radius: 7px !important;
+  font-size: 0.8rem !important;
+  font-weight: 700 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  box-sizing: border-box !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  margin: 0 !important;
+}
+
+.conta-card-actions > *:last-child:nth-child(odd) {
+  grid-column: 1 / -1 !important;
+}
+
+/* Alerta amarelo piscando na tela do ADMIN para fatura "Em Análise" até confirmação */
+@keyframes piscarFaturaAnaliseAmarelo {
+  0%, 100% {
+    border-color: rgba(250, 204, 21, 0.95) !important;
+    background: linear-gradient(145deg, rgba(113, 63, 18, 0.42) 0%, rgba(24, 24, 27, 0.96) 100%) !important;
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55), 0 0 24px rgba(250, 204, 21, 0.55), inset 0 0 14px rgba(250, 204, 21, 0.2) !important;
+  }
+  50% {
+    border-color: rgba(234, 179, 8, 0.28) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 6px rgba(250, 204, 21, 0.12) !important;
+  }
+}
+
+.conta-card.fatura-em-analise-admin,
+.fatura-em-analise-admin {
+  animation: piscarFaturaAnaliseAmarelo 1.3s ease-in-out infinite !important;
+}
+
+.badge-status.em-analise {
+  background: rgba(250, 204, 21, 0.22);
+  color: #fde047;
+  border: 1px solid rgba(250, 204, 21, 0.65);
 }

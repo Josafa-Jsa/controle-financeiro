@@ -3,7 +3,34 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { toast } from 'react-toastify';
 import ModalPortal from './ModalPortal';
 import AmpulhetaProgressoRelatorio from './AmpulhetaProgressoRelatorio';
+import { gerarDanfePdfBlobDeXml } from '../../utils/gerarDanfePDF';
+import { api } from '../../api/client';
 import './modal.css';
+
+const danfePdfCache = new Map();
+
+function dataUrlToBlob(dataUrl) {
+  const parts = String(dataUrl || '').split(',');
+  if (parts.length < 2) return null;
+  const header = parts[0];
+  const body = parts.slice(1).join(',');
+  const mimeMatch = header.match(/data:([^;]+)/i);
+  const mime = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+  const isBase64 = /;base64/i.test(header);
+
+  if (isBase64) {
+    const binaryStr = atob(body.replace(/\s/g, ''));
+    const len = binaryStr.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binaryStr.charCodeAt(i);
+    }
+    return { blob: new Blob([bytes], { type: mime }), mime, bytes };
+  }
+
+  const decoded = decodeURIComponent(body);
+  return { blob: new Blob([decoded], { type: mime }), mime, text: decoded };
+}
 
 export default function ModalVisualizadorDocumento({
   isOpen = false,
@@ -15,22 +42,88 @@ export default function ModalVisualizadorDocumento({
   nomeArquivo = 'Documento_Oficial.pdf',
 }) {
   const [pdfUrl, setPdfUrl] = useState('');
+  const [ehImagemUrl, setEhImagemUrl] = useState(false);
+  const [nomeDownloadFinal, setNomeDownloadFinal] = useState(nomeArquivo);
   const [carregandoAmpulheta, setCarregandoAmpulheta] = useState(true);
   const iframeRef = useRef(null);
 
   useEffect(() => {
+    let createdObjectUrl = '';
+    let cancelado = false;
+
     if (isOpen) {
       setCarregandoAmpulheta(true);
+      setEhImagemUrl(false);
+      setNomeDownloadFinal(nomeArquivo);
+
       if (dataUrl) {
-        setPdfUrl(dataUrl);
+        try {
+          if (String(dataUrl).startsWith('data:')) {
+            const parsed = dataUrlToBlob(dataUrl);
+            if (parsed) {
+              const mimeLower = String(parsed.mime || '').toLowerCase();
+              const nomeLower = String(nomeArquivo || '').toLowerCase();
+
+              // 1. Detecta se o anexo é XML de NF-e (por MIME, extensão ou conteúdo) e converte para PDF DANFE paginado
+              let xmlTexto = '';
+              let ehXml =
+                mimeLower.includes('xml') ||
+                nomeLower.endsWith('.xml');
+
+              if (!ehXml && parsed.bytes && parsed.bytes.length > 0 && !mimeLower.includes('pdf') && !mimeLower.startsWith('image/')) {
+                const sample = new TextDecoder('utf-8').decode(parsed.bytes.slice(0, 200)).trim();
+                if (sample.startsWith('<?xml') || sample.startsWith('<nfeProc') || sample.startsWith('<NFe')) {
+                  ehXml = true;
+                }
+              }
+
+              if (ehXml) {
+                xmlTexto = parsed.text || new TextDecoder('utf-8').decode(parsed.bytes || new Uint8Array());
+                setNomeDownloadFinal(
+                  nomeLower.endsWith('.xml')
+                    ? nomeArquivo.replace(/\.xml$/i, '.pdf')
+                    : nomeArquivo
+                );
+
+                // Emite o Espelho DANFE oficial no padrão completo FSIST 2026 (com IBS/CBS/IS, cClassTrib, ICMS ST, cabeçalho repetido e paginação idêntica)
+                try {
+                  const espelhoBlob = gerarDanfePdfBlobDeXml(xmlTexto);
+                  createdObjectUrl = URL.createObjectURL(espelhoBlob);
+                  setPdfUrl(createdObjectUrl);
+                } catch (errXml) {
+                  console.error('Erro ao gerar espelho DANFE a partir do XML:', errXml);
+                }
+              } else if (mimeLower.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(nomeLower)) {
+                createdObjectUrl = URL.createObjectURL(parsed.blob);
+                setEhImagemUrl(true);
+                setPdfUrl(createdObjectUrl);
+              } else {
+                // PDF (1 ou múltiplas páginas): Blob URL evita o limite de tamanho de data: URL no Chrome
+                const pdfBlob =
+                  mimeLower === 'application/pdf'
+                    ? parsed.blob
+                    : new Blob([parsed.blob], { type: 'application/pdf' });
+                createdObjectUrl = URL.createObjectURL(pdfBlob);
+                setPdfUrl(createdObjectUrl);
+              }
+            } else {
+              setPdfUrl(dataUrl);
+            }
+          } else {
+            const nomeLower = String(nomeArquivo || '').toLowerCase();
+            if (/\.(png|jpe?g|webp|gif)$/i.test(nomeLower)) {
+              setEhImagemUrl(true);
+            }
+            setPdfUrl(dataUrl);
+          }
+        } catch (err) {
+          console.error('Erro ao preparar documento para visualização:', err);
+          setPdfUrl(dataUrl);
+        }
       } else if (blob) {
         try {
-          const url = URL.createObjectURL(blob);
-          setPdfUrl(url);
-
-          return () => {
-            if (url) URL.revokeObjectURL(url);
-          };
+          createdObjectUrl = URL.createObjectURL(blob);
+          setPdfUrl(createdObjectUrl);
         } catch (err) {
           console.error('Erro ao gerar visualização do documento:', err);
           toast.error('Erro ao gerar visualização do documento.');
@@ -40,9 +133,19 @@ export default function ModalVisualizadorDocumento({
       }
     } else {
       setPdfUrl('');
+      setEhImagemUrl(false);
       setCarregandoAmpulheta(false);
     }
-  }, [isOpen, blob, dataUrl]);
+
+    return () => {
+      cancelado = true;
+      if (createdObjectUrl) {
+        try {
+          URL.revokeObjectURL(createdObjectUrl);
+        } catch {}
+      }
+    };
+  }, [isOpen, blob, dataUrl, nomeArquivo]);
 
   const handleConcluirAmpulheta = useCallback(() => {
     setCarregandoAmpulheta(false);
@@ -80,7 +183,7 @@ export default function ModalVisualizadorDocumento({
       if (!href) return;
       const a = document.createElement('a');
       a.href = href;
-      a.download = nomeArquivo;
+      a.download = nomeDownloadFinal || nomeArquivo;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -224,6 +327,14 @@ export default function ModalVisualizadorDocumento({
                 subtitulo={subtitulo || 'Compilando dados, formatação oficial e autenticação digital...'}
                 onConcluido={handleConcluirAmpulheta}
               />
+            ) : ehImagemUrl ? (
+              <div style={{ width: '100%', height: '100%', overflow: 'auto', display: 'flex', justifyContent: 'center', alignItems: 'flex-start', padding: '16px', boxSizing: 'border-box' }}>
+                <img
+                  src={pdfUrl}
+                  alt={titulo}
+                  style={{ maxWidth: '100%', height: 'auto', borderRadius: '6px', boxShadow: '0 6px 24px rgba(0,0,0,0.5)' }}
+                />
+              </div>
             ) : (
               <iframe
                 ref={iframeRef}
@@ -233,6 +344,7 @@ export default function ModalVisualizadorDocumento({
                   width: '100%',
                   height: '100%',
                   border: 'none',
+                  background: '#ffffff',
                 }}
               />
             )}

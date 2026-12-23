@@ -500,7 +500,7 @@ export default function ModalLancarAtestado({
                         <span>•</span>
                         <span><strong>Cargo:</strong> {colaboradorSelecionado.cargo || '---'}</span>
                         <span>•</span>
-                        <span><strong>Turno:</strong> {colaboradorSelecionado.turno || 'Padrão 7h20'}</span>
+                        <span><strong>Turno:</strong> {colaboradorSelecionado.turno || 'Padrão 8h (Escala 5x2)'}</span>
                       </div>
                     )}
                   </div>

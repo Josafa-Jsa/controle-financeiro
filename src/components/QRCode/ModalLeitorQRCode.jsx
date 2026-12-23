@@ -261,7 +261,13 @@ export default function ModalLeitorQRCode({
     if (resultado.encontrado) {
       toast.success(`QR Code lido com sucesso! ${resultado.titulo}`);
       if (onDocumentoIdentificado) {
-        onDocumentoIdentificado(resultado);
+        onDocumentoIdentificado({
+          ...resultado,
+          protocolo: decodificado?.protocolo || resultado?.protocolo || resultado?.id,
+          modoEmBranco: Boolean(decodificado?.modoEmBranco),
+          tipo: decodificado?.tipo || resultado?.tipo,
+          urlOriginal: decodificado?.urlOriginal || textoLido,
+        });
       }
       // Se for produto de estoque, direciona imediatamente para a tela do produto scaneado
       if (resultado.modulo === 'estoque' || resultado.tipo === 'produto') {
@@ -270,6 +276,22 @@ export default function ModalLeitorQRCode({
         navigate(`/estoque?produtoId=${encodeURIComponent(prodId)}`);
         return;
       }
+    } else if (
+      filtroModulo === 'uniformes' &&
+      onDocumentoIdentificado &&
+      (decodificado?.valido || String(textoLido || '').trim().length >= 3)
+    ) {
+      // Permite que a tela de Uniformes consulte fichas impressas no MySQL via Protocolo (FU-...) ou Registro (Unifi-...)
+      onDocumentoIdentificado({
+        ...resultado,
+        ...decodificado,
+        id: decodificado?.id || String(textoLido || '').trim(),
+        numero: decodificado?.numero || String(textoLido || '').trim(),
+        protocolo: decodificado?.protocolo || String(textoLido || '').trim(),
+        modoEmBranco: Boolean(decodificado?.modoEmBranco),
+        modulo: decodificado?.modulo || 'uniformes',
+        textoOriginal: String(textoLido || '').trim(),
+      });
     } else {
       toast.warn(resultado.mensagem || 'Documento lido, mas nenhum registro completo correspondente encontrado.');
     }

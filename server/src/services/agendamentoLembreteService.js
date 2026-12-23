@@ -102,10 +102,10 @@ async function obterDadosUsuario(agendamento) {
     } catch (_) {}
   }
 
-  // 4. Fallback: Usuário Admin oficial do bot (TI Josafá Santos / 556584027342)
+  // 4. Fallback: Usuário Admin oficial do bot (TI Josafá Santos / 5565920040409)
   return {
     nome: 'TI - Josafá Santos (Admin JSA)',
-    telefone: '556584027342',
+    telefone: '5565920040409',
   };
 }
 

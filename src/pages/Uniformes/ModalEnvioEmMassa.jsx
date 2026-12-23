@@ -1,12 +1,20 @@
 // src/components/Modais/ModalEnvioEmMassa.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'react-toastify';
 import ModalAdicionarItemEnvio from './ModalAdicionarItemEnvio';
 import ModalPortal from '../../components/Visual Geral do Sistema/ModalPortal';
 import { gerarGuiaTransferenciaUniformePDF } from '../../utils/gerarGuiaTransferenciaUniformePDF';
 import { getUser, isAdmin } from '../../auth/auth';
-import { gerarProximoNumeroEnvio } from '../../services/uniformesService';
+import {
+  gerarProximoNumeroEnvio,
+  salvarRascunhoUniforme,
+  excluirRascunhoUniforme,
+  consultarProximoProtocoloUniforme,
+  reservarProximoProtocoloUniforme,
+  concluirFichaImpressaUniforme,
+} from '../../services/uniformesService';
 import '../../components/Visual Geral do Sistema/modal.css';
+import './uniformes.css';
 
 export const FILIAIS_BASE = [
   'Filial 1',
@@ -31,6 +39,10 @@ export default function ModalEnvioEmMassa({
   onClose,
   estoque = [],
   onConfirmarEnvio,
+  rascunhoAtivo,
+  onRascunhosChange,
+  fichaImpressaAtiva = null,
+  onFichaImpressaConcluida,
 }) {
   const user = getUser();
   const usuarioNomePadrao = user?.name || user?.nome || 'Operador';
@@ -46,27 +58,126 @@ export default function ModalEnvioEmMassa({
   const [itens, setItens] = useState([]);
   const [modalItemAberto, setModalItemAberto] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  const [protocoloGlobalAtual, setProtocoloGlobalAtual] = useState('');
+  const draftIdRef = useRef(null);
+  const foiFinalizadoRef = useRef(false);
+
+  const temDadosEnvio = () =>
+    Boolean(
+      quemIraReceber.trim() ||
+      funcaoRecebedor.trim() ||
+      motorista.trim() ||
+      observacoes.trim() ||
+      itens.length > 0
+    );
 
   useEffect(() => {
     if (isOpen) {
+      foiFinalizadoRef.current = false;
       const u = getUser();
-      setNumeroEnvio(gerarProximoNumeroEnvio());
-      setFilial('Filial 1');
-      setEnviadoPor(u?.name || u?.nome || 'Operador');
-      setQuemIraReceber('');
-      setFuncaoRecebedor('');
-      setMotorista('');
-      setObservacoes('');
-      setItens([]);
+      if (fichaImpressaAtiva) {
+        const d = rascunhoAtivo?.dados || {};
+        draftIdRef.current = rascunhoAtivo?.id || `draft_ficha_${fichaImpressaAtiva.protocolo || Date.now()}`;
+        setNumeroEnvio(d.numeroEnvio || fichaImpressaAtiva.codigoRegistro || fichaImpressaAtiva.protocolo || gerarProximoNumeroEnvio());
+        setProtocoloGlobalAtual(fichaImpressaAtiva.protocolo || '');
+        setFilial(d.filial || '');
+        setEnviadoPor(d.enviadoPor || '');
+        setQuemIraReceber(d.quemIraReceber || '');
+        setFuncaoRecebedor(d.funcaoRecebedor || '');
+        setMotorista(d.motorista || '');
+        setObservacoes(d.observacoes || '');
+        setItens(Array.isArray(d.itens) ? d.itens : []);
+      } else if (rascunhoAtivo && rascunhoAtivo.dados) {
+        draftIdRef.current = rascunhoAtivo.id;
+        const d = rascunhoAtivo.dados;
+        setNumeroEnvio(d.numeroEnvio || gerarProximoNumeroEnvio());
+        setFilial(d.filial || 'Filial 1');
+        setEnviadoPor(d.enviadoPor || u?.name || u?.nome || 'Operador');
+        setQuemIraReceber(d.quemIraReceber || '');
+        setFuncaoRecebedor(d.funcaoRecebedor || '');
+        setMotorista(d.motorista || '');
+        setObservacoes(d.observacoes || '');
+        setItens(Array.isArray(d.itens) ? d.itens : []);
+      } else {
+        draftIdRef.current = `draft_envio_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+        setNumeroEnvio(gerarProximoNumeroEnvio());
+        consultarProximoProtocoloUniforme()
+          .then((info) => {
+            if (info?.proximoCodigoRegistro) setNumeroEnvio(info.proximoCodigoRegistro);
+            if (info?.proximoProtocoloFicha) setProtocoloGlobalAtual(info.proximoProtocoloFicha);
+          })
+          .catch(() => {});
+        setFilial('Filial 1');
+        setEnviadoPor(u?.name || u?.nome || 'Operador');
+        setQuemIraReceber('');
+        setFuncaoRecebedor('');
+        setMotorista('');
+        setObservacoes('');
+        setItens([]);
+      }
       setModalItemAberto(false);
     }
-  }, [isOpen]);
+  }, [isOpen, rascunhoAtivo, fichaImpressaAtiva]);
+
+  // Auto-salva rascunho do envio em massa no banco para compartilhamento com a filial
+  useEffect(() => {
+    if (!isOpen || foiFinalizadoRef.current) return;
+    if (!temDadosEnvio()) return;
+
+    const timer = setTimeout(() => {
+      const total = itens.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
+      salvarRascunhoUniforme({
+        id: draftIdRef.current,
+        tipo: 'ENVIO_MASSA',
+        identificador: `Envio p/ ${filial}${quemIraReceber.trim() ? ` (${quemIraReceber.trim()})` : ''}`,
+        detalhes: `${itens.length} item(ns) • ${total} peça(s)`,
+        dados: {
+          numeroEnvio,
+          filial,
+          enviadoPor,
+          quemIraReceber,
+          funcaoRecebedor,
+          motorista,
+          observacoes,
+          itens,
+        },
+      });
+      onRascunhosChange?.();
+    }, 650);
+
+    return () => clearTimeout(timer);
+  }, [isOpen, numeroEnvio, filial, enviadoPor, quemIraReceber, funcaoRecebedor, motorista, observacoes, itens, onRascunhosChange]);
+
+  const handleFechar = () => {
+    if (!foiFinalizadoRef.current && temDadosEnvio()) {
+      const total = itens.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
+      salvarRascunhoUniforme({
+        id: draftIdRef.current,
+        tipo: 'ENVIO_MASSA',
+        identificador: `Envio p/ ${filial}${quemIraReceber.trim() ? ` (${quemIraReceber.trim()})` : ''}`,
+        detalhes: `${itens.length} item(ns) • ${total} peça(s)`,
+        dados: {
+          numeroEnvio,
+          filial,
+          enviadoPor,
+          quemIraReceber,
+          funcaoRecebedor,
+          motorista,
+          observacoes,
+          itens,
+        },
+      });
+      onRascunhosChange?.();
+      toast.info('Envio em andamento salvo em rascunho para sua filial.');
+    }
+    onClose();
+  };
 
   useEffect(() => {
-    const onEsc = (e) => e.key === 'Escape' && isOpen && !modalItemAberto && onClose();
+    const onEsc = (e) => e.key === 'Escape' && isOpen && !modalItemAberto && handleFechar();
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
-  }, [isOpen, modalItemAberto, onClose]);
+  }, [isOpen, modalItemAberto, numeroEnvio, filial, enviadoPor, quemIraReceber, funcaoRecebedor, motorista, observacoes, itens]);
 
   if (!isOpen) return null;
 
@@ -95,6 +206,10 @@ export default function ModalEnvioEmMassa({
   const totalPecas = itens.reduce((acc, i) => acc + (Number(i.quantidade) || 0), 0);
 
   const validarCamposGerais = () => {
+    if (!filial || !filial.trim()) {
+      toast.warn('Selecione a filial de destino anotada na ficha impressa.');
+      return false;
+    }
     if (!enviadoPor.trim()) {
       toast.warn('Informe quem está enviando os uniformes.');
       return false;
@@ -144,10 +259,21 @@ export default function ModalEnvioEmMassa({
         quemIraReceber: quemIraReceber.trim(),
         funcaoRecebedor: funcaoRecebedor.trim(),
         motorista: motorista.trim(),
-        observacoes: observacoes.trim(),
+        observacoes: fichaImpressaAtiva
+          ? `[Ficha Impressa ${fichaImpressaAtiva.protocolo}] ${observacoes.trim()}`.trim()
+          : observacoes.trim(),
         responsavel: enviadoPor.trim(),
         itens,
       });
+
+      if (fichaImpressaAtiva?.protocolo) {
+        await concluirFichaImpressaUniforme(fichaImpressaAtiva.protocolo, {
+          numeroEnvio: numOficial,
+          filial,
+          totalPecas,
+        });
+        onFichaImpressaConcluida?.(fichaImpressaAtiva);
+      }
 
       // Gera e baixa automaticamente a Guia oficial de Romaneio com o número e QR code
       try {
@@ -169,6 +295,11 @@ export default function ModalEnvioEmMassa({
         console.warn('Erro ao auto-baixar PDF da guia:', pdfErr);
       }
 
+      foiFinalizadoRef.current = true;
+      if (draftIdRef.current) {
+        excluirRascunhoUniforme(draftIdRef.current);
+      }
+      onRascunhosChange?.();
       toast.success(`Envio #${numOficial} com ${totalPecas} peça(s) registrado com sucesso! Alerta de carga a caminho emitido para ${filial}.`);
       onClose();
     } catch (err) {
@@ -181,11 +312,10 @@ export default function ModalEnvioEmMassa({
 
   return (
     <ModalPortal>
-      <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="modal-overlay" onClick={handleFechar} role="dialog" aria-modal="true">
       <div
-        className="modal-box modal-xl"
+        className="modal-box uniformes-modal-box"
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '840px', width: '94%', maxHeight: '92vh', display: 'flex', flexDirection: 'column' }}
       >
         {/* Cabeçalho */}
         <div
@@ -198,15 +328,52 @@ export default function ModalEnvioEmMassa({
             paddingBottom: '10px',
           }}
         >
-          <div>
-            <h2 style={{ margin: 0, fontSize: '18px', color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>🚚</span> Envio de Uniformes em Massa (Transferência para Filiais)
-            </h2>
+          <div style={{ width: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0, fontSize: '18px', color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span>🚚</span> Envio de Uniformes em Massa (Transferência para Filiais)
+              </h2>
+              {(fichaImpressaAtiva?.protocolo || protocoloGlobalAtual) && (
+                <span
+                  style={{
+                    background: 'rgba(14, 165, 233, 0.14)',
+                    border: '1px solid rgba(56, 189, 248, 0.45)',
+                    color: '#38bdf8',
+                    padding: '3px 9px',
+                    borderRadius: '999px',
+                    fontSize: '11px',
+                    fontWeight: 800,
+                  }}
+                >
+                  📋 Protocolo: {fichaImpressaAtiva?.protocolo || protocoloGlobalAtual}
+                </span>
+              )}
+            </div>
             <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#94a3b8' }}>
               Configure a transferência de lotes de uniformes para Filial 2, Filial 3, Filial 5 ou outras unidades
             </p>
           </div>
         </div>
+
+        {fichaImpressaAtiva && (
+          <div
+            style={{
+              background: 'rgba(139, 92, 246, 0.16)',
+              border: '1.5px solid #a78bfa',
+              borderRadius: '8px',
+              padding: '10px 12px',
+              marginBottom: '10px',
+              fontSize: '12px',
+              color: '#ede9fe',
+              lineHeight: 1.45,
+            }}
+          >
+            <strong style={{ color: '#c4b5fd', display: 'block', marginBottom: '2px' }}>
+              📄 Lançamento de Ficha Impressa • Protocolo {fichaImpressaAtiva.protocolo} ({fichaImpressaAtiva.codigoRegistro})
+            </strong>
+            Preencha todos os dados e adicione os itens anotados manualmente na ficha de envio para dar <strong>baixa no estoque de origem</strong> e registrar a remessa.
+          </div>
+        )}
 
         {/* Banner com Número Oficial do Envio e Alerta de Integração */}
         <div
@@ -270,6 +437,7 @@ export default function ModalEnvioEmMassa({
               style={{ height: '38px', fontSize: '13.5px', fontWeight: 700 }}
               required
             >
+              {fichaImpressaAtiva && <option value="">-- Selecione a filial de destino da ficha --</option>}
               {filiaisDisponiveis.map((f) => (
                 <option key={f} value={f}>
                   {f === 'Filial Particular' ? '⭐ ' : '🏢 '}{f}
@@ -342,13 +510,13 @@ export default function ModalEnvioEmMassa({
             background: '#0b0f19',
             border: '1px solid #1e293b',
             borderRadius: '8px',
-            padding: '14px',
+            padding: '10px 12px',
             flex: 1,
             display: 'flex',
             flexDirection: 'column',
-            gap: '10px',
-            minHeight: '220px',
-            maxHeight: '340px',
+            gap: '8px',
+            minHeight: '150px',
+            maxHeight: '220px',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -473,7 +641,7 @@ export default function ModalEnvioEmMassa({
         >
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleFechar}
             disabled={salvando}
             style={{
               background: '#242b35',

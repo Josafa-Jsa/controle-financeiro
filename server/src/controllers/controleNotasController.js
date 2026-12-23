@@ -362,3 +362,69 @@ export async function deleteControleNota(req, res) {
     res.status(500).json({ error: 'Erro ao excluir nota do controle.' });
   }
 }
+
+/**
+ * Converte automaticamente um XML de NF-e em PDF DANFE oficial (multipáginas)
+ * via API MeuDanfe, sem nenhuma ação manual do usuário.
+ */
+export async function converterXmlParaDanfePdf(req, res) {
+  try {
+    let xmlTexto = String(req.body?.xml || '').trim();
+    const dataUrl = String(req.body?.dataUrl || '').trim();
+
+    if (!xmlTexto && dataUrl) {
+      if (dataUrl.startsWith('data:')) {
+        const parts = dataUrl.split(',');
+        const header = parts[0] || '';
+        const body = parts.slice(1).join(',');
+        if (/;base64/i.test(header)) {
+          xmlTexto = Buffer.from(body.replace(/\s/g, ''), 'base64').toString('utf-8').trim();
+        } else {
+          xmlTexto = decodeURIComponent(body).trim();
+        }
+      } else {
+        xmlTexto = dataUrl;
+      }
+    }
+
+    if (!xmlTexto || (!xmlTexto.includes('<NFe') && !xmlTexto.includes('<nfeProc') && !xmlTexto.includes('<?xml'))) {
+      return res.status(400).json({ ok: false, error: 'XML de NF-e inválido ou vazio.' });
+    }
+
+    const endpoint =
+      process.env.MEUDANFE_XML_TO_PDF_URL ||
+      'https://ws.meudanfe.com/api/v1/get/nfe/xmltodanfepdf/API';
+
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        ...(process.env.MEUDANFE_API_KEY ? { 'Api-Key': process.env.MEUDANFE_API_KEY } : {}),
+      },
+      body: xmlTexto,
+    });
+
+    const rawText = await resp.text();
+    const cleanB64 = rawText.trim().replace(/^"|"$/g, '');
+    const pdfBuffer = Buffer.from(cleanB64, 'base64');
+    const isValidPdf = resp.ok && pdfBuffer.length > 100 && pdfBuffer.slice(0, 4).toString('ascii') === '%PDF';
+
+    if (!isValidPdf) {
+      return res.status(502).json({
+        ok: false,
+        error: 'Serviço MeuDanfe não retornou um PDF válido no momento.',
+        status: resp.status,
+      });
+    }
+
+    return res.json({
+      ok: true,
+      origem: 'meudanfe',
+      pdfBase64: cleanB64,
+      dataUrl: `data:application/pdf;base64,${cleanB64}`,
+    });
+  } catch (error) {
+    console.error('[controleNotasController] Erro ao converter XML em DANFE via MeuDanfe:', error.message);
+    return res.status(500).json({ ok: false, error: 'Erro ao emitir DANFE a partir do XML.' });
+  }
+}

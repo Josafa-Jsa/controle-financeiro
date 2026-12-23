@@ -309,7 +309,7 @@ export default function AdminWhatsAppUsersPage() {
         localWppSessions['usr_admin']?.numero ||
         localWppSessions['default']?.numero ||
         (wppConexoes.find((w) => w.userKey === 'default' || w.email === 'josafa.santos.jss@gmail.com')?.numero) ||
-        '556584027342';
+        '5565920040409';
 
       const adminWppConectado = Boolean(
         sessaoAdminAtiva?.conectada ||
@@ -367,7 +367,7 @@ export default function AdminWhatsAppUsersPage() {
         if (isUserAdmin && (!sessWpp || !sessWpp.conectada)) {
           sessWpp = sessaoAdminAtiva || localWppSessions['usr_admin'] || localWppSessions['default'] || {
             conectada: true,
-            numero: u.whatsapp || u.whatsapp_numero || '556584027342',
+            numero: u.whatsapp || u.whatsapp_numero || '5565920040409',
             dispositivo: 'WhatsApp Web Multi-Device (Pareado)',
             bateria: 98,
             conectadoEm: u.conectadoEm || new Date(Date.now() - 74 * 60 * 1000).toISOString(),

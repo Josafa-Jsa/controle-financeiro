@@ -257,7 +257,8 @@ export default function Login() {
         fazenda: fazendaInfo ? fazendaInfo.nome : (user.fazenda || ""),
         avatar: user.avatar || null,
         permissions: resolvedPermissions,
-        whatsapp: user.whatsapp || "",
+        whatsapp: user.whatsapp || user.whatsapp_numero || user.telefone || user.celular || user.phone || (isAdminUser ? "(65) 92004-0409" : ""),
+        telefone: user.telefone || user.whatsapp || user.whatsapp_numero || user.celular || user.phone || (isAdminUser ? "(65) 92004-0409" : ""),
         lembrar,
       };
 
@@ -289,12 +290,12 @@ export default function Login() {
         localStorage.setItem("auth_users", JSON.stringify(updatedUsers));
       } catch {}
 
-      // Validação de WhatsApp: caso não tenha WhatsApp cadastrado, bloqueia o acesso e exige o cadastro
-      const rawUserZap = user.whatsapp || user.telefone || "";
+      // Validação de WhatsApp: libera se já houver WhatsApp/telefone cadastrado (>=10 dígitos); caso contrário exige cadastro
+      const rawUserZap = userObjToSave.whatsapp || userObjToSave.telefone || user.whatsapp || user.whatsapp_numero || user.telefone || user.celular || user.phone || "";
       const digitsZap = String(rawUserZap).replace(/\D/g, "");
       const hasValidZap = digitsZap.length >= 10;
 
-      if (!hasValidZap || user.precisaCadastrarWhatsapp) {
+      if (!hasValidZap) {
         toast.warn("📱 Cadastro de WhatsApp obrigatório para liberar o acesso ao sistema!", {
           toastId: "aviso_whatsapp_obrigatorio",
           autoClose: 5000,
@@ -309,6 +310,19 @@ export default function Login() {
         position: "top-right",
         autoClose: 1000,
       });
+
+      // No APK nativo (BIG-PREVENÇÃO ou JSA-STD), navega direto para a tela exclusiva do app
+      const isApkNat =
+        typeof window !== "undefined" &&
+        (Boolean(window.Capacitor?.isNativePlatform?.()) || window.location.protocol === "capacitor:");
+      if (isApkNat) {
+        if (import.meta.env.VITE_APP_MODE === "jsa-std") {
+          nav("/salao-beleza", { replace: true });
+        } else {
+          nav("/prevencao", { replace: true });
+        }
+        return;
+      }
 
       // Se o usuário não tiver acesso à dashboard principal, abre diretamente na tela de atendimento
       const isUserAdmin = checkIsAdmin(user);
@@ -462,7 +476,8 @@ export default function Login() {
         filial: fazendaFallbackInfo ? fazendaFallbackInfo.nome : (user?.filial || "Filial 1"),
         fazenda: fazendaFallbackInfo ? fazendaFallbackInfo.nome : (user?.fazenda || ""),
         permissions: fallbackPermissions,
-        whatsapp: user?.whatsapp || "",
+        whatsapp: user?.whatsapp || user?.whatsapp_numero || user?.telefone || user?.celular || user?.phone || (isAdminFixed ? "(65) 92004-0409" : ""),
+        telefone: user?.telefone || user?.whatsapp || user?.whatsapp_numero || user?.celular || user?.phone || (isAdminFixed ? "(65) 92004-0409" : ""),
         lembrar,
       };
 
@@ -471,8 +486,8 @@ export default function Login() {
       localStorage.setItem("user", JSON.stringify(fallbackUserObj));
       localStorage.setItem("auth_user", JSON.stringify(fallbackUserObj));
 
-      // Validação de WhatsApp no fallback: bloqueia se não possuir WhatsApp válido cadastrado
-      const rawFallbackZap = fallbackUserObj?.whatsapp || user?.telefone || "";
+      // Validação de WhatsApp no fallback: libera se já possuir WhatsApp válido cadastrado; senão exige cadastro
+      const rawFallbackZap = fallbackUserObj?.whatsapp || fallbackUserObj?.telefone || user?.whatsapp_numero || user?.telefone || user?.celular || "";
       const digitsFallbackZap = String(rawFallbackZap).replace(/\D/g, "");
       const hasValidFallbackZap = digitsFallbackZap.length >= 10;
 
@@ -491,6 +506,19 @@ export default function Login() {
         position: "top-right",
         autoClose: 1000,
       });
+
+      // No APK nativo (BIG-PREVENÇÃO ou JSA-STD), navega direto para a tela exclusiva do app
+      const isApkNat =
+        typeof window !== "undefined" &&
+        (Boolean(window.Capacitor?.isNativePlatform?.()) || window.location.protocol === "capacitor:");
+      if (isApkNat) {
+        if (import.meta.env.VITE_APP_MODE === "jsa-std") {
+          nav("/salao-beleza", { replace: true });
+        } else {
+          nav("/prevencao", { replace: true });
+        }
+        return;
+      }
 
       // Se o usuário não tiver acesso à dashboard principal, abre diretamente na tela de atendimento
       const isUserAdmin = checkIsAdmin(user);

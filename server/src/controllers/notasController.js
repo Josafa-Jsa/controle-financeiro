@@ -48,19 +48,29 @@ export async function listNotas(req, res) {
   try {
     await checarColunasExtras();
     const reqEmail = String(req.headers['x-user-email'] || req.query.user_email || req.query.userEmail || '').trim().toLowerCase();
-    const reqId = String(req.headers['x-user-id'] || req.query.user_id || req.query.userId || '').trim();
+    const reqId = String(req.headers['x-user-id'] || req.headers['x-user-uid'] || req.query.user_id || req.query.userId || '').trim();
+    const reqRole = String(req.headers['x-user-role'] || '').trim().toUpperCase();
     const verTodas = String(req.query.verTodas || '').toLowerCase() === 'true';
+
+    const emailsPermitidos =
+      ADMIN_EMAILS.includes(reqEmail) || reqRole === 'ADMIN'
+        ? Array.from(new Set([...ADMIN_EMAILS, ...(reqEmail ? [reqEmail] : [])]))
+        : reqEmail
+          ? [reqEmail]
+          : [];
 
     let sql = 'SELECT * FROM notas WHERE 1=1';
     const params = [];
 
     if (!verTodas) {
-      if (reqEmail && reqId) {
-        sql += ' AND (LOWER(user_email) = LOWER(?) OR (user_email IS NULL AND user_id = ?))';
-        params.push(reqEmail, reqId);
-      } else if (reqEmail) {
-        sql += ' AND LOWER(user_email) = LOWER(?)';
-        params.push(reqEmail);
+      if (emailsPermitidos.length > 0 && reqId) {
+        const placeholders = emailsPermitidos.map(() => 'LOWER(?)').join(', ');
+        sql += ` AND (LOWER(user_email) IN (${placeholders}) OR (user_email IS NULL AND user_id = ?))`;
+        params.push(...emailsPermitidos, reqId);
+      } else if (emailsPermitidos.length > 0) {
+        const placeholders = emailsPermitidos.map(() => 'LOWER(?)').join(', ');
+        sql += ` AND LOWER(user_email) IN (${placeholders})`;
+        params.push(...emailsPermitidos);
       } else if (reqId) {
         sql += ' AND user_id = ?';
         params.push(reqId);

@@ -4,9 +4,10 @@ import { parseToBackendFloat } from '../utils/numberUtils';
 import { limparChave, formatarChaveBlocos } from './consultaNFeService';
 import { extrairCnpjLimpo, formatarCnpj, obterPadraoCnpj } from './memoriaCnpjService';
 import { getUser, isAdmin } from '../auth/auth';
-import { normalizarNomeFilial } from '../utils/filialUtils';
+import { normalizarNomeFilial, isTodasFiliais } from '../utils/filialUtils';
 
 const KEY = 'jsa_controle_notas';
+const KEY_EXCLUIDAS = 'jsa_controle_notas_excluidas';
 
 function _resolveUser(provided = null) {
   const u = provided || getUser() || {};
@@ -123,8 +124,8 @@ export function listarControleNotas(customUser = null) {
   const raw = localStorage.getItem(KEY);
   const list = safeParse(raw).map((n) => normalizeControleNota(n, u));
 
-  // Admin visualiza todas as filiais
-  if (u.isUserAdmin) {
+  // Admin ou usuário com permissão "Todas as Filiais" visualiza todas as filiais
+  if (u.isUserAdmin || isTodasFiliais(u)) {
     return list;
   }
 
@@ -139,15 +140,16 @@ export function listarControleNotas(customUser = null) {
 export async function sincronizarControleNotasDoServidor(customUser = null) {
   const u = _resolveUser(customUser);
   try {
-    const params = u.isUserAdmin ? { isAdmin: 'true' } : { filial: u.filial, isAdmin: 'false' };
+    const podeVerTodas = u.isUserAdmin || isTodasFiliais(u);
+    const params = podeVerTodas ? { isAdmin: 'true' } : { filial: u.filial, isAdmin: 'false' };
     const resp = await api.get('/controle-notas', {
       params,
       headers: {
         'x-user-email': u.email,
       },
     });
-    if (Array.isArray(resp.data)) {
-      if (u.isUserAdmin) {
+    if (Array.isArray(resp.data) && !resp.fromOfflineCache) {
+      if (podeVerTodas) {
         persist(resp.data);
       } else {
         const currentList = safeParse(localStorage.getItem(KEY));
@@ -240,11 +242,66 @@ export function atualizarControleNota(nota, customUser = null) {
   return null;
 }
 
-export function excluirControleNota(id) {
+function persistExcluidas(list) {
+  try {
+    localStorage.setItem(KEY_EXCLUIDAS, JSON.stringify(list || []));
+  } catch (err) {
+    console.warn('[ControleNotas] Falha ao persistir notas excluídas:', err);
+  }
+}
+
+export function listarControleNotasExcluidas(customUser = null) {
+  const u = _resolveUser(customUser);
+  const raw = localStorage.getItem(KEY_EXCLUIDAS);
+  const list = safeParse(raw).map((n) => ({
+    ...normalizeControleNota(n, u),
+    excluida: true,
+    status: 'Excluída',
+    situacaoNota: 'Excluída',
+    excluidaPor: n.excluidaPor || n.usuarioExcluiu || 'Usuário',
+    excluidaPorEmail: n.excluidaPorEmail || '',
+    excluidaEm: n.excluidaEm || n.updatedAt || new Date().toISOString(),
+    motivoExclusao: n.motivoExclusao || n.motivo || 'Não informado',
+  }));
+
+  if (u.isUserAdmin || isTodasFiliais(u)) return list;
+
+  const userFilialNorm = normalizarNomeFilial(u.filial || 'Filial 1').toLowerCase();
+  return list.filter((n) => normalizarNomeFilial(n.filial || 'Filial 1').toLowerCase() === userFilialNorm);
+}
+
+export function excluirControleNota(id, auditoria = null) {
   const raw = localStorage.getItem(KEY);
   const list = safeParse(raw);
   const idx = list.findIndex((n) => String(n.id) === String(id));
   if (idx < 0) return false;
+
+  const notaRemovida = list[idx];
+  const u = _resolveUser();
+
+  // Arquiva a nota excluída para auditoria e exibição obrigatória nos relatórios
+  try {
+    const excluidas = safeParse(localStorage.getItem(KEY_EXCLUIDAS));
+    const registroExcluido = {
+      ...notaRemovida,
+      // Remove o base64 pesado do arquivo para não estourar o localStorage, mantendo os metadados
+      anexoDanfe: notaRemovida.anexoDanfe
+        ? { nome: notaRemovida.anexoDanfe.nome || 'XML', tipo: notaRemovida.anexoDanfe.tipo || 'text/xml' }
+        : null,
+      excluida: true,
+      status: 'Excluída',
+      situacaoNota: 'Excluída',
+      excluidaPor: auditoria?.usuario || u.name || 'Usuário',
+      excluidaPorEmail: auditoria?.email || u.email || '',
+      excluidaEm: auditoria?.dataHora || new Date().toISOString(),
+      motivoExclusao: String(auditoria?.motivo || '').trim() || 'Não informado',
+    };
+    const filtradas = excluidas.filter((e) => String(e.id) !== String(id));
+    filtradas.unshift(registroExcluido);
+    persistExcluidas(filtradas);
+  } catch (archErr) {
+    console.warn('[ControleNotas] Aviso ao arquivar nota excluída:', archErr);
+  }
 
   list.splice(idx, 1);
   persist(list);

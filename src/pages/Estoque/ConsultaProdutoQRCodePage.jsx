@@ -222,13 +222,10 @@ export default function ConsultaProdutoQRCodePage() {
       } catch (_) {}
 
     } catch (err) {
-      console.warn('Vídeo ao vivo não suportado diretamente (HTTP ou restrição):', err);
+      console.warn('Vídeo ao vivo não localizado ou indisponível:', err);
       setCameraAtiva(false);
-      setErroCamera('clique_para_abrir');
-      // Força abertura direta da câmera nativa do aparelho
-      setTimeout(() => {
-        handleDispararCameraNativa();
-      }, 150);
+      setErroCamera('aguardando_camera');
+      // Mantém a animação da ampulheta rodando sem abrir janela de importar arquivo automaticamente
     }
   };
 
@@ -456,8 +453,8 @@ export default function ConsultaProdutoQRCodePage() {
               <div className="scanner-camera-box">
                 <div className="scanner-camera-header">
                   <div className="scanner-status-badge">
-                    <span style={{ fontSize: '10px' }}>🟢</span>
-                    <span>{cameraAtiva ? 'Câmera Ativa • Aguardando Código' : 'Inicializando Câmera...'}</span>
+                    <span style={{ fontSize: '10px' }}>{cameraAtiva ? '🟢' : '⏳'}</span>
+                    <span>{cameraAtiva ? 'Câmera Ativa • Aguardando Código' : 'Localizando Câmera...'}</span>
                   </div>
 
                   <div className="scanner-controls-top">
@@ -500,7 +497,7 @@ export default function ConsultaProdutoQRCodePage() {
                     </div>
                   )}
 
-                  {!cameraAtiva && !erroCamera && (
+                  {!cameraAtiva && (
                     <div
                       style={{
                         position: 'absolute',
@@ -510,27 +507,7 @@ export default function ConsultaProdutoQRCodePage() {
                         alignItems: 'center',
                         justifyContent: 'center',
                         textAlign: 'center',
-                        color: '#94a3b8',
-                        padding: '30px',
-                        zIndex: 5,
-                      }}
-                    >
-                      <span style={{ fontSize: '38px', display: 'block', marginBottom: '10px' }}>⏳</span>
-                      <span style={{ fontSize: '14px', fontWeight: 500 }}>Conectando à câmera...</span>
-                    </div>
-                  )}
-
-                  {!cameraAtiva && erroCamera && (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        inset: 0,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        textAlign: 'center',
-                        padding: '24px',
+                        padding: '28px',
                         zIndex: 5,
                         width: '100%',
                         height: '100%',
@@ -538,56 +515,47 @@ export default function ConsultaProdutoQRCodePage() {
                         background: 'radial-gradient(circle at center, rgba(15, 23, 42, 0.95) 0%, rgba(3, 7, 18, 0.98) 100%)',
                       }}
                     >
-                      <span style={{ fontSize: '42px', display: 'block', marginBottom: '10px' }}>📸</span>
-                      <h4 style={{ margin: '0 0 6px', color: '#f8fafc', fontSize: '16px', fontWeight: 700 }}>
-                        Câmera Pronta para Escanear
-                      </h4>
-                      <p style={{ margin: '0 0 16px', fontSize: '13px', maxWidth: '320px', lineHeight: 1.45, color: '#94a3b8' }}>
-                        Clique no botão abaixo para abrir a câmera do aparelho e apontar para o código do produto ou documento:
-                      </p>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%', maxWidth: '280px' }}>
-                        <button
-                          type="button"
-                          className="btn-concordar-camera"
-                          onClick={handleDispararCameraNativa}
+                      <style>{`
+                        @keyframes jsaAmpulhetaCamera {
+                          0%   { transform: rotate(0deg) scale(1); opacity: 0.9; }
+                          40%  { transform: rotate(180deg) scale(1.08); opacity: 1; }
+                          50%  { transform: rotate(180deg) scale(1); opacity: 0.9; }
+                          90%  { transform: rotate(360deg) scale(1.08); opacity: 1; }
+                          100% { transform: rotate(360deg) scale(1); opacity: 0.9; }
+                        }
+                      `}</style>
+                      <div
+                        style={{
+                          width: '74px',
+                          height: '74px',
+                          borderRadius: '50%',
+                          background: 'rgba(56, 189, 248, 0.12)',
+                          border: '2px solid rgba(56, 189, 248, 0.45)',
+                          boxShadow: '0 0 24px rgba(56, 189, 248, 0.25)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          marginBottom: '16px',
+                        }}
+                      >
+                        <span
                           style={{
-                            fontSize: '13.5px',
-                            padding: '11px 20px',
-                            borderRadius: '10px',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '8px',
-                            background: 'linear-gradient(135deg, #0284c7 0%, #0369a1 100%)',
-                            boxShadow: '0 0 16px rgba(2, 132, 199, 0.4)',
-                            fontWeight: 700,
+                            fontSize: '36px',
+                            display: 'inline-block',
+                            animation: 'jsaAmpulhetaCamera 2.4s ease-in-out infinite',
                           }}
                         >
-                          <span>📸</span> Abrir Câmera do Aparelho
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => iniciarScanner()}
-                          style={{
-                            background: 'rgba(51, 65, 85, 0.6)',
-                            border: '1px solid #475569',
-                            color: '#cbd5e1',
-                            fontSize: '12px',
-                            padding: '8px 14px',
-                            borderRadius: '8px',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '6px',
-                          }}
-                        >
-                          <span>🔄</span> Tentar Conexão ao Vivo
-                        </button>
+                          ⏳
+                        </span>
                       </div>
+                      <h4 style={{ margin: '0 0 6px', color: '#f8fafc', fontSize: '16px', fontWeight: 700 }}>
+                        Localizando Câmera...
+                      </h4>
+                      <p style={{ margin: 0, fontSize: '13px', maxWidth: '330px', lineHeight: 1.5, color: '#94a3b8' }}>
+                        Aguardando conexão com a câmera do aparelho. Enquanto isso, você pode usar a{' '}
+                        <strong style={{ color: '#38bdf8' }}>Consulta Manual</strong> ou clicar em{' '}
+                        <strong style={{ color: '#38bdf8' }}>Selecionar Imagem da Galeria</strong>.
+                      </p>
                     </div>
                   )}
                 </div>

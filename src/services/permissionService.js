@@ -34,10 +34,21 @@ export const SYSTEM_SCREENS = [
   { key: "whatsapp", label: "Central WhatsApp & Bot", icon: "💬", path: "/whatsapp", desc: "Central de atendimento, conversas e disparos oficiais de WhatsApp", isFixed: false },
   { key: "consulta-produtos", label: "Consulta de Produtos (QR Code)", icon: "📷", path: "/consulta-produtos", desc: "Leitura de QR Code com câmera para consulta rápida de produtos", isFixed: false },
   { key: "combustivel", label: "Combustível & Herbicidas", icon: "⛽", path: "/combustivel", desc: "Controle de tanques, frotas e defensivos/venenos", isFixed: false },
+  { key: "pecuaria", label: "Pecuária (Campo / Curral)", icon: "🐄", path: "/pecuaria", desc: "Tela do Peão: contagem de gado, pastos, pesagem, vacinas, enfermaria e baixas", isFixed: false },
+  { key: "jsa-agro", label: "JSA-AGRO (Gestão Agrícola)", icon: "🚜", path: "/jsa-agro", desc: "Gestão agrícola completa: georreferenciamento, solo, safra, campo, colheita, silos e controladoria", isFixed: false },
   { key: "salao-beleza", label: "Salão de Beleza", icon: "✂️", path: "/salao-beleza", desc: "Agendamentos autônomos por IA via WhatsApp, controle de serviços e dashboard personalizado", isFixed: false },
 ];
 
 export const FIXED_SCREEN_KEYS = ["chamados"];
+export const BLOQUEIO_PAGAMENTO_KEY = "__BLOQUEIO_PAGAMENTO__";
+
+export const isUsuarioBloqueadoPorPagamento = (user) => {
+  if (!user) return false;
+  const role = String(user.role || "").trim().toUpperCase();
+  if (role === "ADMIN") return false;
+  const perms = Array.isArray(user.permissions) ? user.permissions : [];
+  return perms.includes(BLOQUEIO_PAGAMENTO_KEY);
+};
 
 /**
  * Normaliza apelidos, rótulos com espaços, acentos e chaves para a chave canônica correspondente.
@@ -60,6 +71,10 @@ export const normalizePermissionKey = (key) => {
   if (k === "estoque" || k === "controle de estoque" || k === "gestão de estoque" || k === "gestao de estoque") return "estoque";
   if (k === "consulta-produtos" || k === "consulta de produtos" || k === "consulta de produtos (qr)" || k === "consulta de produtos (qr code)" || k === "consulta produtos" || k === "leitor-produtos" || k === "leitor qrcode" || k === "leitor de qr code" || k === "leitor de produtos") return "consulta-produtos";
   if (k === "combustivel" || k === "combustível" || k === "combustivel & herbicidas" || k === "combustível & herbicidas" || k === "combustivel-herbicidas" || k === "abastecimento" || k === "herbicidas" || k === "venenos") return "combustivel";
+  if (k === "pecuaria-gestor") return "pecuaria-gestor";
+  if (k === "pecuaria-peao") return "pecuaria-peao";
+  if (k === "pecuaria" || k === "pecuária" || k === "gado" || k === "curral" || k === "peao" || k === "peão" || k === "pecuaria (campo / curral)" || k === "pecuária (campo / curral)") return "pecuaria";
+  if (k === "jsa-agro" || k === "jsa agro" || k === "agro" || k === "agricultura" || k === "gestao agricola" || k === "gestão agrícola" || k === "jsa-agro (gestão agrícola)" || k === "jsa-agro (gestao agricola)") return "jsa-agro";
   if (k === "vendas" || k === "venda" || k === "venda (pdv)" || k === "pdv" || k === "ponto de venda" || k === "balcao" || k === "balcão") return "vendas";
   if (k === "prevencao" || k === "prevenção" || k === "prevencao de perdas" || k === "prevenção de perdas") return "prevencao";
   if (k === "uniformes" || k === "uniforme" || k === "controle de uniformes" || k === "controle-uniformes" || k === "painel uniformes") return "uniformes";
@@ -122,6 +137,18 @@ export function canUserAccessScreen(userOrPermissions, requiredPermission, isAdm
 
   // Normaliza todas as permissões do usuário
   const normalizedUserPerms = perms.map((p) => normalizePermissionKey(p));
+
+  // Para usuários vinculados ao JSA-AGRO, a tela de Combustível só fica disponível
+  // se o tópico "Almoxarifado e Combustível" (ou Modo Gestor JSA-AGRO) estiver selecionado.
+  if (reqNorm === "combustivel" && normalizedUserPerms.includes("jsa-agro")) {
+    const rawLower = perms.map((p) => String(p || "").trim().toLowerCase());
+    const temTopicoComb =
+      rawLower.includes("agro-topico:almoxarifado_combustivel") ||
+      rawLower.includes("jsa-agro-gestor");
+    if (!temTopicoComb) {
+      return false;
+    }
+  }
 
   // Validação estrita: O acesso SÓ é liberado se a tela requerida estiver contida
   return normalizedUserPerms.includes(reqNorm);

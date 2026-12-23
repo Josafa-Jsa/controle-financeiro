@@ -1,15 +1,26 @@
 // src/components/Modais/ModalEntradaUniforme.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { toast } from 'react-toastify';
 import {
   getListaDepartamentos,
   TAMANHOS_PADRAO,
   FABRICANTES_PADRAO,
   getTamanhosPorDepartamento,
+  salvarRascunhoUniforme,
+  excluirRascunhoUniforme,
+  consultarProximoProtocoloUniforme,
+  reservarProximoProtocoloUniforme,
+  concluirFichaImpressaUniforme,
 } from '../../services/uniformesService';
-import { getUser } from '../../auth/auth';
+import { getUser, isAdmin } from '../../auth/auth';
+import {
+  ehFilialCompartilhadaUniformes,
+  FILIAIS_COMPARTILHADAS_UNIFORMES,
+  normalizarNomeFilial,
+} from '../../utils/filialUtils';
 import ModalPortal from '../../components/Visual Geral do Sistema/ModalPortal';
 import '../../components/Visual Geral do Sistema/modal.css';
+import './uniformes.css';
 
 const FILIAIS_ENTREGA = [
   'Filial 1',
@@ -37,9 +48,22 @@ export default function ModalEntradaUniforme({
   rascunhoAtivo,
   onRascunhosChange,
   usuarioFilial,
+  departamentoInicial = '',
+  fichaImpressaAtiva = null,
+  onFichaImpressaConcluida,
   bloquearFilial = false,
 }) {
-  const filialEfetivaInicial = (bloquearFilial && usuarioFilial) ? usuarioFilial : getFilialPadrao();
+  const usuarioLogado = getUser();
+  const isUserAdmin = isAdmin(usuarioLogado);
+  const filialCadastradaUsuario = normalizarNomeFilial(
+    usuarioFilial || usuarioLogado?.filial || getFilialPadrao()
+  );
+  const filiaisDisponiveisModal = isUserAdmin
+    ? FILIAIS_ENTREGA
+    : ehFilialCompartilhadaUniformes(filialCadastradaUsuario)
+      ? FILIAIS_COMPARTILHADAS_UNIFORMES
+      : [filialCadastradaUsuario];
+  const filialEfetivaInicial = filialCadastradaUsuario;
 
   const [formData, setFormData] = useState({
     filial: filialEfetivaInicial,
@@ -53,27 +77,114 @@ export default function ModalEntradaUniforme({
   });
 
   const [salvando, setSalvando] = useState(false);
+  const [tamanhoCustom, setTamanhoCustom] = useState('');
+  const [protocoloGlobalAtual, setProtocoloGlobalAtual] = useState('');
+  const draftIdRef = useRef(null);
+  const foiFinalizadoRef = useRef(false);
+
+  const temDadosEntrada = (d) =>
+    Boolean(
+      (d.observacoes && d.observacoes.trim()) ||
+      (d.outroFabricante && d.outroFabricante.trim()) ||
+      (parseInt(d.quantidade, 10) > 1) ||
+      (d.departamento && d.departamento !== 'Hortifruti') ||
+      (d.tamanho && d.tamanho !== 'M')
+    );
 
   useEffect(() => {
     if (isOpen) {
-      setFormData({
-        filial: (bloquearFilial && usuarioFilial) ? usuarioFilial : getFilialPadrao(),
-        departamento: 'Hortifruti',
-        tamanho: 'M',
-        quantidade: '1',
-        estado: 'Novo',
-        fabricante: 'Jucicler',
-        outroFabricante: '',
-        observacoes: '',
-      });
+      foiFinalizadoRef.current = false;
+      setTamanhoCustom('');
+      if (!fichaImpressaAtiva?.protocolo) {
+        consultarProximoProtocoloUniforme()
+          .then((info) => {
+            if (info?.proximoProtocoloFicha) setProtocoloGlobalAtual(info.proximoProtocoloFicha);
+          })
+          .catch(() => {});
+      } else {
+        setProtocoloGlobalAtual(fichaImpressaAtiva.protocolo);
+      }
+      if (fichaImpressaAtiva) {
+        const d = rascunhoAtivo?.dados || {};
+        draftIdRef.current = rascunhoAtivo?.id || `draft_ficha_${fichaImpressaAtiva.protocolo || Date.now()}`;
+        setFormData({
+          filial: d.filial || '',
+          departamento: d.departamento || '',
+          tamanho: d.tamanho || '',
+          quantidade: d.quantidade ? String(d.quantidade) : '',
+          estado: d.estado || '',
+          fabricante: d.fabricante || '',
+          outroFabricante: d.outroFabricante || '',
+          observacoes: d.observacoes || '',
+        });
+      } else if (rascunhoAtivo && rascunhoAtivo.dados) {
+        draftIdRef.current = rascunhoAtivo.id;
+        const d = rascunhoAtivo.dados;
+        setFormData({
+          filial: d.filial !== undefined ? d.filial : (usuarioFilial || getFilialPadrao()),
+          departamento: d.departamento || 'Hortifruti',
+          tamanho: d.tamanho || 'M',
+          quantidade: String(d.quantidade || '1'),
+          estado: d.estado || 'Novo',
+          fabricante: d.fabricante || 'Jucicler',
+          outroFabricante: d.outroFabricante || '',
+          observacoes: d.observacoes || '',
+        });
+      } else {
+        draftIdRef.current = `draft_entrada_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+        setFormData({
+          filial: filialCadastradaUsuario,
+          departamento: departamentoInicial || 'Hortifruti',
+          tamanho: 'M',
+          quantidade: '1',
+          estado: 'Novo',
+          fabricante: 'Jucicler',
+          outroFabricante: '',
+          observacoes: '',
+        });
+      }
     }
-  }, [isOpen, bloquearFilial, usuarioFilial]);
+  }, [isOpen, rascunhoAtivo, fichaImpressaAtiva, bloquearFilial, usuarioFilial, departamentoInicial]);
+
+  // Auto-salva rascunho de entrada no banco para compartilhamento com a filial
+  useEffect(() => {
+    if (!isOpen || foiFinalizadoRef.current) return;
+    if (!temDadosEntrada(formData)) return;
+
+    const timer = setTimeout(() => {
+      salvarRascunhoUniforme({
+        id: draftIdRef.current,
+        tipo: 'ENTRADA',
+        identificador: `${formData.departamento || 'Setor'} (${formData.fabricante || 'Fabricante'})`,
+        detalhes: `Tam: ${formData.tamanho || 'M'} • ${formData.quantidade || 1} un • ${formData.estado || 'Novo'}`,
+        dados: { ...formData },
+      });
+      onRascunhosChange?.();
+    }, 650);
+
+    return () => clearTimeout(timer);
+  }, [formData, isOpen, onRascunhosChange]);
+
+  const handleFechar = () => {
+    if (!foiFinalizadoRef.current && temDadosEntrada(formData)) {
+      salvarRascunhoUniforme({
+        id: draftIdRef.current,
+        tipo: 'ENTRADA',
+        identificador: `${formData.departamento || 'Setor'} (${formData.fabricante || 'Fabricante'})`,
+        detalhes: `Tam: ${formData.tamanho || 'M'} • ${formData.quantidade || 1} un • ${formData.estado || 'Novo'}`,
+        dados: { ...formData },
+      });
+      onRascunhosChange?.();
+      toast.info('Entrada em andamento salva em rascunho para sua filial.');
+    }
+    onClose();
+  };
 
   useEffect(() => {
-    const onEsc = (e) => e.key === 'Escape' && isOpen && onClose();
+    const onEsc = (e) => e.key === 'Escape' && isOpen && handleFechar();
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
-  }, [isOpen, onClose]);
+  }, [isOpen, formData]);
 
   if (!isOpen) return null;
 
@@ -84,12 +195,24 @@ export default function ModalEntradaUniforme({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (fichaImpressaAtiva && !formData.filial) {
+      toast.warn('Preencha a Filial informada manualmente na ficha impressa.');
+      return;
+    }
     if (!formData.departamento) {
       toast.warn('Selecione o departamento.');
       return;
     }
     if (!formData.tamanho) {
       toast.warn('Selecione o tamanho.');
+      return;
+    }
+    if (fichaImpressaAtiva && !formData.estado) {
+      toast.warn('Selecione o Estado (Novo ou Usado) informado na ficha impressa.');
+      return;
+    }
+    if (fichaImpressaAtiva && !formData.fabricante) {
+      toast.warn('Selecione o Fabricante informado na ficha impressa.');
       return;
     }
     const qtd = parseInt(formData.quantidade, 10);
@@ -109,19 +232,52 @@ export default function ModalEntradaUniforme({
           ? formData.outroFabricante.trim()
           : formData.fabricante;
 
+      const tamanhoFinal =
+        formData.tamanho === 'Personalizado'
+          ? tamanhoCustom.trim()
+          : formData.tamanho;
+      if (!tamanhoFinal) {
+        toast.warn('Informe o tamanho personalizado.');
+        setSalvando(false);
+        return;
+      }
+
+      let protocoloDefinitivo = fichaImpressaAtiva?.protocolo || protocoloGlobalAtual || '';
+      if (!fichaImpressaAtiva?.protocolo) {
+        try {
+          const seq = await reservarProximoProtocoloUniforme('ENTRADA');
+          if (seq?.protocoloFicha) protocoloDefinitivo = seq.protocoloFicha;
+        } catch (_) {}
+      }
+
       const payload = {
         filial: formData.filial || getFilialPadrao(),
         departamento: formData.departamento,
-        tamanho: formData.tamanho,
+        tamanho: tamanhoFinal,
         quantidade: qtd,
-        estado: formData.estado,
-        fabricante: fabricanteFinal,
-        observacoes: formData.observacoes.trim(),
+        estado: formData.estado || 'Novo',
+        fabricante: fabricanteFinal || 'Jucicler',
+        observacoes: fichaImpressaAtiva
+          ? `[Ficha Impressa ${fichaImpressaAtiva.protocolo}] ${formData.observacoes.trim()}`.trim()
+          : formData.observacoes.trim(),
+        protocolo: protocoloDefinitivo,
+        protocoloFicha: protocoloDefinitivo,
       };
 
       await onSave(payload);
+      if (fichaImpressaAtiva?.protocolo) {
+        await concluirFichaImpressaUniforme(fichaImpressaAtiva.protocolo, payload);
+        onFichaImpressaConcluida?.(fichaImpressaAtiva);
+      }
+      foiFinalizadoRef.current = true;
+      if (draftIdRef.current) {
+        excluirRascunhoUniforme(draftIdRef.current);
+      }
+      onRascunhosChange?.();
       toast.success(
-        `Entrada de ${qtd} uniforme(s) para ${formData.departamento} cadastrada com sucesso!`
+        fichaImpressaAtiva
+          ? `Ficha ${fichaImpressaAtiva.protocolo} lançada! Entrada de ${qtd} uniforme(s) registrada no estoque.`
+          : `Entrada de ${qtd} uniforme(s) para ${formData.departamento} cadastrada com sucesso!`
       );
       onClose();
     } catch (err) {
@@ -134,11 +290,10 @@ export default function ModalEntradaUniforme({
 
   return (
     <ModalPortal>
-      <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="modal-overlay" onClick={handleFechar} role="dialog" aria-modal="true">
       <div
-        className="modal-box modal-md"
+        className="modal-box uniformes-modal-box--compact"
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '580px', width: '92%' }}
       >
         {/* Cabeçalho */}
         <div
@@ -165,10 +320,27 @@ export default function ModalEntradaUniforme({
           >
             ➕
           </div>
-          <div>
-            <h2 style={{ margin: 0, fontSize: '17px', color: '#f8fafc' }}>
-              Cadastrar Entrada de Uniforme
-            </h2>
+          <div style={{ flex: 1 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0, fontSize: '17px', color: '#f8fafc' }}>
+                Cadastrar Entrada de Uniforme
+              </h2>
+              {(fichaImpressaAtiva?.protocolo || protocoloGlobalAtual) && (
+                <span
+                  style={{
+                    background: 'rgba(14, 165, 233, 0.14)',
+                    border: '1px solid rgba(56, 189, 248, 0.45)',
+                    color: '#38bdf8',
+                    padding: '3px 9px',
+                    borderRadius: '999px',
+                    fontSize: '11px',
+                    fontWeight: 800,
+                  }}
+                >
+                  📋 Protocolo: {fichaImpressaAtiva?.protocolo || protocoloGlobalAtual}
+                </span>
+              )}
+            </div>
             <p style={{ margin: '4px 0 0', fontSize: '12px', color: '#94a3b8' }}>
               Registre o recebimento e abastecimento de uniformes novos ou usados no estoque.
             </p>
@@ -176,6 +348,25 @@ export default function ModalEntradaUniforme({
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {fichaImpressaAtiva && (
+            <div
+              style={{
+                background: 'rgba(14, 165, 233, 0.14)',
+                border: '1.5px solid #38bdf8',
+                borderRadius: '8px',
+                padding: '10px 12px',
+                fontSize: '12px',
+                color: '#e0f2fe',
+                lineHeight: 1.45,
+              }}
+            >
+              <strong style={{ color: '#38bdf8', display: 'block', marginBottom: '2px' }}>
+                📄 Lançamento de Ficha Impressa • Protocolo {fichaImpressaAtiva.protocolo} ({fichaImpressaAtiva.codigoRegistro})
+              </strong>
+              Preencha todos os campos conforme anotado manualmente na ficha de papel para efetivar a <strong>entrada no estoque</strong>.
+            </div>
+          )}
+
           {/* Linha 1: Filial, Departamento e Estado */}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.3fr 1fr', gap: '10px' }}>
             <div className="form-row">
@@ -186,25 +377,18 @@ export default function ModalEntradaUniforme({
                 name="filial"
                 value={formData.filial}
                 onChange={handleChange}
-                disabled={bloquearFilial}
                 style={{
                   height: '36px',
                   fontSize: '13px',
-                  ...(bloquearFilial
-                    ? { cursor: 'not-allowed', background: 'rgba(30, 41, 59, 0.7)', color: '#38bdf8', fontWeight: 600 }
-                    : {}),
                 }}
-                required
               >
-                {bloquearFilial ? (
-                  <option value={usuarioFilial || formData.filial}>{usuarioFilial || formData.filial}</option>
-                ) : (
-                  FILIAIS_ENTREGA.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))
-                )}
+                <option value="">-- [ Em branco (Preencher à caneta) ] --</option>
+                {filiaisDisponiveisModal.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                    {ehFilialCompartilhadaUniformes(f) ? ' (Estoque Compartilhado)' : ''}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -219,6 +403,7 @@ export default function ModalEntradaUniforme({
                 style={{ height: '36px', fontSize: '13px' }}
                 required
               >
+                {fichaImpressaAtiva && <option value="">-- Selecione o setor da ficha --</option>}
                 {getListaDepartamentos().map((dep) => (
                   <option key={dep} value={dep}>
                     {dep}
@@ -238,6 +423,7 @@ export default function ModalEntradaUniforme({
                 style={{ height: '36px', fontSize: '13px' }}
                 required
               >
+                {fichaImpressaAtiva && <option value="">-- Selecione --</option>}
                 <option value="Novo">✨ Novo</option>
                 <option value="Usado">🔄 Usado</option>
               </select>
@@ -257,6 +443,7 @@ export default function ModalEntradaUniforme({
                 style={{ height: '36px', fontSize: '13px' }}
                 required
               >
+                {fichaImpressaAtiva && <option value="">-- Selecione o tamanho da ficha --</option>}
                 {getTamanhosPorDepartamento(formData.departamento).map((tam) => (
                   <option key={tam} value={tam}>
                     {tam.startsWith('Boné') ? '🧢 ' : 'Tamanho: '}
@@ -307,6 +494,7 @@ export default function ModalEntradaUniforme({
               style={{ height: '36px', fontSize: '13px' }}
               required
             >
+              {fichaImpressaAtiva && <option value="">-- Selecione o fabricante da ficha --</option>}
               {FABRICANTES_PADRAO.map((fab) => (
                 <option key={fab} value={fab}>
                   {fab}
@@ -354,7 +542,7 @@ export default function ModalEntradaUniforme({
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '8px' }}>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleFechar}
               disabled={salvando}
               style={{
                 background: '#242b35',

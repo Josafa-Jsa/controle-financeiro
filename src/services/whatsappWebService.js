@@ -63,13 +63,19 @@ export async function fetchWhatsAppApi(endpoint, options = {}) {
     ? endpoint
     : `/api${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
 
-  // Injeta cabeçalhos do usuário atual para isolamento
+  // Injeta cabeçalhos do usuário atual para isolamento (ADMIN sempre resolve para a sessão oficial 'admin')
   const curUser = getUser();
   const userHeaders = {};
   if (curUser) {
-    if (curUser.id) userHeaders['x-user-id'] = String(curUser.id);
+    const ehAdminAtual = isAdmin(curUser);
+    if (ehAdminAtual) {
+      userHeaders['x-user-id'] = 'admin';
+    } else if (curUser.id) {
+      userHeaders['x-user-id'] = String(curUser.id);
+    }
     if (curUser.username) userHeaders['x-user-username'] = String(curUser.username);
     if (curUser.email) userHeaders['x-user-email'] = String(curUser.email);
+    if (curUser.role) userHeaders['x-user-role'] = String(curUser.role);
     if (curUser.name || curUser.nome) {
       userHeaders['x-user-name'] = encodeURIComponent(String(curUser.name || curUser.nome));
     }
@@ -316,26 +322,31 @@ export function salvarSessaoWhatsApp(dadosSessao, targetUser = null) {
 /**
  * Desconecta a sessão de WhatsApp exclusivamente do usuário logado
  */
-export function desconectarSessaoWhatsApp(targetUser = null) {
+export async function desconectarSessaoWhatsApp(targetUser = null) {
   const curUser = targetUser || getUser();
-  const userKey = getUsuarioIdentificador(curUser);
+  const ehAdminAtual = isAdmin(curUser);
+  const userKey = ehAdminAtual ? 'admin' : getUsuarioIdentificador(curUser);
   const key = getStorageSessionKey(curUser);
 
+  let backendRes = null;
   try {
-    fetchWhatsAppApi('/api/whatsapp/admin/desconectar-usuario-whatsapp', {
+    backendRes = await fetchWhatsAppApi('/api/whatsapp/disconnect', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         userKey,
-        userId: curUser?.id,
+        userId: ehAdminAtual ? 'admin' : curUser?.id,
         username: curUser?.username,
         email: curUser?.email,
       }),
-    }).catch(() => {});
-  } catch (e) {}
+    });
+  } catch (e) {
+    console.warn('[whatsappWebService] Aviso ao desconectar no backend:', e?.message);
+  }
 
   try {
     localStorage.removeItem(key);
+    localStorage.removeItem(STORAGE_SESSION_KEY_LEGACY);
     try {
       const rawAll = localStorage.getItem(STORAGE_ALL_SESSIONS_KEY) || '{}';
       const all = JSON.parse(rawAll);
@@ -343,12 +354,24 @@ export function desconectarSessaoWhatsApp(targetUser = null) {
       localStorage.setItem(STORAGE_ALL_SESSIONS_KEY, JSON.stringify(all));
     } catch (_) {}
 
-    window.dispatchEvent(new CustomEvent('jsa:whatsapp_status_alterado', { detail: { conectada: false, userKey } }));
-    toast.info('Sessão do WhatsApp desconectada.');
-    return true;
+    window.dispatchEvent(
+      new CustomEvent('jsa:whatsapp_status_alterado', {
+        detail: {
+          conectada: false,
+          userKey,
+          qrCodeDataUrl: backendRes?.qrCodeDataUrl || null,
+        },
+      })
+    );
+    toast.info('Sessão do WhatsApp desconectada. Escaneie o novo QR Code para reconectar.');
+    return {
+      ok: true,
+      conectada: false,
+      qrCodeDataUrl: backendRes?.qrCodeDataUrl || null,
+    };
   } catch (err) {
     console.error('[whatsappWebService] Erro ao desconectar:', err);
-    return false;
+    return { ok: false, conectada: false, qrCodeDataUrl: null };
   }
 }
 
@@ -640,7 +663,7 @@ export function listarAtendentes() {
   const atendenteUsuario = {
     id: 'atd_usuario_logado',
     nome: nomeUsuario,
-    telefone: '(65) 98402-7342',
+    telefone: user?.whatsapp || user?.telefone || '(65) 92004-0409',
     departamento: 'Recrutamento & Gestão RH',
     status: 'Disponível',
     email: user?.email || 'usuario@jsa.com.br',

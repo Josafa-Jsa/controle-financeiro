@@ -5,9 +5,21 @@ import * as feriadosNotificacaoService from '../services/feriadosNotificacaoServ
 import { detectarFeriadoHoje, listarTodosFeriadosAno } from '../../../src/utils/calendarioFeriados.js';
 
 function extrairUserKey(req) {
-  const userId = req.headers['x-user-id'] || req.query?.userId || req.body?.userId;
-  const username = req.headers['x-user-username'] || req.query?.username || req.body?.username;
-  const email = req.headers['x-user-email'] || req.query?.email || req.body?.email;
+  const roleHeader = String(req.headers['x-user-role'] || req.body?.userRole || '').toUpperCase().trim();
+  const email = String(req.headers['x-user-email'] || req.query?.email || req.body?.email || '').trim().toLowerCase();
+  const username = String(req.headers['x-user-username'] || req.query?.username || req.body?.username || '').trim().toLowerCase();
+  const userId = String(req.headers['x-user-id'] || req.query?.userId || req.body?.userId || '').trim().toLowerCase();
+
+  if (
+    roleHeader === 'ADMIN' ||
+    email === 'jsa@jsa.com' ||
+    email === 'josafa.santos.jss@gmail.com' ||
+    username === 'jsa.admin' ||
+    username === 'jsaadmin'
+  ) {
+    return 'admin';
+  }
+
   return String(userId || username || email || '').trim().toLowerCase();
 }
 

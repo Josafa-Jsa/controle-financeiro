@@ -10,6 +10,7 @@ const STORAGE_TANQUES = 'jsa_tanques_combustivel_herbicidas';
 const STORAGE_ENTRADAS = 'jsa_entradas_combustivel_herbicidas';
 const STORAGE_ABASTECIMENTOS = 'jsa_controle_abastecimentos';
 const STORAGE_APLICACOES = 'jsa_aplicacoes_herbicidas';
+const STORAGE_REQUISICOES = 'jsa_requisicoes_combustivel_frota';
 
 const TANQUES_PADRAO = [
   {
@@ -289,6 +290,39 @@ export function registrarEntradaTanque(dados) {
 
   return novaEntrada;
 }
+
+export function excluirEntradaTanque(id, { estornarSaldo = false } = {}) {
+  const lista = safeRead(STORAGE_ENTRADAS, []);
+  const item = lista.find((x) => String(x.id) === String(id));
+  const novaLista = lista.filter((x) => String(x.id) !== String(id));
+  safeWrite(STORAGE_ENTRADAS, novaLista);
+
+  if (item && estornarSaldo) {
+    const filial = _resolveFilial(item.filial);
+    const tanques = listarTanques(filial);
+    const idx = tanques.findIndex((t) => t.id === (item.tanqueId || 'diesel_s10'));
+    if (idx !== -1) {
+      const novoSaldo = Math.max(0, (Number(tanques[idx].saldoAtual) || 0) - (Number(item.litros) || 0));
+      tanques[idx].saldoAtual = Math.round(novoSaldo * 100) / 100;
+      const key = obterChaveTanquesFilial(filial);
+      safeWrite(key, tanques);
+      if (normalizarNomeFilial(filial) === 'Filial 1') {
+        safeWrite(STORAGE_TANQUES, tanques);
+      }
+    }
+  }
+
+  if (item) {
+    logEvent('COMBUSTIVEL_ENTRADA_EXCLUIDA', {
+      entradaId: item.id,
+      tanqueId: item.tanqueId,
+      litros: item.litros,
+      estornarSaldo,
+      filial: item.filial,
+    });
+  }
+  return true;
+}
 /* ========================================================
    SAÍDA / ABASTECIMENTO DE CAMINHÕES & FROTAS
 ======================================================== */
@@ -403,27 +437,39 @@ export function registrarAbastecimentoVeiculo(dados) {
   return novoItem;
 }
 
-export function excluirAbastecimentoVeiculo(id) {
+export function excluirAbastecimentoVeiculo(id, { devolverSaldo = true } = {}) {
   const lista = safeRead(STORAGE_ABASTECIMENTOS, []);
   const item = lista.find((x) => String(x.id) === String(id));
   const novaLista = lista.filter((x) => String(x.id) !== String(id));
   safeWrite(STORAGE_ABASTECIMENTOS, novaLista);
 
-  if (item) {
+  if (item && devolverSaldo) {
     const filial = _resolveFilial(item.filial);
     const tanques = listarTanques(filial);
     const idx = tanques.findIndex((t) => t.id === (item.tanqueId || 'diesel_s10'));
     if (idx !== -1) {
-      tanques[idx].saldoAtual = Math.min(
+      const novoSaldo = Math.min(
         tanques[idx].capacidade,
         (Number(tanques[idx].saldoAtual) || 0) + (Number(item.litros) || 0)
       );
+      tanques[idx].saldoAtual = Math.round(novoSaldo * 100) / 100;
       const key = obterChaveTanquesFilial(filial);
       safeWrite(key, tanques);
       if (normalizarNomeFilial(filial) === 'Filial 1') {
         safeWrite(STORAGE_TANQUES, tanques);
       }
     }
+  }
+
+  if (item) {
+    logEvent('COMBUSTIVEL_SAIDA_EXCLUIDA', {
+      registroId: item.id,
+      tipoOperacao: item.tipoOperacao || 'abastecimento',
+      tanqueId: item.tanqueId,
+      litros: item.litros,
+      devolverSaldo,
+      filial: item.filial,
+    });
   }
   return true;
 }
@@ -519,27 +565,38 @@ export function registrarAplicacaoHerbicida(dados) {
   return novaAplicacao;
 }
 
-export function excluirAplicacaoHerbicida(id) {
+export function excluirAplicacaoHerbicida(id, { devolverSaldo = true } = {}) {
   const lista = safeRead(STORAGE_APLICACOES, []);
   const item = lista.find((x) => String(x.id) === String(id));
   const novaLista = lista.filter((x) => String(x.id) !== String(id));
   safeWrite(STORAGE_APLICACOES, novaLista);
 
-  if (item) {
+  if (item && devolverSaldo) {
     const filial = _resolveFilial(item.filial);
     const tanques = listarTanques(filial);
-    const idx = tanques.findIndex((t) => t.id === 'herbicidas_venenos');
+    const idx = tanques.findIndex((t) => t.id === (item.tanqueId || 'herbicidas_venenos'));
     if (idx !== -1) {
-      tanques[idx].saldoAtual = Math.min(
+      const novoSaldo = Math.min(
         tanques[idx].capacidade,
         (Number(tanques[idx].saldoAtual) || 0) + (Number(item.litros) || 0)
       );
+      tanques[idx].saldoAtual = Math.round(novoSaldo * 100) / 100;
       const key = obterChaveTanquesFilial(filial);
       safeWrite(key, tanques);
       if (normalizarNomeFilial(filial) === 'Filial 1') {
         safeWrite(STORAGE_TANQUES, tanques);
       }
     }
+  }
+
+  if (item) {
+    logEvent('HERBICIDA_APLICACAO_EXCLUIDA', {
+      aplicacaoId: item.id,
+      tanqueId: item.tanqueId || 'herbicidas_venenos',
+      litros: item.litros,
+      devolverSaldo,
+      filial: item.filial,
+    });
   }
   return true;
 }
@@ -645,4 +702,149 @@ export function registrarBaixaTanque(dados) {
   } catch (_) {}
 
   return registro;
+}
+
+/* ========================================================
+   REQUISIÇÕES DE FROTA (ABASTECIMENTO, MANUTENÇÃO, TROCA DE ÓLEO)
+======================================================== */
+export function listarRequisicoesFrota(filialParam = null) {
+  const todas = safeRead(STORAGE_REQUISICOES, []);
+  if (!filialParam || String(filialParam).toLowerCase() === 'todas') {
+    return todas;
+  }
+  const alvo = normalizarNomeFilial(filialParam).toLowerCase();
+  return todas.filter(
+    (r) => normalizarNomeFilial(r.filial || 'Filial 1').toLowerCase() === alvo
+  );
+}
+
+export function gerarProximoNumeroRequisicaoFrota() {
+  const todas = safeRead(STORAGE_REQUISICOES, []);
+  const ano = new Date().getFullYear();
+  const regex = new RegExp(`REQ-${ano}-(\\d+)`, 'i');
+  let maxSeq = 0;
+  todas.forEach((r) => {
+    const m = String(r?.numero || '').match(regex);
+    if (m && m[1]) {
+      const n = parseInt(m[1], 10) || 0;
+      if (n > maxSeq) maxSeq = n;
+    }
+  });
+  return `REQ-${ano}-${String(maxSeq + 1).padStart(4, '0')}`;
+}
+
+export function salvarRequisicaoFrota(registro) {
+  const todas = safeRead(STORAGE_REQUISICOES, []);
+  const novo = {
+    ...registro,
+    id: registro.id || `req_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    numero: registro.numero || gerarProximoNumeroRequisicaoFrota(),
+    status: registro.status || 'ABERTA',
+    filial: normalizarNomeFilial(registro.filial || _resolveFilial()),
+    createdAt: registro.createdAt || new Date().toISOString(),
+  };
+  const novaLista = [novo, ...todas];
+  safeWrite(STORAGE_REQUISICOES, novaLista);
+  try {
+    window.dispatchEvent(new CustomEvent('jsa:requisicoes_combustivel_atualizadas', { detail: novaLista }));
+  } catch (_) {}
+  return novo;
+}
+
+export function validarRequisicaoFrota(numeroProtocolo, tiposPermitidos = []) {
+  const codigo = String(numeroProtocolo || '').trim().toUpperCase();
+  if (!codigo) {
+    return {
+      valida: false,
+      erro: 'Informe ou selecione o número da Requisição (ex: REQ-2026-0001).',
+    };
+  }
+
+  const todas = safeRead(STORAGE_REQUISICOES, []);
+  const req = todas.find(
+    (r) =>
+      String(r?.numero || '').trim().toUpperCase() === codigo ||
+      String(r?.id || '').trim().toUpperCase() === codigo
+  );
+
+  if (!req) {
+    return {
+      valida: false,
+      erro: `Requisição "${codigo}" não encontrada. Emita uma requisição válida antes de prosseguir.`,
+    };
+  }
+
+  if (String(req.status || '').toUpperCase() === 'UTILIZADA') {
+    return {
+      valida: false,
+      erro: `A requisição ${req.numero} já foi utilizada anteriormente (${req.utilizadaEm ? new Date(req.utilizadaEm).toLocaleString('pt-BR') : 'baixa concluída'}).`,
+    };
+  }
+
+  if (Array.isArray(tiposPermitidos) && tiposPermitidos.length > 0) {
+    const tipoReq = String(req.tipo || '').toLowerCase();
+    const permitidos = tiposPermitidos.map((t) => String(t).toLowerCase());
+    if (!permitidos.includes(tipoReq)) {
+      return {
+        valida: false,
+        erro: `A requisição ${req.numero} é do tipo "${req.tipoTitulo || req.tipo}", incompatível com esta operação.`,
+      };
+    }
+  }
+
+  return { valida: true, requisicao: req };
+}
+
+export function marcarRequisicaoUtilizada(numeroOuId, { origem = 'Sistema', registroId = '' } = {}) {
+  const codigo = String(numeroOuId || '').trim().toUpperCase();
+  if (!codigo) return null;
+
+  const user = getUser() || {};
+  const todas = safeRead(STORAGE_REQUISICOES, []);
+  let atualizada = null;
+
+  const novaLista = todas.map((r) => {
+    const match =
+      String(r?.numero || '').trim().toUpperCase() === codigo ||
+      String(r?.id || '').trim().toUpperCase() === codigo;
+    if (!match) return r;
+    atualizada = {
+      ...r,
+      status: 'UTILIZADA',
+      utilizadaEm: new Date().toISOString(),
+      utilizadaPor: user.name || user.nome || user.username || 'Operador',
+      utilizadaOrigem: origem,
+      registroVinculadoId: registroId || r.registroVinculadoId || '',
+    };
+    return atualizada;
+  });
+
+  if (atualizada) {
+    safeWrite(STORAGE_REQUISICOES, novaLista);
+    try {
+      window.dispatchEvent(new CustomEvent('jsa:requisicoes_combustivel_atualizadas', { detail: novaLista }));
+    } catch (_) {}
+  }
+
+  return atualizada;
+}
+
+export function excluirRequisicaoFrota(id) {
+  const todas = safeRead(STORAGE_REQUISICOES, []);
+  const alvo = todas.find((r) => String(r.id) === String(id));
+  const novaLista = todas.filter((r) => String(r.id) !== String(id));
+  safeWrite(STORAGE_REQUISICOES, novaLista);
+  try {
+    window.dispatchEvent(new CustomEvent('jsa:requisicoes_combustivel_atualizadas', { detail: novaLista }));
+  } catch (_) {}
+  if (alvo) {
+    logEvent('COMBUSTIVEL_REQUISICAO_EXCLUIDA', {
+      id: alvo.id,
+      numero: alvo.numero,
+      tipo: alvo.tipo,
+      placa: alvo.placa,
+      filial: alvo.filial,
+    });
+  }
+  return true;
 }

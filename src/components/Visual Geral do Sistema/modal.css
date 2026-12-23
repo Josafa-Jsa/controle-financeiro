@@ -257,25 +257,25 @@ body:has(.jsa-tema-modal-overlay) {
 .modal-card.modal-sm,
 .modal-box.modal-sm {
   width: min(560px, 96vw) !important;
-  max-width: 560px !important;
+  max-width: min(560px, 96vw) !important;
 }
 
 .modal-card.modal-md,
 .modal-box.modal-md {
   width: min(840px, 96vw) !important;
-  max-width: 840px !important;
+  max-width: min(840px, 96vw) !important;
 }
 
 .modal-card.modal-lg,
 .modal-box.modal-lg {
-  width: min(1080px, 96vw) !important;
-  max-width: 1080px !important;
+  width: min(1100px, 96vw) !important;
+  max-width: min(1100px, 96vw) !important;
 }
 
 .modal-card.modal-xl,
 .modal-box.modal-xl {
-  width: min(1280px, 97vw) !important;
-  max-width: 1280px !important;
+  width: min(1380px, 97vw) !important;
+  max-width: min(1380px, 97vw) !important;
 }
 
 .modal-card.modal-2xl,
@@ -283,7 +283,36 @@ body:has(.jsa-tema-modal-overlay) {
 .modal-relatorio-box,
 .filial-modal-card {
   width: min(1480px, 98vw) !important;
-  max-width: 1480px !important;
+  max-width: min(1480px, 98vw) !important;
+}
+
+.modal-box.rh-modal-fit,
+.modal-card.rh-modal-fit {
+  padding: 0 !important;
+  max-height: min(94vh, 94dvh) !important;
+  overflow: hidden !important;
+}
+
+.rh-table-scroll {
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: #334155 #070c18 !important;
+}
+
+.rh-table-scroll::-webkit-scrollbar {
+  display: block !important;
+  height: 7px !important;
+  width: 7px !important;
+}
+
+.rh-table-scroll::-webkit-scrollbar-thumb {
+  background: #334155 !important;
+  border-radius: 999px !important;
+}
+
+.rh-table-scroll::-webkit-scrollbar-track {
+  background: #070c18 !important;
 }
 
 .modal-box.modal-compact,

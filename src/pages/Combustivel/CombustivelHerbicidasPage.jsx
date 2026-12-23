@@ -6,27 +6,47 @@ import {
   listarAbastecimentosCaminhoes,
   listarAplicacoesHerbicidas,
   registrarAbastecimentoVeiculo,
+  excluirEntradaTanque,
   excluirAbastecimentoVeiculo,
   excluirAplicacaoHerbicida,
+  listarRequisicoesFrota,
+  excluirRequisicaoFrota,
 } from '../../services/combustivelHerbicidasService';
 import ModalEntradaCombustivel from './ModalEntradaCombustivel';
 import ModalAplicacaoHerbicida from './ModalAplicacaoHerbicida';
 import ModalControleAbastecimento from '../Estoque/ModalControleAbastecimento';
+import ModalExcluirMovimentacaoCombustivel from './ModalExcluirMovimentacaoCombustivel';
 import ModalConfirmacaoSistema from '../Estoque/ModalConfirmacaoSistema';
+import ModalVisualizadorDocumento from '../Uniformes/ModalVisualizadorDocumento';
 import ModalAcaoTanque from './ModalAcaoTanque';
 import ModalComprovanteOperacao from './ModalComprovanteOperacao';
 import ModalRelatorioAbastecimento from './ModalRelatorioAbastecimento';
+import ModalGerarRequisicao from './ModalGerarRequisicao';
+import { gerarRequisicaoFrotaBlob } from '../../utils/gerarRequisicaoFrotaPDF';
 import BannerPlantonistaTI from '../../components/BannerPlantonista/BannerPlantonistaTI';
 import { getUser, isAdmin } from '../../auth/auth';
 import { LISTA_FILIAIS_SISTEMA, normalizarNomeFilial } from '../../utils/filialUtils';
 import { toast } from 'react-toastify';
 import './combustivel.css';
 
-export default function CombustivelHerbicidasPage() {
+export default function CombustivelHerbicidasPage({
+  embeddedInAgro = false,
+  onDadosAlterados = null,
+} = {}) {
   const [tanques, setTanques] = useState([]);
   const [entradas, setEntradas] = useState([]);
   const [abastecimentos, setAbastecimentos] = useState([]);
   const [aplicacoes, setAplicacoes] = useState([]);
+  const [requisicoes, setRequisicoes] = useState([]);
+  const [filtroTipoRequisicao, setFiltroTipoRequisicao] = useState('todos');
+  const [modalExcluirReq, setModalExcluirReq] = useState({ isOpen: false, req: null });
+  const [docRequisicaoPreview, setDocRequisicaoPreview] = useState({
+    isOpen: false,
+    titulo: '',
+    subtitulo: '',
+    blob: null,
+    nomeArquivo: '',
+  });
 
   // Aba Padrão: 'todas' (relaciona todas as entradas, saídas, baixas e defensivos)
   const [abaAtiva, setAbaAtiva] = useState('todas'); // 'todas', 'abastecimentos', 'herbicidas', 'entradas'
@@ -35,7 +55,7 @@ export default function CombustivelHerbicidasPage() {
   const [modalEntradaAberto, setModalEntradaAberto] = useState(false);
   const [modalAbastecerAberto, setModalAbastecerAberto] = useState(false);
   const [modalAplicacaoAberto, setModalAplicacaoAberto] = useState(false);
-  const [modalConfirmacao, setModalConfirmacao] = useState({ isOpen: false, tipo: null, id: null, titulo: '', msg: '' });
+  const [modalExcluirMov, setModalExcluirMov] = useState({ isOpen: false, item: null });
 
   // Ação Rápida de Clique no Tanque & Comprovante Oficial
   const [tanqueSelecionado, setTanqueSelecionado] = useState(null);
@@ -43,6 +63,7 @@ export default function CombustivelHerbicidasPage() {
   const [dadosComprovante, setDadosComprovante] = useState(null);
   const [modalComprovanteAberto, setModalComprovanteAberto] = useState(false);
   const [modalRelatorioAberto, setModalRelatorioAberto] = useState(false);
+  const [modalRequisicaoAberto, setModalRequisicaoAberto] = useState(false);
 
   // Estados de Filtro DRAFT & APLICADO
   const [buscaInput, setBuscaInput] = useState('');
@@ -145,6 +166,7 @@ export default function CombustivelHerbicidasPage() {
     setEntradas(listarEntradas(filial));
     setAbastecimentos(listarAbastecimentosCaminhoes(filial));
     setAplicacoes(listarAplicacoesHerbicidas(filial));
+    setRequisicoes(listarRequisicoesFrota(filial));
   };
 
   useEffect(() => {
@@ -155,9 +177,11 @@ export default function CombustivelHerbicidasPage() {
     const handleAtualizacao = () => carregarDados(filialAtiva);
     window.addEventListener('jsa:combustivel_atualizado', handleAtualizacao);
     window.addEventListener('jsa:abastecimentos_atualizados', handleAtualizacao);
+    window.addEventListener('jsa:requisicoes_combustivel_atualizadas', handleAtualizacao);
     return () => {
       window.removeEventListener('jsa:combustivel_atualizado', handleAtualizacao);
       window.removeEventListener('jsa:abastecimentos_atualizados', handleAtualizacao);
+      window.removeEventListener('jsa:requisicoes_combustivel_atualizadas', handleAtualizacao);
     };
   }, [filialAtiva]);
 
@@ -351,30 +375,120 @@ export default function CombustivelHerbicidasPage() {
     });
   }, [entradas, appliedBusca, appliedTanqueId, appliedDataInicio, appliedDataFim]);
 
+  const requisicoesFiltradas = useMemo(() => {
+    return (requisicoes || []).filter((r) => {
+      if (filtroTipoRequisicao !== 'todos' && r.tipo !== filtroTipoRequisicao) return false;
+      if (appliedBusca.trim()) {
+        const t = appliedBusca.toLowerCase().trim();
+        const match =
+          String(r.numero || '').toLowerCase().includes(t) ||
+          String(r.placa || '').toLowerCase().includes(t) ||
+          String(r.modeloVeiculo || '').toLowerCase().includes(t) ||
+          String(r.motorista || '').toLowerCase().includes(t) ||
+          String(r.fornecedor || '').toLowerCase().includes(t) ||
+          String(r.descricaoServico || '').toLowerCase().includes(t) ||
+          String(r.tipoCombustivel || '').toLowerCase().includes(t) ||
+          String(r.tipoOleo || '').toLowerCase().includes(t);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [requisicoes, filtroTipoRequisicao, appliedBusca]);
+
+  const handleImprimirRequisicaoSalva = async (req) => {
+    try {
+      const blob = await gerarRequisicaoFrotaBlob(req);
+      const tipoLabel =
+        req.tipo === 'manutencao'
+          ? 'Manutenção'
+          : req.tipo === 'troca_oleo'
+            ? 'Troca de Óleo'
+            : 'Abastecimento';
+      setDocRequisicaoPreview({
+        isOpen: true,
+        titulo: `Requisição ${req.numero} • ${tipoLabel}`,
+        subtitulo: `Placa: ${req.placa || '---'} • Motorista: ${req.motorista || '---'} • ${req.filial || filialAtiva}`,
+        blob,
+        nomeArquivo: `Requisicao_${tipoLabel.replace(/\s+/g, '_')}_${req.numero}.pdf`,
+      });
+    } catch (err) {
+      console.error('[Combustivel] Erro ao reimprimir requisição:', err);
+      toast.error('Erro ao gerar o PDF da requisição.');
+    }
+  };
+
+  const handleConfirmarExcluirRequisicao = () => {
+    if (!modalExcluirReq.req?.id) return;
+    excluirRequisicaoFrota(modalExcluirReq.req.id);
+    toast.info(`🗑️ Requisição ${modalExcluirReq.req.numero} excluída com sucesso.`);
+    setModalExcluirReq({ isOpen: false, req: null });
+    carregarDados(filialAtiva);
+  };
+
   const handleOperacaoSucesso = (dadosResultado) => {
     carregarDados(filialAtiva);
+    onDadosAlterados?.();
     if (dadosResultado) {
       setDadosComprovante(dadosResultado);
       setModalComprovanteAberto(true);
     }
   };
 
-  const handleExcluirConfirmado = () => {
-    if (!modalConfirmacao.id) return;
-    if (modalConfirmacao.tipo === 'abastecimento') {
-      excluirAbastecimentoVeiculo(modalConfirmacao.id);
-      toast.info('🗑️ Registro de abastecimento excluído e saldo retornado ao tanque.');
-    } else if (modalConfirmacao.tipo === 'herbicida') {
-      excluirAplicacaoHerbicida(modalConfirmacao.id);
-      toast.info('🗑️ Registro de aplicação excluído e saldo retornado ao reservatório.');
+  const abrirModalExclusao = (item, tipoForcado = null) => {
+    if (!item) return;
+    const tAlvo = tanques.find((t) => t.id === item.tanqueId);
+    setModalExcluirMov({
+      isOpen: true,
+      item: {
+        ...item,
+        tipoOperacao: tipoForcado || item.tipoOperacao || 'abastecimento',
+        tanqueNome: item.tanqueNome || tAlvo?.nome || item.tipoCombustivel || item.produto || item.tanqueId || 'Tanque',
+      },
+    });
+  };
+
+  const handleExcluirConfirmado = (ajustarSaldoTanque) => {
+    const item = modalExcluirMov.item;
+    if (!item?.id) return;
+
+    const tipo = item.tipoOperacao || 'abastecimento';
+    const litrosStr = Number(item.litros || 0).toLocaleString('pt-BR');
+
+    if (tipo === 'entrada') {
+      excluirEntradaTanque(item.id, { estornarSaldo: Boolean(ajustarSaldoTanque) });
+      toast.info(
+        ajustarSaldoTanque
+          ? `🗑️ Entrada excluída e ${litrosStr} L estornados do tanque.`
+          : '🗑️ Registro de entrada excluído sem alterar o saldo do tanque.'
+      );
+    } else if (tipo === 'herbicida') {
+      excluirAplicacaoHerbicida(item.id, { devolverSaldo: Boolean(ajustarSaldoTanque) });
+      toast.info(
+        ajustarSaldoTanque
+          ? `🗑️ Registro excluído e +${litrosStr} L devolvidos ao reservatório.`
+          : '🗑️ Registro de aplicação excluído sem alterar o saldo do reservatório.'
+      );
+    } else {
+      // 'abastecimento' ou 'baixa'
+      excluirAbastecimentoVeiculo(item.id, { devolverSaldo: Boolean(ajustarSaldoTanque) });
+      toast.info(
+        ajustarSaldoTanque
+          ? `🗑️ Registro excluído e +${litrosStr} L devolvidos ao tanque.`
+          : '🗑️ Registro excluído sem alterar o saldo do tanque.'
+      );
     }
+
     carregarDados(filialAtiva);
-    setModalConfirmacao({ isOpen: false, tipo: null, id: null, titulo: '', msg: '' });
+    onDadosAlterados?.();
+    setModalExcluirMov({ isOpen: false, item: null });
   };
 
   return (
-    <div className="combustivel-container fade-in-page">
-      <BannerPlantonistaTI />
+    <div
+      className="combustivel-container fade-in-page"
+      style={embeddedInAgro ? { padding: '4px 2px', minHeight: 'auto' } : undefined}
+    >
+      {!embeddedInAgro && <BannerPlantonistaTI />}
 
       {/* Header Superior */}
       <div className="combustivel-header">
@@ -555,6 +669,29 @@ export default function CombustivelHerbicidasPage() {
 
           <button
             type="button"
+            onClick={() => setModalRequisicaoAberto(true)}
+            style={{
+              background: 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)',
+              color: '#ffffff',
+              border: '1px solid #2dd4bf',
+              padding: '10px 18px',
+              borderRadius: '8px',
+              fontSize: '13.5px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              boxShadow: '0 4px 14px rgba(13, 148, 136, 0.35)',
+              transition: 'all 0.2s ease',
+            }}
+            title="Emitir requisição de abastecimento, manutenção ou troca de óleo"
+          >
+            <span>📝</span> Gerar Requisição
+          </button>
+
+          <button
+            type="button"
             onClick={() => setModalRelatorioAberto(true)}
             style={{
               background: 'linear-gradient(135deg, #4f46e5 0%, #3730a3 100%)',
@@ -602,11 +739,12 @@ export default function CombustivelHerbicidasPage() {
 
           const balancoInfo = balancoTanques[t.id];
           const classeBalanco = balancoInfo ? `balancando-${balancoInfo.direcao}` : '';
+          const alertaNivelBaixo = percentual <= 25;
 
           return (
             <div
               key={t.id}
-              className="combustivel-tanque-card"
+              className={`combustivel-tanque-card${alertaNivelBaixo ? ' alerta-nivel-baixo' : ''}`}
               onClick={() => {
                 setTanqueSelecionado(t);
                 setModalAcaoTanqueAberto(true);
@@ -1155,33 +1293,26 @@ export default function CombustivelHerbicidasPage() {
                             <span>📄</span> Comprovante
                           </button>
 
-                          {(item.tipoOperacao === 'abastecimento' || item.tipoOperacao === 'herbicida') && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setModalConfirmacao({
-                                  isOpen: true,
-                                  tipo: item.tipoOperacao,
-                                  id: item.id,
-                                  titulo: `Excluir ${item.tipoOperacao === 'abastecimento' ? 'Abastecimento' : 'Aplicação'}`,
-                                  msg: `Deseja realmente excluir este registro de ${item.litros}L? O saldo será devolvido ao tanque.`,
-                                })
-                              }
-                              style={{
-                                background: 'rgba(239, 68, 68, 0.12)',
-                                color: '#f87171',
-                                border: '1px solid rgba(239, 68, 68, 0.25)',
-                                padding: '4px 8px',
-                                borderRadius: '6px',
-                                cursor: 'pointer',
-                                fontSize: '11px',
-                                fontWeight: 700,
-                              }}
-                              title="Excluir este registro"
-                            >
-                              🗑️
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={() => abrirModalExclusao(item)}
+                            style={{
+                              background: 'rgba(239, 68, 68, 0.12)',
+                              color: '#f87171',
+                              border: '1px solid rgba(239, 68, 68, 0.25)',
+                              padding: '4px 8px',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                            }}
+                            title="Excluir este registro"
+                          >
+                            🗑️ Excluir
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -1299,15 +1430,7 @@ export default function CombustivelHerbicidasPage() {
 
                         <button
                           type="button"
-                          onClick={() =>
-                            setModalConfirmacao({
-                              isOpen: true,
-                              tipo: 'abastecimento',
-                              id: item.id,
-                              titulo: 'Excluir Abastecimento',
-                              msg: `Deseja realmente excluir o abastecimento de ${item.litros}L do veículo "${item.placa}"? O saldo será devolvido ao tanque.`,
-                            })
-                          }
+                          onClick={() => abrirModalExclusao(item, item.tipoOperacao || 'abastecimento')}
                           style={{
                             background: 'rgba(239, 68, 68, 0.12)',
                             color: '#f87171',
@@ -1420,15 +1543,7 @@ export default function CombustivelHerbicidasPage() {
 
                         <button
                           type="button"
-                          onClick={() =>
-                            setModalConfirmacao({
-                              isOpen: true,
-                              tipo: 'herbicida',
-                              id: item.id,
-                              titulo: 'Excluir Aplicação',
-                              msg: `Deseja realmente excluir esta aplicação de ${item.litros}L de "${item.produto}"? O saldo será devolvido ao reservatório.`,
-                            })
-                          }
+                          onClick={() => abrirModalExclusao(item, 'herbicida')}
                           style={{
                             background: 'rgba(239, 68, 68, 0.12)',
                             color: '#f87171',
@@ -1439,6 +1554,7 @@ export default function CombustivelHerbicidasPage() {
                             fontSize: '11px',
                             fontWeight: 700,
                           }}
+                          title="Excluir este registro"
                         >
                           🗑️ Excluir
                         </button>
@@ -1519,29 +1635,52 @@ export default function CombustivelHerbicidasPage() {
                     </td>
                     <td style={{ padding: '12px 14px', color: '#94a3b8' }}>{item.responsavel}</td>
                     <td style={{ padding: '12px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDadosComprovante(item);
-                          setModalComprovanteAberto(true);
-                        }}
-                        style={{
-                          background: 'rgba(56, 189, 248, 0.12)',
-                          color: '#38bdf8',
-                          border: '1px solid rgba(56, 189, 248, 0.3)',
-                          padding: '4px 8px',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                        title="Visualizar ou Imprimir Comprovante"
-                      >
-                        <span>📄</span> Comprovante
-                      </button>
+                      <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDadosComprovante(item);
+                            setModalComprovanteAberto(true);
+                          }}
+                          style={{
+                            background: 'rgba(56, 189, 248, 0.12)',
+                            color: '#38bdf8',
+                            border: '1px solid rgba(56, 189, 248, 0.3)',
+                            padding: '4px 8px',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                          title="Visualizar ou Imprimir Comprovante"
+                        >
+                          <span>📄</span> Comprovante
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => abrirModalExclusao(item, 'entrada')}
+                          style={{
+                            background: 'rgba(239, 68, 68, 0.12)',
+                            color: '#f87171',
+                            border: '1px solid rgba(239, 68, 68, 0.25)',
+                            padding: '4px 8px',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                          }}
+                          title="Excluir este registro"
+                        >
+                          🗑️ Excluir
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -1552,6 +1691,279 @@ export default function CombustivelHerbicidasPage() {
       )}
         </>
       )}
+
+      {/* ========================================================
+          CAMPO DEDICADO: REQUISIÇÕES GERADAS SALVAS (IMPRIMIR / EXCLUIR)
+      ======================================================== */}
+      <div
+        style={{
+          marginTop: '24px',
+          background: '#0f172a',
+          border: '1px solid #1e293b',
+          borderRadius: '12px',
+          overflow: 'hidden',
+        }}
+      >
+        <div
+          style={{
+            padding: '14px 18px',
+            borderBottom: '1px solid #1e293b',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+            background: 'linear-gradient(135deg, rgba(15, 118, 110, 0.16) 0%, rgba(15, 23, 42, 0.95) 100%)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '20px' }}>📝</span>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <h2 style={{ margin: 0, fontSize: '15.5px', fontWeight: 800, color: '#f8fafc' }}>
+                  Requisições Geradas Salvas
+                </h2>
+                <span
+                  style={{
+                    background: 'rgba(20, 184, 166, 0.18)',
+                    border: '1px solid rgba(45, 212, 191, 0.4)',
+                    color: '#2dd4bf',
+                    padding: '2px 9px',
+                    borderRadius: '999px',
+                    fontSize: '11.5px',
+                    fontWeight: 800,
+                  }}
+                >
+                  {requisicoesFiltradas.length} {requisicoesFiltradas.length === 1 ? 'salva' : 'salvas'} • {filialAtiva}
+                </span>
+              </div>
+              <p style={{ margin: '2px 0 0', fontSize: '11.5px', color: '#94a3b8' }}>
+                Histórico de requisições emitidas para abastecimento, manutenção e troca de óleo com reimpressão em PDF.
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            {[
+              { id: 'todos', label: 'Todas' },
+              { id: 'abastecimento', label: '⛽ Abastecimento' },
+              { id: 'manutencao', label: '🔧 Manutenção' },
+              { id: 'troca_oleo', label: '🛢️ Troca de Óleo' },
+            ].map((f) => {
+              const ativo = filtroTipoRequisicao === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFiltroTipoRequisicao(f.id)}
+                  style={{
+                    background: ativo ? 'rgba(20, 184, 166, 0.22)' : '#1e293b',
+                    color: ativo ? '#5eead4' : '#94a3b8',
+                    border: ativo ? '1px solid #14b8a6' : '1px solid #334155',
+                    padding: '5px 10px',
+                    borderRadius: '7px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setModalRequisicaoAberto(true)}
+              style={{
+                background: 'linear-gradient(135deg, #0f766e 0%, #0d9488 100%)',
+                color: '#ffffff',
+                border: '1px solid #2dd4bf',
+                padding: '5px 12px',
+                borderRadius: '7px',
+                fontSize: '11.5px',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+              }}
+            >
+              <span>➕</span> Nova Requisição
+            </button>
+          </div>
+        </div>
+
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '12.5px' }}>
+            <thead>
+              <tr style={{ background: '#1e293b', color: '#94a3b8', borderBottom: '1px solid #334155' }}>
+                <th style={{ padding: '10px 14px', fontWeight: 700 }}>Protocolo</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700 }}>Data / Hora</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700 }}>Finalidade</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700 }}>Veículo / Placa</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700 }}>Motorista / Local</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700 }}>Detalhes da Requisição</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700 }}>Autorizado Por</th>
+                <th style={{ padding: '10px 14px', fontWeight: 700, textAlign: 'center' }}>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {requisicoesFiltradas.length === 0 ? (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: '28px 16px', color: '#64748b' }}>
+                    <div style={{ fontSize: '26px', marginBottom: '6px' }}>📝</div>
+                    Nenhuma requisição salva para <strong>{filialAtiva}</strong>. Clique em <strong>"Gerar Requisição"</strong> para emitir e salvar a primeira.
+                  </td>
+                </tr>
+              ) : (
+                requisicoesFiltradas.map((req) => {
+                  const ehManut = req.tipo === 'manutencao';
+                  const ehOleo = req.tipo === 'troca_oleo';
+                  const detalheResumo = ehManut
+                    ? `${req.categoriaManutencao || 'Manutenção'}${req.descricaoServico ? ` — ${req.descricaoServico}` : ''}`
+                    : ehOleo
+                      ? `${req.tipoOleo || 'Óleo'} (${req.litrosOleo || 0} L)${
+                          Array.isArray(req.filtrosSelecionados) && req.filtrosSelecionados.length > 0
+                            ? ` • ${req.filtrosSelecionados.join(', ')}`
+                            : ''
+                        }`
+                      : `${req.tipoCombustivel || 'Combustível'} • ${
+                          req.completarTanque ? 'Completar Tanque' : `${Number(req.litros || 0).toLocaleString('pt-BR')} L`
+                        }`;
+
+                  return (
+                    <tr
+                      key={req.id}
+                      style={{ borderBottom: '1px solid #1e293b', transition: 'background 0.15s ease' }}
+                      onMouseEnter={(e) => (e.currentTarget.style.background = 'rgba(255, 255, 255, 0.03)')}
+                      onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
+                    >
+                      <td style={{ padding: '10px 14px', fontWeight: 800, color: '#38bdf8', whiteSpace: 'nowrap' }}>
+                        {req.numero}
+                      </td>
+                      <td style={{ padding: '10px 14px', color: '#cbd5e1', whiteSpace: 'nowrap' }}>
+                        <strong>{req.data}</strong>{' '}
+                        <span style={{ color: '#64748b', fontSize: '11px' }}>{req.hora}</span>
+                      </td>
+                      <td style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>
+                        <span
+                          style={{
+                            background: ehManut
+                              ? 'rgba(37, 99, 235, 0.16)'
+                              : ehOleo
+                                ? 'rgba(13, 148, 136, 0.16)'
+                                : 'rgba(245, 158, 11, 0.16)',
+                            color: ehManut ? '#60a5fa' : ehOleo ? '#2dd4bf' : '#fbbf24',
+                            border: `1px solid ${
+                              ehManut
+                                ? 'rgba(59, 130, 246, 0.35)'
+                                : ehOleo
+                                  ? 'rgba(20, 184, 166, 0.35)'
+                                  : 'rgba(245, 158, 11, 0.35)'
+                            }`,
+                            padding: '3px 8px',
+                            borderRadius: '6px',
+                            fontWeight: 800,
+                            fontSize: '11px',
+                          }}
+                        >
+                          {ehManut ? '🔧 MANUTENÇÃO' : ehOleo ? '🛢️ TROCA DE ÓLEO' : '⛽ ABASTECIMENTO'}
+                        </span>
+                      </td>
+                      <td style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>
+                        <strong style={{ color: '#f8fafc' }}>{req.placa || '-'}</strong>
+                        {req.modeloVeiculo ? (
+                          <span style={{ color: '#94a3b8', fontSize: '11.5px', display: 'block' }}>
+                            {req.modeloVeiculo}
+                            {req.km ? ` • ${Number(req.km).toLocaleString('pt-BR')} km` : ''}
+                          </span>
+                        ) : req.km ? (
+                          <span style={{ color: '#94a3b8', fontSize: '11.5px', display: 'block' }}>
+                            {Number(req.km).toLocaleString('pt-BR')} km
+                          </span>
+                        ) : null}
+                      </td>
+                      <td style={{ padding: '10px 14px', color: '#e2e8f0' }}>
+                        <div>{req.motorista || '-'}</div>
+                        {req.fornecedor && (
+                          <span style={{ color: '#94a3b8', fontSize: '11px' }}>🏢 {req.fornecedor}</span>
+                        )}
+                      </td>
+                      <td
+                        style={{
+                          padding: '10px 14px',
+                          color: '#cbd5e1',
+                          maxWidth: '280px',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                        title={detalheResumo}
+                      >
+                        {detalheResumo}
+                        {Number(req.valorEstimado) > 0 && (
+                          <span style={{ color: '#34d399', fontWeight: 700, display: 'block', fontSize: '11px' }}>
+                            Limite/Est.: R$ {Number(req.valorEstimado).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ padding: '10px 14px', color: '#94a3b8', whiteSpace: 'nowrap' }}>
+                        {req.autorizadoPor || '-'}
+                      </td>
+                      <td style={{ padding: '10px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleImprimirRequisicaoSalva(req)}
+                            style={{
+                              background: 'rgba(56, 189, 248, 0.14)',
+                              color: '#38bdf8',
+                              border: '1px solid rgba(56, 189, 248, 0.35)',
+                              padding: '4px 9px',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                            }}
+                            title="Visualizar e imprimir requisição novamente"
+                          >
+                            <span>🖨️</span> Imprimir
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setModalExcluirReq({ isOpen: true, req })}
+                            style={{
+                              background: 'rgba(239, 68, 68, 0.12)',
+                              color: '#f87171',
+                              border: '1px solid rgba(239, 68, 68, 0.3)',
+                              padding: '4px 9px',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                            }}
+                            title="Excluir requisição salva"
+                          >
+                            <span>🗑️</span> Excluir
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
 
       {/* Modais do Sistema */}
       <ModalAcaoTanque
@@ -1598,15 +2010,11 @@ export default function CombustivelHerbicidasPage() {
         onSucesso={handleOperacaoSucesso}
       />
 
-      <ModalConfirmacaoSistema
-        isOpen={modalConfirmacao.isOpen}
-        onClose={() => setModalConfirmacao({ isOpen: false, tipo: null, id: null, titulo: '', msg: '' })}
+      <ModalExcluirMovimentacaoCombustivel
+        isOpen={modalExcluirMov.isOpen}
+        item={modalExcluirMov.item}
+        onClose={() => setModalExcluirMov({ isOpen: false, item: null })}
         onConfirmar={handleExcluirConfirmado}
-        titulo={modalConfirmacao.titulo}
-        mensagem={modalConfirmacao.msg}
-        textoConfirmar="Sim, Excluir"
-        textoCancelar="Cancelar"
-        tipo="perigo"
       />
 
       <ModalRelatorioAbastecimento
@@ -1617,6 +2025,36 @@ export default function CombustivelHerbicidasPage() {
         abastecimentos={abastecimentos}
         entradas={entradas}
         aplicacoes={aplicacoes}
+      />
+
+      <ModalGerarRequisicao
+        isOpen={modalRequisicaoAberto}
+        filial={filialAtiva}
+        onClose={() => setModalRequisicaoAberto(false)}
+      />
+
+      <ModalConfirmacaoSistema
+        isOpen={modalExcluirReq.isOpen}
+        onClose={() => setModalExcluirReq({ isOpen: false, req: null })}
+        onConfirmar={handleConfirmarExcluirRequisicao}
+        titulo="Excluir Requisição Salva"
+        mensagem={
+          modalExcluirReq.req
+            ? `Deseja realmente excluir a requisição ${modalExcluirReq.req.numero} (Veículo ${modalExcluirReq.req.placa || '---'})? Esta ação remove o registro salvo.`
+            : ''
+        }
+        textoConfirmar="Sim, Excluir"
+        textoCancelar="Cancelar"
+        tipo="perigo"
+      />
+
+      <ModalVisualizadorDocumento
+        isOpen={docRequisicaoPreview.isOpen}
+        onClose={() => setDocRequisicaoPreview((prev) => ({ ...prev, isOpen: false }))}
+        titulo={docRequisicaoPreview.titulo}
+        subtitulo={docRequisicaoPreview.subtitulo}
+        blob={docRequisicaoPreview.blob}
+        nomeArquivo={docRequisicaoPreview.nomeArquivo}
       />
     </div>
   );

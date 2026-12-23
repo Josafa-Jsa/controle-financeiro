@@ -79,6 +79,7 @@ import * as controleNotasController from '../controllers/controleNotasController
 router.get('/controle-notas', controleNotasController.listControleNotas);
 router.get('/relatorio-controle-notas', controleNotasController.getRelatorioControleNotas);
 router.post('/controle-notas', controleNotasController.createControleNota);
+router.post('/controle-notas/xml-to-danfe', controleNotasController.converterXmlParaDanfePdf);
 router.put('/controle-notas/:id', controleNotasController.updateControleNota);
 router.delete('/controle-notas/:id', controleNotasController.deleteControleNota);
 
@@ -159,6 +160,16 @@ router.post('/uniformes/envios/receber', uniformesController.receberEnvio);
 router.get('/uniformes/fichas', uniformesController.listFichas);
 router.post('/uniformes/fichas/gravar', uniformesController.gravarFichaColaborador);
 router.post('/uniformes/fichas/sincronizar', uniformesController.sincronizarFichas);
+router.get('/uniformes/rascunhos', uniformesController.listRascunhos);
+router.post('/uniformes/rascunhos', uniformesController.salvarRascunho);
+router.delete('/uniformes/rascunhos/limpar', uniformesController.clearRascunhos);
+router.delete('/uniformes/rascunhos/:id', uniformesController.deleteRascunho);
+router.get('/uniformes/protocolos/atual', uniformesController.consultarProtocoloAtual);
+router.post('/uniformes/protocolos/proximo', uniformesController.reservarProximoProtocolo);
+router.get('/uniformes/fichas-impressas', uniformesController.listFichasImpressas);
+router.post('/uniformes/fichas-impressas', uniformesController.registrarFichaImpressa);
+router.get('/uniformes/fichas-impressas/:codigo', uniformesController.buscarFichaImpressaPorCodigo);
+router.put('/uniformes/fichas-impressas/:codigo/concluir', uniformesController.concluirFichaImpressa);
 
 // Gestão de Agendamento
 import * as agendamentoController from '../controllers/agendamentoController.js';
@@ -243,5 +254,20 @@ router.post('/saloes', salaoController.saveSaloes);
 router.post('/saloes/atualizar', salaoController.atualizarSalao);
 router.post('/saloes/vincular', salaoController.vincularUsuario);
 router.get('/saloes/meu-salao', salaoController.getSalaoUsuario);
+router.get('/saloes/:salaoId/agendamentos', salaoController.listarAgendamentosSalao);
+router.post('/saloes/:salaoId/agendamentos', salaoController.salvarAgendamentoSalao);
+router.delete('/saloes/:salaoId/agendamentos/:id', salaoController.excluirAgendamentoSalao);
+
+// Pecuária (Campo / Curral)
+import * as pecuariaController from '../controllers/pecuariaController.js';
+router.get('/pecuaria', pecuariaController.listarPecuaria);
+router.post('/pecuaria', pecuariaController.salvarRegistroPecuaria);
+router.delete('/pecuaria/:id', pecuariaController.excluirRegistroPecuaria);
+
+// JSA-AGRO (Gestão Agrícola Completa)
+import * as agroController from '../controllers/agroController.js';
+router.get('/agro', agroController.listarAgro);
+router.post('/agro', agroController.salvarRegistroAgro);
+router.delete('/agro/:id', agroController.excluirRegistroAgro);
 
 export default router;

@@ -42,18 +42,18 @@ export default function ModalAnexarDanfe({
   const processarArquivo = (file) => {
     if (!file) return;
 
-    // Tipos aceitos: PDF, XML, Imagens
-    const extensoesPermitidas = ['.pdf', '.xml', '.png', '.jpg', '.jpeg'];
+    // Aceita somente o arquivo .XML da NF-e (emissão automática da DANFE pelo sistema)
     const nomeLower = file.name.toLowerCase();
-    const ehValido = extensoesPermitidas.some((ext) => nomeLower.endsWith(ext));
+    const tipoLower = String(file.type || '').toLowerCase();
+    const ehValido = nomeLower.endsWith('.xml') || tipoLower.includes('xml');
 
     if (!ehValido) {
-      toast.error('Formato não suportado. Por favor, envie arquivos PDF, XML ou imagem (PNG, JPG).');
+      toast.error('Formato inválido! Selecione somente o arquivo .XML da Nota Fiscal (NF-e).');
       return;
     }
 
     if (file.size > 15 * 1024 * 1024) {
-      toast.error('O arquivo é muito grande (limite: 15MB).');
+      toast.error('O arquivo XML é muito grande (limite: 15MB).');
       return;
     }
 
@@ -62,14 +62,14 @@ export default function ModalAnexarDanfe({
       const dataUrl = e.target.result;
       const novoAnexo = {
         nome: file.name,
-        tipo: file.type || (nomeLower.endsWith('.pdf') ? 'application/pdf' : nomeLower.endsWith('.xml') ? 'text/xml' : 'image/jpeg'),
+        tipo: 'text/xml',
         tamanho: file.size,
         dataUrl,
         criadoEm: new Date().toISOString(),
       };
       setArquivo(novoAnexo);
       setPreviewUrl(dataUrl);
-      toast.success(`Arquivo "${file.name}" carregado com sucesso!`);
+      toast.success(`XML "${file.name}" carregado com sucesso!`);
     };
 
     reader.readAsDataURL(file);
@@ -109,7 +109,7 @@ export default function ModalAnexarDanfe({
 
   const handleSalvar = () => {
     if (!arquivo) {
-      toast.warning('Por favor, selecione um arquivo de DANFE para anexar.');
+      toast.warning('Por favor, selecione o arquivo .XML da nota fiscal para anexar.');
       return;
     }
 
@@ -164,7 +164,7 @@ export default function ModalAnexarDanfe({
         {/* Cabeçalho */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
           <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1.18rem', color: '#34d399' }}>
-            <span>📥</span> Anexar Arquivo da DANFE / Nota Fiscal
+            <span>📥</span> Anexar XML da Nota Fiscal (NF-e)
           </h2>
           <button
             type="button"
@@ -250,11 +250,11 @@ export default function ModalAnexarDanfe({
           </div>
         </div>
 
-        {/* Área de Drag and Drop / Seleção de Arquivo */}
+        {/* Área de Drag and Drop / Seleção de Arquivo XML */}
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,.xml,.png,.jpg,.jpeg"
+          accept=".xml,text/xml,application/xml"
           style={{ display: 'none' }}
           onChange={handleFileChange}
         />
@@ -279,14 +279,14 @@ export default function ModalAnexarDanfe({
             marginBottom: '14px',
           }}
         >
-          <div style={{ fontSize: '2.4rem' }}>{arquivo ? '📄' : '📁'}</div>
+          <div style={{ fontSize: '2.4rem' }}>{arquivo ? '✅' : '📂'}</div>
           <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#f1f5f9' }}>
-            {arquivo ? arquivo.nome : 'Clique aqui ou arraste o arquivo da DANFE'}
+            {arquivo ? arquivo.nome : 'Clique aqui ou arraste o arquivo .XML da Nota Fiscal'}
           </div>
           <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
             {arquivo
-              ? `${formatarTamanho(arquivo.tamanho)} • Arquivo pronto para anexar`
-              : 'Suporta arquivos PDF, XML, PNG ou JPG (máx. 15MB)'}
+              ? `${formatarTamanho(arquivo.tamanho)} • XML validado e pronto para anexar`
+              : 'Somente arquivo .XML da NF-e (máx. 15MB) • A DANFE oficial é emitida automaticamente'}
           </div>
           <button
             type="button"
@@ -306,7 +306,7 @@ export default function ModalAnexarDanfe({
               cursor: 'pointer',
             }}
           >
-            {arquivo ? '🔄 Selecionar Outro Arquivo' : '🔍 Procurar Arquivo no Computador'}
+            {arquivo ? '🔄 Selecionar Outro XML' : '🔍 Procurar XML no Computador'}
           </button>
         </div>
 
@@ -365,8 +365,8 @@ export default function ModalAnexarDanfe({
                 />
               </div>
             ) : (
-              <div style={{ padding: '12px', textAlign: 'center', color: '#94a3b8', fontSize: '0.82rem' }}>
-                Arquivo XML anexado com sucesso ({arquivo.nome}).
+              <div style={{ padding: '12px', textAlign: 'center', color: '#34d399', fontSize: '0.82rem', fontWeight: 600 }}>
+                ✅ XML da NF-e carregado ({arquivo.nome}). Ao clicar em Ver Nota, o sistema emitirá a DANFE oficial automaticamente.
               </div>
             )}
           </div>
@@ -416,7 +416,7 @@ export default function ModalAnexarDanfe({
               transition: 'all 0.15s',
             }}
           >
-            <span>📎</span> Confirmar Anexo da Nota
+            <span>📎</span> Confirmar XML da Nota
           </button>
         </div>
       </div>

@@ -997,3 +997,118 @@
   min-width: 220px;
   text-align: center;
 }
+
+
+/* ============================================================================
+   ADAPTAÇÃO RESPONSIVA TOTAL PARA APK ANDROID (SMARTPHONE & TABLET)
+   Tela completa, visual compacto e ZERO rolagem horizontal
+============================================================================ */
+body.capacitor-native-app,
+body.capacitor-native-app #root,
+body.capacitor-native-app .app-main-layout,
+body.capacitor-native-app .app-main-content {
+  width: 100% !important;
+  max-width: 100vw !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box !important;
+}
+
+body.capacitor-native-app .prevencao-page,
+body.capacitor-native-app .prevencao-container {
+  width: 100% !important;
+  max-width: 100vw !important;
+  padding: 10px 10px 72px 10px !important;
+  margin: 0 !important;
+  overflow-x: hidden !important;
+  box-sizing: border-box !important;
+}
+
+body.capacitor-native-app .prevencao-page *,
+body.capacitor-native-app .prevencao-container * {
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+/* Cabeçalhos, barras de ação e filtros compactos sem estourar lateralmente */
+body.capacitor-native-app .prevencao-header,
+body.capacitor-native-app .prevencao-top-bar,
+body.capacitor-native-app .prevencao-actions,
+body.capacitor-native-app .prevencao-filtros-bar,
+body.capacitor-native-app .prevencao-toolbar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+}
+
+/* Grids de cards, menu e métricas adaptáveis para Smartphone (1-2 col) e Tablet (2-3 col) */
+body.capacitor-native-app .prevencao-stats-grid,
+body.capacitor-native-app .prevencao-kpi-grid,
+body.capacitor-native-app .prevencao-menu-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)) !important;
+  gap: 8px !important;
+  width: 100% !important;
+}
+
+body.capacitor-native-app .prevencao-cards-grid,
+body.capacitor-native-app .prevencao-lista-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)) !important;
+  gap: 10px !important;
+  width: 100% !important;
+}
+
+/* Cards compactos com textos quebrando corretamente */
+body.capacitor-native-app .prevencao-card,
+body.capacitor-native-app .ocorrencia-card {
+  width: 100% !important;
+  min-width: 0 !important;
+  padding: 12px !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+  word-break: break-word !important;
+}
+
+/* Tabelas internas rolam apenas dentro do próprio wrapper se necessário, nunca a tela inteira */
+body.capacitor-native-app table {
+  max-width: 100% !important;
+}
+
+/* Modais no APK ocupam 96% da tela de forma compacta sem corte lateral */
+body.capacitor-native-app .modal-overlay {
+  padding: 8px !important;
+  overflow-x: hidden !important;
+}
+
+body.capacitor-native-app .modal-box,
+body.capacitor-native-app .modal-card,
+body.capacitor-native-app .modal-content {
+  width: 96vw !important;
+  max-width: 96vw !important;
+  max-height: 90vh !important;
+  padding: 14px !important;
+  margin: 0 auto !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  border-radius: 14px !important;
+}
+
+/* Tablet (>= 768px): aproveita largura com 2 a 3 colunas organizadas */
+@media (min-width: 768px) {
+  body.capacitor-native-app .prevencao-page,
+  body.capacitor-native-app .prevencao-container {
+    padding: 14px 16px 72px 16px !important;
+  }
+  body.capacitor-native-app .prevencao-cards-grid,
+  body.capacitor-native-app .prevencao-lista-grid {
+    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)) !important;
+  }
+  body.capacitor-native-app .modal-box,
+  body.capacitor-native-app .modal-card {
+    max-width: 680px !important;
+  }
+}

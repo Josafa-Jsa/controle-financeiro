@@ -17,6 +17,39 @@ function jsaNetworkBridgePlugin() {
   return {
     name: "jsa-network-bridge",
     configureServer(server) {
+      // Middleware direto para download dos APKs mais atuais (BIG-PREVENÇÃO e JSA-STD)
+      server.middlewares.use((req, res, next) => {
+        try {
+          const urlPath = decodeURIComponent((req.url || "").split("?")[0]).replace(/\\/g, "/");
+          const isStdReq = /^\/(apk-std|instalar-apk-std)$/i.test(urlPath) || /\/jsa-std\.apk$/i.test(urlPath);
+          const isBigReq = /^\/(apk|instalar-apk)$/i.test(urlPath) || /\/(big|bgi)-prevencao\.apk$/i.test(urlPath);
+          if (isStdReq || isBigReq) {
+            const apkPath = path.resolve(__dirname, isStdReq ? "./dist_apk/JSA-STD.apk" : "./dist_apk/BIG-PREVENCAO.apk");
+            const prefix = isStdReq ? "JSA-STD" : "BIG-PREVENCAO";
+            if (!fs.existsSync(apkPath)) {
+              res.statusCode = 404;
+              res.end(`Instalador ${prefix}.apk não encontrado.`);
+              return;
+            }
+            let versao = "atual";
+            try {
+              const vJson = path.resolve(__dirname, isStdReq ? "./src/config/apkVersionStd.json" : "./src/config/apkVersion.json");
+              if (fs.existsSync(vJson)) {
+                versao = JSON.parse(fs.readFileSync(vJson, "utf8"))?.version || versao;
+              }
+            } catch {}
+            const stat = fs.statSync(apkPath);
+            res.setHeader("Content-Type", "application/vnd.android.package-archive");
+            res.setHeader("Content-Disposition", `attachment; filename="${prefix}-${versao}.apk"`);
+            res.setHeader("Content-Length", String(stat.size));
+            res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+            fs.createReadStream(apkPath).pipe(res);
+            return;
+          }
+        } catch {}
+        next();
+      });
+
       const sslDir = path.resolve(__dirname, "./server/ssl");
       const keyPath = path.join(sslDir, "key.pem");
       const certPath = path.join(sslDir, "cert.pem");
@@ -36,6 +69,13 @@ function jsaNetworkBridgePlugin() {
       const createProxyHandler = (portLabel, proto = "http") => (req, res) => {
         const targetPort = server.httpServer?.address()?.port || 5173;
 
+        req.on("error", () => {
+          try { req.destroy(); } catch {}
+        });
+        res.on("error", () => {
+          try { res.destroy(); } catch {}
+        });
+
         const options = {
           hostname: "127.0.0.1",
           port: targetPort,
@@ -44,24 +84,41 @@ function jsaNetworkBridgePlugin() {
           headers: {
             ...req.headers,
             host: `127.0.0.1:${targetPort}`,
-            "x-forwarded-for": req.socket.remoteAddress,
+            "x-forwarded-for": req.socket?.remoteAddress,
             "x-forwarded-port": String(portLabel),
             "x-forwarded-proto": proto,
           },
         };
 
         const proxyReq = http.request(options, (proxyRes) => {
-          res.writeHead(proxyRes.statusCode, proxyRes.headers);
+          proxyRes.on("error", () => {
+            try { if (!res.destroyed) res.destroy(); } catch {}
+          });
+          if (!res.headersSent) {
+            res.writeHead(proxyRes.statusCode || 200, proxyRes.headers);
+          }
           proxyRes.pipe(res, { end: true });
         });
 
         proxyReq.on("error", (err) => {
           try {
-            server.middlewares(req, res);
+            if (!res.headersSent && !res.destroyed) {
+              server.middlewares(req, res);
+            } else if (!res.destroyed) {
+              res.end();
+            }
           } catch (e) {
-            res.writeHead(502, { "Content-Type": "text/plain; charset=utf-8" });
-            res.end(`[JSA Bridge ${portLabel}] Aguardando servidor Vite: ${err.message}`);
+            try {
+              if (!res.headersSent) {
+                res.writeHead(502, { "Content-Type": "text/plain; charset=utf-8" });
+              }
+              res.end(`[JSA Bridge ${portLabel}] Aguardando servidor Vite: ${err.message}`);
+            } catch {}
           }
+        });
+
+        req.on("aborted", () => {
+          try { proxyReq.destroy(); } catch {}
         });
 
         req.pipe(proxyReq, { end: true });
@@ -69,6 +126,10 @@ function jsaNetworkBridgePlugin() {
 
       const handleUpgrade = (req, socket, head) => {
         const targetPort = server.httpServer?.address()?.port || 5173;
+
+        socket.on("error", () => {
+          try { socket.destroy(); } catch {}
+        });
 
         const proxySocketReq = http.request({
           hostname: "127.0.0.1",
@@ -82,22 +143,46 @@ function jsaNetworkBridgePlugin() {
         });
 
         proxySocketReq.on("upgrade", (proxyRes, proxySocket, proxyHead) => {
-          socket.write(
-            `HTTP/1.1 101 Switching Protocols\r\n` +
-            Object.entries(proxyRes.headers)
-              .map(([k, v]) => `${k}: ${v}`)
-              .join("\r\n") +
-            `\r\n\r\n`
-          );
-          if (proxyHead && proxyHead.length) {
-            socket.write(proxyHead);
+          proxySocket.on("error", () => {
+            try { proxySocket.destroy(); } catch {}
+            try { if (!socket.destroyed) socket.destroy(); } catch {}
+          });
+          socket.on("error", () => {
+            try { if (!proxySocket.destroyed) proxySocket.destroy(); } catch {}
+            try { socket.destroy(); } catch {}
+          });
+          socket.on("close", () => {
+            try { if (!proxySocket.destroyed) proxySocket.destroy(); } catch {}
+          });
+          proxySocket.on("close", () => {
+            try { if (!socket.destroyed) socket.destroy(); } catch {}
+          });
+
+          try {
+            if (socket.destroyed) {
+              proxySocket.destroy();
+              return;
+            }
+            socket.write(
+              `HTTP/1.1 101 Switching Protocols\r\n` +
+              Object.entries(proxyRes.headers)
+                .map(([k, v]) => `${k}: ${v}`)
+                .join("\r\n") +
+              `\r\n\r\n`
+            );
+            if (proxyHead && proxyHead.length) {
+              socket.write(proxyHead);
+            }
+            proxySocket.pipe(socket);
+            socket.pipe(proxySocket);
+          } catch {
+            try { socket.destroy(); } catch {}
+            try { proxySocket.destroy(); } catch {}
           }
-          proxySocket.pipe(socket);
-          socket.pipe(proxySocket);
         });
 
         proxySocketReq.on("error", () => {
-          socket.destroy();
+          try { if (!socket.destroyed) socket.destroy(); } catch {}
         });
 
         proxySocketReq.end();
@@ -107,6 +192,9 @@ function jsaNetworkBridgePlugin() {
       try {
         const bridge2515 = http.createServer(createProxyHandler(2515, "http"));
         bridge2515.on("upgrade", handleUpgrade);
+        bridge2515.on("clientError", (err, socket) => {
+          try { if (!socket.destroyed) socket.destroy(); } catch {}
+        });
         bridge2515.on("error", (err) => {
           if (err.code !== "EADDRINUSE") {
             console.warn(`⚠️ [JSA Bridge 2515] Aviso na porta 2515:`, err.message);
@@ -187,6 +275,9 @@ function jsaNetworkBridgePlugin() {
 
 export default defineConfig({
   plugins: [react(), jsaNetworkBridgePlugin()],
+  build: {
+    emptyOutDir: true,
+  },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

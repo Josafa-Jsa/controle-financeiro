@@ -1,9 +1,14 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { toast } from 'react-toastify';
 import {
   getListaDepartamentos,
   TAMANHOS_PADRAO,
   getTamanhosPorDepartamento,
+  salvarRascunhoUniforme,
+  excluirRascunhoUniforme,
+  consultarProximoProtocoloUniforme,
+  reservarProximoProtocoloUniforme,
+  concluirFichaImpressaUniforme,
 } from '../../services/uniformesService';
 import {
   gerarRelatorioBaixasUniformePDF,
@@ -11,9 +16,14 @@ import {
 } from '../../utils/gerarRelatorioBaixasUniformePDF';
 import ModalVisualizadorDocumento from './ModalVisualizadorDocumento';
 import ModalPortal from '../../components/Visual Geral do Sistema/ModalPortal';
-import { getUser } from '../../auth/auth';
-import { ehFilialCompartilhadaUniformes } from '../../utils/filialUtils';
+import { getUser, isAdmin } from '../../auth/auth';
+import {
+  ehFilialCompartilhadaUniformes,
+  FILIAIS_COMPARTILHADAS_UNIFORMES,
+  normalizarNomeFilial,
+} from '../../utils/filialUtils';
 import '../../components/Visual Geral do Sistema/modal.css';
+import './uniformes.css';
 
 export const MOTIVOS_DESCARTE = [
   'Rasgado',
@@ -51,9 +61,22 @@ export default function ModalSaidaUniformeDescarte({
   rascunhoAtivo,
   onRascunhosChange,
   usuarioFilial,
+  departamentoInicial = '',
+  fichaImpressaAtiva = null,
+  onFichaImpressaConcluida,
   bloquearFilial = false,
 }) {
-  const filialEfetivaInicial = (bloquearFilial && usuarioFilial) ? usuarioFilial : getFilialPadrao();
+  const usuarioLogado = getUser();
+  const isUserAdmin = isAdmin(usuarioLogado);
+  const filialCadastradaUsuario = normalizarNomeFilial(
+    usuarioFilial || usuarioLogado?.filial || getFilialPadrao()
+  );
+  const filiaisDisponiveisModal = isUserAdmin
+    ? FILIAIS_ENTREGA
+    : ehFilialCompartilhadaUniformes(filialCadastradaUsuario)
+      ? FILIAIS_COMPARTILHADAS_UNIFORMES
+      : [filialCadastradaUsuario];
+  const filialEfetivaInicial = filialCadastradaUsuario;
 
   const [formData, setFormData] = useState({
     motivo: 'Rasgado',
@@ -69,49 +92,145 @@ export default function ModalSaidaUniformeDescarte({
   const [salvando, setSalvando] = useState(false);
   const [modalRelatorioAberto, setModalRelatorioAberto] = useState(false);
   const [relatorioBlob, setRelatorioBlob] = useState(null);
+  const [protocoloGlobalAtual, setProtocoloGlobalAtual] = useState('');
+  const draftIdRef = useRef(null);
+  const foiFinalizadoRef = useRef(false);
+
+  const temDadosBaixa = (d) =>
+    Boolean(
+      (d.observacoes && d.observacoes.trim()) ||
+      (d.outroMotivoTexto && d.outroMotivoTexto.trim()) ||
+      (parseInt(d.quantidade, 10) > 1) ||
+      (d.motivo && d.motivo !== 'Rasgado') ||
+      (d.departamento && d.departamento !== 'Hortifruti')
+    );
 
   useEffect(() => {
     if (isOpen) {
-      setFormData({
-        motivo: 'Rasgado',
-        outroMotivoTexto: '',
-        filial: (bloquearFilial && usuarioFilial) ? usuarioFilial : getFilialPadrao(),
-        departamento: 'Hortifruti',
-        tamanho: 'M',
-        estado: 'Usado',
-        quantidade: '1',
-        observacoes: '',
-      });
+      foiFinalizadoRef.current = false;
+      if (!fichaImpressaAtiva?.protocolo) {
+        consultarProximoProtocoloUniforme()
+          .then((info) => {
+            if (info?.proximoProtocoloFicha) setProtocoloGlobalAtual(info.proximoProtocoloFicha);
+          })
+          .catch(() => {});
+      } else {
+        setProtocoloGlobalAtual(fichaImpressaAtiva.protocolo);
+      }
+      if (fichaImpressaAtiva) {
+        const d = rascunhoAtivo?.dados || {};
+        draftIdRef.current = rascunhoAtivo?.id || `draft_ficha_${fichaImpressaAtiva.protocolo || Date.now()}`;
+        setFormData({
+          motivo: d.motivo || '',
+          outroMotivoTexto: d.outroMotivoTexto || '',
+          filial: d.filial || '',
+          departamento: d.departamento || '',
+          tamanho: d.tamanho || '',
+          estado: d.estado || '',
+          quantidade: d.quantidade ? String(d.quantidade) : '',
+          observacoes: d.observacoes || '',
+        });
+      } else if (rascunhoAtivo && rascunhoAtivo.dados) {
+        draftIdRef.current = rascunhoAtivo.id;
+        const d = rascunhoAtivo.dados;
+        setFormData({
+          motivo: d.motivo || 'Rasgado',
+          outroMotivoTexto: d.outroMotivoTexto || '',
+          filial: d.filial !== undefined ? d.filial : (usuarioFilial || getFilialPadrao()),
+          departamento: d.departamento || 'Hortifruti',
+          tamanho: d.tamanho !== undefined ? d.tamanho : 'M',
+          estado: d.estado || 'Usado',
+          quantidade: String(d.quantidade || '1'),
+          observacoes: d.observacoes || '',
+        });
+      } else {
+        draftIdRef.current = `draft_baixa_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
+        setFormData({
+          motivo: 'Rasgado',
+          outroMotivoTexto: '',
+          filial: filialCadastradaUsuario,
+          departamento: departamentoInicial || 'Hortifruti',
+          tamanho: 'M',
+          estado: 'Usado',
+          quantidade: '1',
+          observacoes: '',
+        });
+      }
       setModalRelatorioAberto(false);
       setRelatorioBlob(null);
     }
-  }, [isOpen, bloquearFilial, usuarioFilial]);
+  }, [isOpen, rascunhoAtivo, fichaImpressaAtiva, bloquearFilial, usuarioFilial, departamentoInicial]);
+
+  // Auto-salva rascunho de baixa no banco para compartilhamento com a filial
+  useEffect(() => {
+    if (!isOpen || foiFinalizadoRef.current) return;
+    if (!temDadosBaixa(formData)) return;
+
+    const timer = setTimeout(() => {
+      const mot = formData.motivo === 'Outro Motivo' && formData.outroMotivoTexto
+        ? `Outro: ${formData.outroMotivoTexto.trim()}`
+        : formData.motivo;
+      salvarRascunhoUniforme({
+        id: draftIdRef.current,
+        tipo: 'BAIXA',
+        identificador: `${formData.departamento || 'Setor'} • ${mot || 'Baixa'}`,
+        detalhes: `Tam: ${formData.tamanho || 'N/I'} • ${formData.quantidade || 1} un • ${formData.estado || 'Usado'}`,
+        dados: { ...formData },
+      });
+      onRascunhosChange?.();
+    }, 650);
+
+    return () => clearTimeout(timer);
+  }, [formData, isOpen, onRascunhosChange]);
+
+  const handleFechar = () => {
+    if (!foiFinalizadoRef.current && temDadosBaixa(formData)) {
+      const mot = formData.motivo === 'Outro Motivo' && formData.outroMotivoTexto
+        ? `Outro: ${formData.outroMotivoTexto.trim()}`
+        : formData.motivo;
+      salvarRascunhoUniforme({
+        id: draftIdRef.current,
+        tipo: 'BAIXA',
+        identificador: `${formData.departamento || 'Setor'} • ${mot || 'Baixa'}`,
+        detalhes: `Tam: ${formData.tamanho || 'N/I'} • ${formData.quantidade || 1} un • ${formData.estado || 'Usado'}`,
+        dados: { ...formData },
+      });
+      onRascunhosChange?.();
+      toast.info('Baixa em andamento salva em rascunho para sua filial.');
+    }
+    onClose();
+  };
 
   useEffect(() => {
-    const onEsc = (e) => e.key === 'Escape' && isOpen && onClose();
+    const onEsc = (e) => e.key === 'Escape' && isOpen && handleFechar();
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
-  }, [isOpen, onClose]);
+  }, [isOpen, formData]);
 
   // Consulta saldo disponível em estoque para a combinação levando em conta a filial
   const saldoDisponivel = useMemo(() => {
-    const filialAlvo = formData.filial || usuarioFilial || 'Filial 1';
+    const filialAlvo = formData.filial?.trim() || usuarioFilial || 'Filial 1';
     const ehCompartilhada = ehFilialCompartilhadaUniformes(filialAlvo);
-    const item = estoque.find((i) => {
+    const itensFiltrados = estoque.filter((i) => {
       const itemFilial = i.filial || 'Filial 1';
-      const matchFilial = ehCompartilhada
-        ? ehFilialCompartilhadaUniformes(itemFilial)
-        : (!i.filial || itemFilial === filialAlvo || itemFilial.toLowerCase() === filialAlvo.toLowerCase());
-      return (
-        matchFilial &&
-        i.departamento === formData.departamento &&
-        i.tamanho === formData.tamanho
-      );
+      const matchFilial = !formData.filial?.trim()
+        ? true
+        : (ehCompartilhada
+          ? ehFilialCompartilhadaUniformes(itemFilial)
+          : (!i.filial || itemFilial === filialAlvo || itemFilial.toLowerCase() === filialAlvo.toLowerCase()));
+      const matchDepto = i.departamento === formData.departamento;
+      if (!matchDepto || !matchFilial) return false;
+      if (formData.tamanho && formData.tamanho.trim()) {
+        return i.tamanho === formData.tamanho.trim();
+      }
+      return true;
     });
-    if (!item) return 0;
-    return formData.estado === 'Novo'
-      ? (Number(item.estado_novo_qtd) || 0)
-      : (Number(item.estado_usado_qtd) || 0);
+    return itensFiltrados.reduce((total, item) => {
+      const qtd = formData.estado === 'Novo'
+        ? (Number(item.estado_novo_qtd) || 0)
+        : (Number(item.estado_usado_qtd) || 0);
+      return total + qtd;
+    }, 0);
   }, [estoque, formData.departamento, formData.tamanho, formData.estado, formData.filial, usuarioFilial]);
 
   if (!isOpen) return null;
@@ -130,12 +249,20 @@ export default function ModalSaidaUniformeDescarte({
       toast.warn('Por favor, informe e descreva o motivo no campo "Especifique o Outro Motivo".');
       return false;
     }
+    if (fichaImpressaAtiva && !formData.filial) {
+      toast.warn('Selecione a Filial anotada na ficha impressa.');
+      return false;
+    }
     if (!formData.departamento) {
       toast.warn('Selecione o departamento.');
       return false;
     }
     if (!formData.tamanho) {
       toast.warn('Selecione o tamanho.');
+      return false;
+    }
+    if (fichaImpressaAtiva && !formData.estado) {
+      toast.warn('Selecione o Estado (Novo ou Usado) anotado na ficha impressa.');
       return false;
     }
     const qtd = parseInt(formData.quantidade, 10);
@@ -178,20 +305,41 @@ export default function ModalSaidaUniformeDescarte({
     setSalvando(true);
     try {
       const user = getUser();
+      let protocoloDefinitivo = fichaImpressaAtiva?.protocolo || protocoloGlobalAtual || '';
+      if (!fichaImpressaAtiva?.protocolo) {
+        try {
+          const seq = await reservarProximoProtocoloUniforme('BAIXA');
+          if (seq?.protocoloFicha) protocoloDefinitivo = seq.protocoloFicha;
+        } catch (_) {}
+      }
+
       const payload = {
         filial: formData.filial || getFilialPadrao(),
         departamento: formData.departamento,
         tamanho: formData.tamanho,
         quantidade: parseInt(formData.quantidade, 10),
-        estado: formData.estado,
+        estado: formData.estado || 'Usado',
         colaborador: `Baixa por ${motivoFormatado}`,
         responsavel: user?.name || user?.nome || 'Operador',
-        observacoes: `[BAIXA/DESCARTE • ${motivoFormatado.toUpperCase()}] ${formData.observacoes.trim()}`,
+        protocolo: protocoloDefinitivo,
+        protocoloFicha: protocoloDefinitivo,
+        observacoes: `${fichaImpressaAtiva ? `[Ficha Impressa ${fichaImpressaAtiva.protocolo}] ` : ''}[BAIXA/DESCARTE • ${motivoFormatado.toUpperCase()}] ${formData.observacoes.trim()}`,
       };
 
       await onSalvarBaixa(payload);
+      if (fichaImpressaAtiva?.protocolo) {
+        await concluirFichaImpressaUniforme(fichaImpressaAtiva.protocolo, payload);
+        onFichaImpressaConcluida?.(fichaImpressaAtiva);
+      }
+      foiFinalizadoRef.current = true;
+      if (draftIdRef.current) {
+        excluirRascunhoUniforme(draftIdRef.current);
+      }
+      onRascunhosChange?.();
       toast.success(
-        `Baixa de ${formData.quantidade} uniforme(s) (${motivoFormatado}) registrada e abatida do estoque com sucesso!`
+        fichaImpressaAtiva
+          ? `Ficha ${fichaImpressaAtiva.protocolo} lançada! Baixa/descarte de ${formData.quantidade} uniforme(s) abatida do estoque.`
+          : `Baixa de ${formData.quantidade} uniforme(s) (${motivoFormatado}) registrada e abatida do estoque com sucesso!`
       );
       onClose();
     } catch (err) {
@@ -204,11 +352,10 @@ export default function ModalSaidaUniformeDescarte({
 
   return (
     <ModalPortal>
-      <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="modal-overlay" onClick={handleFechar} role="dialog" aria-modal="true">
       <div
-        className="modal-box modal-lg"
+        className="modal-box uniformes-modal-box--compact"
         onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '640px', width: '92%' }}
       >
         {/* Cabeçalho */}
         <div
@@ -221,10 +368,27 @@ export default function ModalSaidaUniformeDescarte({
             paddingBottom: '10px',
           }}
         >
-          <div>
-            <h2 style={{ margin: 0, fontSize: '18px', color: '#f87171', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>🗑️</span> Saída de Uniforme (Baixa / Avaria)
-            </h2>
+          <div style={{ width: '100%' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+              <h2 style={{ margin: 0, fontSize: '18px', color: '#f87171', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span>🗑️</span> Saída de Uniforme (Baixa / Avaria)
+              </h2>
+              {(fichaImpressaAtiva?.protocolo || protocoloGlobalAtual) && (
+                <span
+                  style={{
+                    background: 'rgba(14, 165, 233, 0.14)',
+                    border: '1px solid rgba(56, 189, 248, 0.45)',
+                    color: '#38bdf8',
+                    padding: '3px 9px',
+                    borderRadius: '999px',
+                    fontSize: '11px',
+                    fontWeight: 800,
+                  }}
+                >
+                  📋 Protocolo: {fichaImpressaAtiva?.protocolo || protocoloGlobalAtual}
+                </span>
+              )}
+            </div>
             <p style={{ margin: '3px 0 0', fontSize: '12px', color: '#94a3b8' }}>
               Registre a baixa de uniformes rasgados, manchados ou impróprios para o uso abatendo do estoque.
             </p>
@@ -232,6 +396,25 @@ export default function ModalSaidaUniformeDescarte({
         </div>
 
         <form onSubmit={handleSalvar} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+          {fichaImpressaAtiva && (
+            <div
+              style={{
+                background: 'rgba(239, 68, 68, 0.14)',
+                border: '1.5px solid #ef4444',
+                borderRadius: '8px',
+                padding: '10px 12px',
+                fontSize: '12px',
+                color: '#fee2e2',
+                lineHeight: 1.45,
+              }}
+            >
+              <strong style={{ color: '#f87171', display: 'block', marginBottom: '2px' }}>
+                📄 Lançamento de Ficha Impressa • Protocolo {fichaImpressaAtiva.protocolo} ({fichaImpressaAtiva.codigoRegistro})
+              </strong>
+              Preencha obrigatoriamente todos os campos anotados à caneta na ficha de saída/descarte para efetivar o <strong>descarte e abatimento no estoque</strong>.
+            </div>
+          )}
+
           {/* Linha 1: Motivo do Descarte / Baixa */}
           <div className="form-row">
             <label className="required" style={{ fontSize: '12px', color: '#fca5a5', fontWeight: 700 }}>
@@ -302,28 +485,18 @@ export default function ModalSaidaUniformeDescarte({
                 name="filial"
                 value={formData.filial}
                 onChange={handleChange}
-                disabled={bloquearFilial}
                 style={{
                   height: '38px',
                   fontSize: '13px',
-                  ...(bloquearFilial
-                    ? { cursor: 'not-allowed', background: 'rgba(30, 41, 59, 0.7)', color: '#38bdf8', fontWeight: 600 }
-                    : {}),
                 }}
-                required
               >
-                {bloquearFilial ? (
-                  <option value={usuarioFilial || formData.filial}>
-                    {usuarioFilial || formData.filial}
-                    {ehFilialCompartilhadaUniformes(usuarioFilial || formData.filial) ? ' (Estoque Compartilhado 1, 4, 6 e 7)' : ''}
+                <option value="">-- [ Em branco (Preencher à caneta) ] --</option>
+                {filiaisDisponiveisModal.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                    {ehFilialCompartilhadaUniformes(f) ? ' (Estoque Compartilhado)' : ''}
                   </option>
-                ) : (
-                  FILIAIS_ENTREGA.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))
-                )}
+                ))}
               </select>
             </div>
 
@@ -338,6 +511,7 @@ export default function ModalSaidaUniformeDescarte({
                 style={{ height: '38px', fontSize: '13px' }}
                 required
               >
+                {fichaImpressaAtiva && <option value="">-- Selecione o setor da ficha --</option>}
                 {getListaDepartamentos().map((dep) => (
                   <option key={dep} value={dep}>
                     {dep}
@@ -360,6 +534,7 @@ export default function ModalSaidaUniformeDescarte({
                 style={{ height: '36px', fontSize: '13px' }}
                 required
               >
+                {fichaImpressaAtiva && <option value="">-- Selecione o tamanho da ficha --</option>}
                 {getTamanhosPorDepartamento(formData.departamento).map((tam) => (
                   <option key={tam} value={tam}>
                     {tam.startsWith('Boné') ? '🧢 ' : 'Tamanho: '}
@@ -380,6 +555,7 @@ export default function ModalSaidaUniformeDescarte({
                 style={{ height: '36px', fontSize: '13px' }}
                 required
               >
+                {fichaImpressaAtiva && <option value="">-- Selecione --</option>}
                 <option value="Usado">🔄 Usado / Desgastado</option>
                 <option value="Novo">✨ Novo (Defeito de Fábrica)</option>
               </select>
@@ -446,7 +622,7 @@ export default function ModalSaidaUniformeDescarte({
           >
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleFechar}
               disabled={salvando}
               style={{
                 background: '#242b35',
