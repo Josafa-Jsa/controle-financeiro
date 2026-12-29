@@ -31,24 +31,21 @@ export async function gerarRelatorioDadosOfflinePDF({
   const modulosUnicos = new Set(lista.map((r) => r.modulo).filter(Boolean)).size;
   const emissao = new Date().toLocaleString('pt-BR');
 
-  // Monta QR Code com resumo dos registros offline
+  // Monta QR Code conciso para matriz aberta e leitura instantânea
   const linhasQr = [
-    'RELATORIO DE REGISTROS OFFLINE - JSA',
+    'JSA REGISTROS OFFLINE',
     `Filial: ${filial} | Resp: ${responsavel}`,
+    `Total: ${lista.length} | Pend: ${pendentes} | Sinc: ${sincronizados}`,
     `Emissao: ${emissao}`,
-    `Total: ${lista.length} | Pendentes: ${pendentes} | Sincronizados: ${sincronizados}`,
-    ...lista.slice(0, 12).map(
-      (r, idx) =>
-        `${idx + 1}) [${r.statusSync}] ${r.modulo} (${r.acao}) | ${r.userName} (${r.userFilial}) | ${r.resumo}`
-    ),
   ].join('\n');
 
   let qrDataUrl = '';
   try {
-    qrDataUrl = await QRCode.toDataURL(linhasQr.slice(0, 1600), {
-      errorCorrectionLevel: 'M',
+    qrDataUrl = await QRCode.toDataURL(linhasQr, {
+      errorCorrectionLevel: 'L',
       margin: 2,
-      width: 512,
+      width: 640,
+      color: { dark: '#000000', light: '#ffffff' },
     });
   } catch {}
 
@@ -59,16 +56,16 @@ export async function gerarRelatorioDadosOfflinePDF({
   const contentW = pageWidth - margin * 2;
   let y = 10;
 
-  // Cabeçalho padrão JSA / Uniformes com QR Code
+  // Cabeçalho padrão JSA / Uniformes com QR Code nítido
   doc.setFillColor(15, 23, 42);
-  doc.roundedRect(margin, y, contentW, 21, 1.5, 1.5, 'F');
+  doc.roundedRect(margin, y, contentW, 25, 1.5, 1.5, 'F');
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
   doc.text(
     `BIG MASTER SUPERMERCADOS • ${String(filial || 'GERAL').toUpperCase()} • RELATÓRIO DE REGISTROS OFFLINE`,
     margin + 5,
-    y + 6.5
+    y + 7
   );
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
@@ -76,21 +73,21 @@ export async function gerarRelatorioDadosOfflinePDF({
   doc.text(
     'Auditoria completa de inserções, alterações e exclusões registradas offline no aplicativo',
     margin + 5,
-    y + 11.8
+    y + 13
   );
-  doc.setFontSize(7.2);
+  doc.setFontSize(7.4);
   doc.setTextColor(56, 189, 248);
-  doc.text(`EMISSÃO: ${emissao}  |  RESP: ${responsavel} (${filial})`, margin + 5, y + 17);
+  doc.text(`EMISSÃO: ${emissao}  |  RESP: ${responsavel} (${filial})`, margin + 5, y + 19.5);
 
   if (qrDataUrl) {
     try {
       doc.setFillColor(255, 255, 255);
-      doc.roundedRect(pageWidth - margin - 20.5, y + 1.5, 18, 18, 1, 1, 'F');
-      doc.addImage(qrDataUrl, 'PNG', pageWidth - margin - 19.5, y + 2.5, 16, 16);
+      doc.roundedRect(pageWidth - margin - 23.5, y + 1.5, 22, 22, 1.2, 1.2, 'F');
+      doc.addImage(qrDataUrl, 'PNG', pageWidth - margin - 22.5, y + 2.5, 20, 20, undefined, 'NONE');
     } catch {}
   }
 
-  y += 24.5;
+  y += 28.5;
 
   // KPIs
   const cardW = (contentW - 9) / 4;
