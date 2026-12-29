@@ -105,8 +105,9 @@ export function gerarDadosAutenticacaoCAC() {
 export async function gerarQRCodeAutenticacao(url) {
   try {
     return await QRCode.toDataURL(url, {
-      margin: 1,
-      width: 140,
+      margin: 2,
+      width: 640,
+      errorCorrectionLevel: 'M',
       color: {
         dark: '#000000',
         light: '#ffffff',
