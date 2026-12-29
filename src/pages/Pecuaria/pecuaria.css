@@ -293,14 +293,14 @@
 }
 
 .pecuaria-modal {
-  width: 100%;
-  max-width: 540px;
-  max-height: 90vh;
+  width: min(860px, 95vw);
+  max-width: 95vw;
+  max-height: 92vh;
   overflow-y: auto;
   background: #0f172a;
   border: 1px solid #334155;
   border-radius: 16px;
-  padding: 18px;
+  padding: 24px 28px;
   color: #f8fafc;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
   box-sizing: border-box;
