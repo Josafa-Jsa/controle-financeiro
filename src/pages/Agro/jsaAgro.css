@@ -330,9 +330,9 @@
 }
 
 .jsa-agro-modal-box {
-  width: 100%;
-  max-width: 960px;
-  max-height: 90vh;
+  width: min(1320px, 96vw);
+  max-width: 96vw;
+  max-height: 92vh;
   background: #0b1120;
   border: 1px solid rgba(148, 163, 184, 0.28);
   border-radius: 16px;
@@ -461,7 +461,7 @@
 }
 
 .jsa-agro-field label {
-  font-size: 0.78rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: #cbd5e1;
 }
@@ -469,14 +469,16 @@
 .jsa-agro-field input,
 .jsa-agro-field select,
 .jsa-agro-field textarea {
-  padding: 10px 12px;
+  padding: 11px 14px;
+  min-height: 44px;
   border-radius: 9px;
   background: #0f172a;
   border: 1px solid rgba(148, 163, 184, 0.28);
   color: #f8fafc;
-  font-size: 0.88rem;
+  font-size: 0.92rem;
   outline: none;
   font-family: inherit;
+  box-sizing: border-box;
 }
 
 .jsa-agro-field input:focus,
