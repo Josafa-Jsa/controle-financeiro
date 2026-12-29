@@ -30,48 +30,22 @@ export function montarTextoQrCodeRelatorioNotas({
   const totalNotas = notas.length;
   const totalExcluidas = notas.filter((n) => n.excluida || n.status === 'Excluída').length;
   const valorTotal = notas.reduce((acc, n) => acc + (n.excluida || n.status === 'Excluída' ? 0 : (Number(n.valor) || 0)), 0);
-  const comDanfe = notas.filter((n) => !!n.anexoDanfe).length;
-  const emissao = new Date().toLocaleString('pt-BR');
+  const emissao = new Date().toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
-  const cabecalho = [
-    'RELATORIO DE CONTROLE DE NOTAS - JSA',
-    `Periodo: ${filtroPeriodo || 'Geral'}`,
+  // Texto conciso para manter a matriz do QR Code aberta, nítida e de leitura instantânea em celulares
+  return [
+    'JSA CONTROLE DE NOTAS',
     `Filial: ${filialLabel}`,
-    `Emissao: ${emissao} | Resp: ${responsavel}`,
-    `Resumo: ${totalNotas} nota(s) (${totalExcluidas} excluida(s)) | Total Ativo: ${formatCurrencyBRL(valorTotal)} | DANFE: ${comDanfe}/${totalNotas}`,
-    '--- NOTAS ---',
+    `Periodo: ${filtroPeriodo || 'Geral'}`,
+    `Notas: ${totalNotas} (${totalExcluidas} excl.) | Total: ${formatCurrencyBRL(valorTotal)}`,
+    `Resp: ${responsavel} | ${emissao}`,
   ].join('\n');
-
-  const MAX_CHARS = 1800;
-  let texto = cabecalho;
-  let incluidas = 0;
-
-  for (let i = 0; i < notas.length; i++) {
-    const n = notas[i];
-    const ehExcluida = Boolean(n.excluida || n.status === 'Excluída');
-    const num = n.numero ? `NF #${n.numero}` : `NF #${n.id}`;
-    const fil = n.filial || filialLabel;
-    const sit = ehExcluida ? 'EXCLUIDA' : (n.situacaoNota || 'Recebida');
-    const dt = formatarDataHora(n.dataHoraEntrega || n.createdAt);
-    const forn = n.fornecedor || '-';
-    const val = formatCurrencyBRL(n.valor || 0);
-    const rec = n.quemRecebeu || '-';
-    const ins = n.usuarioInseriu || n.usuarioNome || n.operador || rec;
-    const infoExcl = ehExcluida
-      ? ` | Excl. por: ${n.excluidaPor || '-'} | Motivo: ${n.motivoExclusao || '-'}`
-      : '';
-    const linha = `\n${i + 1}) ${num} [${fil}] [${sit}] | ${dt} | ${forn} | ${val} | Rec: ${rec} | Ins: ${ins}${infoExcl}`;
-
-    if (texto.length + linha.length > MAX_CHARS - 40) {
-      const restantes = notas.length - incluidas;
-      texto += `\n... (+${restantes} nota(s) no relatorio)`;
-      break;
-    }
-    texto += linha;
-    incluidas++;
-  }
-
-  return texto;
 }
 
 /**
@@ -109,14 +83,14 @@ export function construirDocumentoRelatorioControleNotas({
   const contentWidth = pageWidth - margin * 2;
   let currentY = 10;
 
-  // 1. Cabeçalho Oficial no padrão Uniformes (com QR Code em moldura branca à direita)
+  // 1. Cabeçalho Oficial no padrão Uniformes (com QR Code nítido em moldura branca à direita)
   doc.setFillColor(15, 23, 42); // #0f172a
-  doc.roundedRect(margin, currentY, contentWidth, 21, 1.5, 1.5, 'F');
+  doc.roundedRect(margin, currentY, contentWidth, 25, 1.5, 1.5, 'F');
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text(`BIG MASTER SUPERMERCADOS • ${filialHeader} • CONTROLE DE NOTAS FISCAIS`, margin + 5, currentY + 6);
+  doc.text(`BIG MASTER SUPERMERCADOS • ${filialHeader} • CONTROLE DE NOTAS FISCAIS`, margin + 5, currentY + 7);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
@@ -124,28 +98,28 @@ export function construirDocumentoRelatorioControleNotas({
   doc.text(
     `${tituloPersonalizado} • Ordenado por Ordem Cronológica de Chegada`,
     margin + 5,
-    currentY + 11.5
+    currentY + 13
   );
 
   const dataAtual = new Date().toLocaleString('pt-BR');
-  doc.setFontSize(7.2);
+  doc.setFontSize(7.4);
   doc.setTextColor(56, 189, 248);
   doc.text(
     `EMISSÃO: ${dataAtual}  |  RESP: ${responsavel} (${filialHeader})`,
     margin + 5,
-    currentY + 17
+    currentY + 19.5
   );
 
-  // QR Code de Autenticação Digital na ponta direita com moldura branca compacta (18x18mm), igual ao Uniformes
+  // QR Code de Autenticação Digital na ponta direita (20x20mm em moldura branca 22x22mm, sem compressão)
   if (qrCodeDataUrl) {
     try {
       doc.setFillColor(255, 255, 255);
-      doc.roundedRect(pageWidth - margin - 20.5, currentY + 1.5, 18, 18, 1, 1, 'F');
-      doc.addImage(qrCodeDataUrl, 'PNG', pageWidth - margin - 19.5, currentY + 2.5, 16, 16);
+      doc.roundedRect(pageWidth - margin - 23.5, currentY + 1.5, 22, 22, 1.2, 1.2, 'F');
+      doc.addImage(qrCodeDataUrl, 'PNG', pageWidth - margin - 22.5, currentY + 2.5, 20, 20, undefined, 'NONE');
     } catch (_) {}
   }
 
-  currentY += 24.5;
+  currentY += 28.5;
 
   // 2. Totais e Métricas (KPIs)
   const totalNotas = notasOrdenadas.length;

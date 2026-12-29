@@ -140,7 +140,12 @@ export default function ModalRelatorioControleNotas({
         filtroPeriodo: dataFormatadaBR || 'Geral',
       });
 
-      QRCode.toDataURL(textoQr, { errorCorrectionLevel: 'M', margin: 2, width: 512 })
+      QRCode.toDataURL(textoQr, {
+        errorCorrectionLevel: 'L',
+        margin: 2,
+        width: 640,
+        color: { dark: '#000000', light: '#ffffff' },
+      })
         .catch(() => '')
         .then((qrUrl) => {
           if (cancelado) return;
@@ -687,16 +692,25 @@ export default function ModalRelatorioControleNotas({
                       <div
                         style={{
                           background: '#ffffff',
-                          padding: '4px',
-                          borderRadius: '6px',
+                          padding: '6px',
+                          borderRadius: '8px',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
                         }}
-                        title="Escaneie o QR Code para ver todas as informações contidas neste relatório"
+                        title="Escaneie o QR Code para autenticar este relatório"
                       >
-                        <img src={qrCodeDataUrl} alt="QR Code do Relatório" style={{ width: '66px', height: '66px', display: 'block' }} />
+                        <img
+                          src={qrCodeDataUrl}
+                          alt="QR Code do Relatório"
+                          style={{
+                            width: '88px',
+                            height: '88px',
+                            display: 'block',
+                            imageRendering: 'pixelated',
+                          }}
+                        />
                       </div>
                     )}
                   </div>
