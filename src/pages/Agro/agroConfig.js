@@ -975,6 +975,17 @@ export const AGRO_MODULES = [
           return `${fmtNum(ha, 0)} ha`;
         },
       },
+      {
+        id: 'gerar_requisicao_agro',
+        titulo: 'Gerar Requisição',
+        descricao: 'Emissão e histórico de requisições oficiais de abastecimento, manutenção e troca de óleo das máquinas.',
+        icone: '📄',
+        modalEspecial: 'requisicao_frota',
+        campos: [],
+        tituloCampo: 'numero',
+        subtituloCampos: ['tipoTitulo', 'placa'],
+        metrica: () => 'Requisições',
+      },
     ],
   },
 ];

@@ -261,13 +261,8 @@ export default function ModalGerarRequisicao({ isOpen, onClose, filial = 'Filial
     <ModalPortal>
       <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true">
         <div
-          className="modal-box"
+          className="modal-box modal-2xl modal-requisicao-video"
           onClick={(e) => e.stopPropagation()}
-          style={{
-            maxWidth: '880px',
-            width: '96vw',
-            padding: '16px 20px',
-          }}
         >
           {/* Cabeçalho */}
           <div

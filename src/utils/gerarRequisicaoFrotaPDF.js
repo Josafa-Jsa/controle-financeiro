@@ -255,7 +255,7 @@ export async function gerarRequisicaoFrotaPDF(dados = {}) {
       doc.setDrawColor(226, 232, 240);
       doc.setFillColor(248, 250, 252);
       doc.roundedRect(margin, y, contentW, 28, 2, 2, 'FD');
-      doc.addImage(qrDataUrl, 'PNG', margin + 3, y + 2, 24, 24);
+      doc.addImage(qrDataUrl, 'PNG', margin + 3, y + 2, 24, 24, undefined, 'NONE');
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8.5);
