@@ -45,25 +45,18 @@ export async function construirDocumentoRelatorioAbastecimento({
   const dataAtual = new Date().toLocaleString('pt-BR');
   const docId = id || `REL-ABAST-${Date.now().toString().slice(-8)}`;
 
-  // Gera o QR Code em alta resolução com os dados presentes no relatório
+  // Gera o QR Code conciso em alta resolução para leitura instantânea
   let qrCodeDataUrl = qrCodeParam;
   if (!qrCodeDataUrl) {
     try {
-      const qrPayload = {
-        documento: 'RELATÓRIO DE ABASTECIMENTO & COMBUSTÍVEIS',
-        protocolo: docId,
-        filial: filial || 'Filial 1',
-        periodo: periodoTexto || 'Geral',
-        estoqueAtual: `${Number(metricas.estoqueTotal || 0).toLocaleString('pt-BR')} L`,
-        totalSaidas: `-${Number(metricas.totalSaidas || 0).toLocaleString('pt-BR')} L`,
-        maquinariosAtendidos: `${metricas.veiculosUnicos || 0} veículos (${metricas.totalAbastecimentos || 0} abastecimentos)`,
-        totalEntradas: `+${Number(metricas.totalEntradas || 0).toLocaleString('pt-BR')} L`,
-        totalAcoes: acoes.length,
-        responsavel: responsavel || 'Operador',
-        emissao: dataAtual,
-        sistema: 'JSA Gestão Financeira & Frotas',
-      };
-      qrCodeDataUrl = await gerarQRCodeDataURL(qrPayload, { width: 512, margin: 1 });
+      const qrTexto = [
+        'JSA ABASTECIMENTO',
+        `Prot: ${docId} | ${filial || 'Filial 1'}`,
+        `Periodo: ${periodoTexto || 'Geral'}`,
+        `Est: ${Number(metricas.estoqueTotal || 0).toLocaleString('pt-BR')}L | Saida: ${Number(metricas.totalSaidas || 0).toLocaleString('pt-BR')}L | Acoes: ${acoes.length}`,
+        `Resp: ${responsavel || 'Operador'} | ${dataAtual}`,
+      ].join('\n');
+      qrCodeDataUrl = await gerarQRCodeDataURL(qrTexto, { width: 640, margin: 2, errorCorrectionLevel: 'L' });
     } catch (e) {
       console.warn('Erro ao gerar QR Code para relatório de abastecimento:', e);
     }
@@ -109,14 +102,14 @@ export async function construirDocumentoRelatorioAbastecimento({
   // QR Code à direita com moldura branca
   if (qrCodeDataUrl) {
     try {
-      const qrBoxSize = 21;
-      const qrImgSize = 19;
+      const qrBoxSize = 22;
+      const qrImgSize = 20;
       const qrX = pageWidth - margin - qrBoxSize - 2;
-      const qrY = currentY + 2;
+      const qrY = currentY + 1.5;
 
       doc.setFillColor(255, 255, 255);
       doc.roundedRect(qrX, qrY, qrBoxSize, qrBoxSize, 1.5, 1.5, 'F');
-      doc.addImage(qrCodeDataUrl, 'PNG', qrX + 1, qrY + 1, qrImgSize, qrImgSize);
+      doc.addImage(qrCodeDataUrl, 'PNG', qrX + 1, qrY + 1, qrImgSize, qrImgSize, undefined, 'NONE');
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(5.5);

@@ -130,22 +130,15 @@ export default function ModalComprovanteOperacao({ isOpen, onClose, dados }) {
   // Geração de QR Code com dados autenticados da movimentação
   useEffect(() => {
     if (isOpen && dados) {
-      const qrPayload = JSON.stringify({
-        doc: 'COMPROVANTE GERENCIAL DE ABASTECIMENTO',
-        filial,
-        protocolo: docId,
-        operacao: badgeTexto,
-        volume: `${ehEntrada ? '+' : '-'} ${litrosNum.toLocaleString('pt-BR')} L`,
-        tanque: tanqueNome,
-        veiculo: dados?.placa || (ehEntrada ? 'Distribuidora' : 'Frota Interna'),
-        km: dados?.km ? `${Number(dados.km).toLocaleString('pt-BR')} km` : 'N/I',
-        condutor: motoristaNome,
-        responsavel: responsavelNome,
-        emissao: dataHoraEmissao,
-        sistema: 'JSA Gestão Financeira & Frotas',
-      });
+      const qrTexto = [
+        'JSA COMPROVANTE ABASTECIMENTO',
+        `Prot: ${docId} | ${filial}`,
+        `${badgeTexto} | ${ehEntrada ? '+' : '-'}${litrosNum.toLocaleString('pt-BR')}L`,
+        `Veic: ${dados?.placa || (ehEntrada ? 'Distribuidora' : 'Frota')} | Mot: ${motoristaNome}`,
+        `${dataHoraEmissao}`,
+      ].join('\n');
 
-      gerarQRCodeDataURL(qrPayload, { width: 512, margin: 1 })
+      gerarQRCodeDataURL(qrTexto, { width: 640, margin: 2, errorCorrectionLevel: 'L' })
         .then((url) => setQrCodeDataUrl(url))
         .catch(() => setQrCodeDataUrl(null));
     }
@@ -793,7 +786,7 @@ export default function ModalComprovanteOperacao({ isOpen, onClose, dados }) {
                 <div style={{ margin: '12px auto', display: 'flex', justifyContent: 'center' }}>
                   {qrCodeDataUrl ? (
                     <div style={{ border: '1.5px solid #0f172a', padding: '6px', borderRadius: '6px', background: '#ffffff', display: 'inline-block' }}>
-                      <img src={qrCodeDataUrl} alt="QR Code de Autenticação Oficial" style={{ width: '135px', height: '135px', display: 'block' }} />
+                      <img src={qrCodeDataUrl} alt="QR Code de Autenticação Oficial" style={{ width: '135px', height: '135px', display: 'block', imageRendering: 'pixelated' }} />
                     </div>
                   ) : (
                     <div style={{ width: '135px', height: '135px', background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '11px' }}>

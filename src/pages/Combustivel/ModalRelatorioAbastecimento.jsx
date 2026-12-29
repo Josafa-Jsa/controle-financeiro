@@ -325,22 +325,15 @@ export default function ModalRelatorioAbastecimento({
   useEffect(() => {
     let cancelado = false;
     if (isOpen && docId) {
-      const qrPayload = {
-        documento: 'RELATÓRIO DE ABASTECIMENTO & COMBUSTÍVEIS',
-        protocolo: docId,
-        filial: filialUsuario || 'Filial 1',
-        periodo: periodoTexto || 'Geral',
-        estoqueAtual: `${Number(metricas.estoqueTotal || 0).toLocaleString('pt-BR')} L`,
-        totalSaidas: `-${Number(metricas.totalSaidas || 0).toLocaleString('pt-BR')} L`,
-        maquinariosAtendidos: `${metricas.veiculosUnicos || 0} veículos (${metricas.totalAbastecimentos || 0} abastecimentos)`,
-        totalEntradas: `+${Number(metricas.totalEntradas || 0).toLocaleString('pt-BR')} L`,
-        totalAcoes: acoesFiltradas.length,
-        responsavel: responsavel || 'Operador',
-        emissao: new Date().toLocaleString('pt-BR'),
-        sistema: 'JSA Gestão Financeira & Frotas',
-      };
+      const qrTexto = [
+        'JSA ABASTECIMENTO',
+        `Prot: ${docId} | ${filialUsuario || 'Filial 1'}`,
+        `Periodo: ${periodoTexto || 'Geral'}`,
+        `Est: ${Number(metricas.estoqueTotal || 0).toLocaleString('pt-BR')}L | Saida: ${Number(metricas.totalSaidas || 0).toLocaleString('pt-BR')}L | Acoes: ${acoesFiltradas.length}`,
+        `Resp: ${responsavel || 'Operador'} | ${new Date().toLocaleString('pt-BR')}`,
+      ].join('\n');
 
-      gerarQRCodeDataURL(qrPayload, { width: 512, margin: 1 })
+      gerarQRCodeDataURL(qrTexto, { width: 640, margin: 2, errorCorrectionLevel: 'L' })
         .then((url) => {
           if (!cancelado && url) {
             setQrCodeDataUrl(url);
@@ -1530,20 +1523,21 @@ export default function ModalRelatorioAbastecimento({
                       src={qrCodeDataUrl}
                       alt="QR Code de Validação"
                       style={{
-                        width: '50px',
-                        height: '50px',
+                        width: '84px',
+                        height: '84px',
                         borderRadius: '6px',
                         background: '#ffffff',
-                        padding: '2px',
+                        padding: '5px',
                         border: '1px solid #38bdf8',
                         flexShrink: 0,
+                        imageRendering: 'pixelated',
                       }}
                     />
                   ) : (
                     <div
                       style={{
-                        width: '50px',
-                        height: '50px',
+                        width: '84px',
+                        height: '84px',
                         borderRadius: '6px',
                         background: '#1e293b',
                         display: 'flex',

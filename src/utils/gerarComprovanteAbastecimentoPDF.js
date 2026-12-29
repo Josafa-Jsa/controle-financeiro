@@ -113,25 +113,18 @@ export async function construirDocumentoComprovanteAbastecimento(dados, qrCodePa
   const motoristaNome = String(dados?.motorista || dados?.fornecedor || dados?.aplicador || 'Motorista / Condutor').trim();
   const responsavelNome = String(dados?.responsavel || dados?.colaborador || dados?.usuarioRegistro || 'Operador JSA').trim();
 
-  // 1. Gera ou utiliza o QR Code em alta resolução com os dados da operação
+  // 1. Gera ou utiliza o QR Code conciso em alta resolução com os dados da operação
   let qrCodeDataUrl = qrCodeParam;
   if (!qrCodeDataUrl) {
     try {
-      const qrPayload = {
-        documento: 'COMPROVANTE OFICIAL DE ABASTECIMENTO',
-        protocolo: docId,
-        filial,
-        operacao: badgeTexto,
-        volume: `${ehEntrada ? '+' : '-'} ${litrosNum.toLocaleString('pt-BR')} L`,
-        tanque: dados?.tanqueNome || dados?.tipoCombustivel || 'Tanque Central',
-        veiculo: dados?.placa || 'Frota Interna',
-        km: dados?.km ? `${Number(dados.km).toLocaleString('pt-BR')} km` : 'N/I',
-        motorista: motoristaNome,
-        responsavel: responsavelNome,
-        emissao: dataAtual,
-        sistema: 'JSA Gestão Financeira & Frotas',
-      };
-      qrCodeDataUrl = await gerarQRCodeDataURL(qrPayload, { width: 512, margin: 1 });
+      const qrTexto = [
+        'JSA COMPROVANTE ABASTECIMENTO',
+        `Prot: ${docId} | ${filial}`,
+        `${badgeTexto} | ${ehEntrada ? '+' : '-'}${litrosNum.toLocaleString('pt-BR')}L`,
+        `Veic: ${dados?.placa || 'Frota'} | Mot: ${motoristaNome}`,
+        `${dataAtual}`,
+      ].join('\n');
+      qrCodeDataUrl = await gerarQRCodeDataURL(qrTexto, { width: 640, margin: 2, errorCorrectionLevel: 'L' });
     } catch (e) {
       console.warn('Erro ao gerar QR Code para o comprovante:', e);
     }
@@ -177,14 +170,14 @@ export async function construirDocumentoComprovanteAbastecimento(dados, qrCodePa
   // QR Code à direita com moldura branca
   if (qrCodeDataUrl) {
     try {
-      const qrBoxSize = 21;
-      const qrImgSize = 19;
+      const qrBoxSize = 22;
+      const qrImgSize = 20;
       const qrX = pageWidth - margin - qrBoxSize - 2;
-      const qrY = currentY + 2;
+      const qrY = currentY + 1.5;
 
       doc.setFillColor(255, 255, 255);
       doc.roundedRect(qrX, qrY, qrBoxSize, qrBoxSize, 1.5, 1.5, 'F');
-      doc.addImage(qrCodeDataUrl, 'PNG', qrX + 1, qrY + 1, qrImgSize, qrImgSize);
+      doc.addImage(qrCodeDataUrl, 'PNG', qrX + 1, qrY + 1, qrImgSize, qrImgSize, undefined, 'NONE');
 
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(5.5);
