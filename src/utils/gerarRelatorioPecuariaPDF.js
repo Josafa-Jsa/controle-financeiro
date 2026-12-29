@@ -64,26 +64,24 @@ export async function gerarRelatorioPecuariaPDF({
   doc.setFillColor(34, 197, 94);
   doc.rect(0, 34, pageW, 1.5, 'F');
 
-  // QR Code no canto superior direito
+  // QR Code no canto superior direito (conciso e nítido para leitura imediata)
   try {
-    const qrPayload = JSON.stringify({
-      modulo: 'PECUARIA',
-      relatorio: tipo.toUpperCase(),
-      filial,
-      responsavel,
-      cabecas: resumo.totalCabecas ?? 0,
-      arrobas: resumo.arrobasEstimadas ?? 0,
-      pesoMedioKg: resumo.pesoMedioRebanho ?? 0,
-      mortes: mortes.length,
-      enfermaria: enfermaria.length,
-      abates: abates.length,
-      acoes: logsAuditoria.length,
-      emitidoEm: dataHoraStr,
+    const qrTexto = [
+      `JSA PECUARIA - ${tipo.toUpperCase()}`,
+      `Filial: ${filial} | Resp: ${responsavel}`,
+      `Cab: ${resumo.totalCabecas ?? 0} | @: ${resumo.arrobasEstimadas ?? 0} | Peso: ${resumo.pesoMedioRebanho ?? 0}kg`,
+      `Mortes: ${mortes.length} | Enf: ${enfermaria.length} | Abates: ${abates.length}`,
+      `${dataHoraStr}`,
+    ].join('\n');
+    const qrDataUrl = await QRCode.toDataURL(qrTexto, {
+      width: 640,
+      margin: 2,
+      errorCorrectionLevel: 'L',
+      color: { dark: '#000000', light: '#ffffff' },
     });
-    const qrDataUrl = await QRCode.toDataURL(qrPayload, { width: 512, margin: 1 });
     doc.setFillColor(255, 255, 255);
     doc.roundedRect(pageW - 31, 4, 26, 26, 2, 2, 'F');
-    doc.addImage(qrDataUrl, 'PNG', pageW - 29.8, 5.2, 23.6, 23.6);
+    doc.addImage(qrDataUrl, 'PNG', pageW - 29.8, 5.2, 23.6, 23.6, undefined, 'NONE');
   } catch {}
 
   doc.setTextColor(74, 222, 128);
