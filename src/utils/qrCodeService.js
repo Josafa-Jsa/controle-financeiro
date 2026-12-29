@@ -31,14 +31,17 @@ export async function gerarQRCodeDataURL(textoOuPayload, options = {}) {
     if (typeof textoOuPayload === 'object' && textoOuPayload !== null) {
       texto = JSON.stringify(textoOuPayload);
     }
-    const dataUrl = await QRCode.toDataURL(String(texto || ''), {
-      width: options.width || 512, // Alta resolução para impressão sem serrilhado
-      margin: options.margin !== undefined ? options.margin : 2, // Margem de silêncio para foco imediato
+    const textoStr = String(texto || '');
+    const ecl = options.errorCorrectionLevel || (textoStr.length > 140 ? 'L' : 'M');
+    const marginVal = options.margin !== undefined ? Math.max(2, Number(options.margin)) : 2;
+    const dataUrl = await QRCode.toDataURL(textoStr, {
+      width: options.width || 640, // Alta resolução para impressão nítida sem borrão
+      margin: marginVal, // Zona de silêncio mínima de 2 módulos para foco imediato
       color: {
         dark: options.darkColor || '#000000',
         light: options.lightColor || '#ffffff',
       },
-      errorCorrectionLevel: options.errorCorrectionLevel || 'M',
+      errorCorrectionLevel: ecl,
     });
     return dataUrl;
   } catch (err) {
