@@ -36,6 +36,7 @@ export const SYSTEM_SCREENS = [
   { key: "combustivel", label: "Combustível & Herbicidas", icon: "⛽", path: "/combustivel", desc: "Controle de tanques, frotas e defensivos/venenos", isFixed: false },
   { key: "pecuaria", label: "Pecuária (Campo / Curral)", icon: "🐄", path: "/pecuaria", desc: "Tela do Peão: contagem de gado, pastos, pesagem, vacinas, enfermaria e baixas", isFixed: false },
   { key: "jsa-agro", label: "JSA-AGRO (Gestão Agrícola)", icon: "🚜", path: "/jsa-agro", desc: "Gestão agrícola completa: georreferenciamento, solo, safra, campo, colheita, silos e controladoria", isFixed: false },
+  { key: "bloco-notas", label: "Bloco de Notas", icon: "🗒️", path: "/bloco-notas", desc: "Anotações rápidas com cores de gravidade, edição, exclusão e compartilhamento", isFixed: false },
   { key: "salao-beleza", label: "Salão de Beleza", icon: "✂️", path: "/salao-beleza", desc: "Agendamentos autônomos por IA via WhatsApp, controle de serviços e dashboard personalizado", isFixed: false },
 ];
 
@@ -75,6 +76,7 @@ export const normalizePermissionKey = (key) => {
   if (k === "pecuaria-peao") return "pecuaria-peao";
   if (k === "pecuaria" || k === "pecuária" || k === "gado" || k === "curral" || k === "peao" || k === "peão" || k === "pecuaria (campo / curral)" || k === "pecuária (campo / curral)") return "pecuaria";
   if (k === "jsa-agro" || k === "jsa agro" || k === "agro" || k === "agricultura" || k === "gestao agricola" || k === "gestão agrícola" || k === "jsa-agro (gestão agrícola)" || k === "jsa-agro (gestao agricola)") return "jsa-agro";
+  if (k === "bloco-notas" || k === "bloco de notas" || k === "bloco-de-notas" || k === "anotacoes" || k === "anotações" || k === "notas rapidas" || k === "notas rápidas") return "bloco-notas";
   if (k === "vendas" || k === "venda" || k === "venda (pdv)" || k === "pdv" || k === "ponto de venda" || k === "balcao" || k === "balcão") return "vendas";
   if (k === "prevencao" || k === "prevenção" || k === "prevencao de perdas" || k === "prevenção de perdas") return "prevencao";
   if (k === "uniformes" || k === "uniforme" || k === "controle de uniformes" || k === "controle-uniformes" || k === "painel uniformes") return "uniformes";
