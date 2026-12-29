@@ -856,6 +856,16 @@
     page-break-after: avoid !important;
   }
 
+  .modal-box.relatorio-print-area,
+  .modal-box.relatorio-print-area *,
+  .relatorio-print-area,
+  .relatorio-print-area * {
+    color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    text-shadow: none !important;
+    opacity: 1 !important;
+  }
+
   .relatorio-header {
     display: flex !important;
     justify-content: space-between !important;
@@ -864,18 +874,20 @@
     margin-bottom: 12px !important;
     padding-top: 0 !important;
     padding-bottom: 8px !important;
-    border-bottom: 2px solid #111111 !important;
+    border-bottom: 2px solid #000000 !important;
   }
 
+  .modal-box.relatorio-print-area .relatorio-header h2,
   .relatorio-header h2 {
     color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
     font-size: 18px !important;
-    font-weight: 800 !important;
+    font-weight: 900 !important;
     margin: 0 !important;
   }
 
   .relatorio-header p {
-    color: #333333 !important;
+    color: #000000 !important;
     font-size: 12px !important;
     margin: 2px 0 0 0 !important;
   }
@@ -899,10 +911,10 @@
   }
 
   .relatorio-tabela th {
-    background-color: #f3f4f6 !important;
+    background-color: #ffffff !important;
     color: #000000 !important;
-    border: 1px solid #333333 !important;
-    font-weight: 800 !important;
+    border: 1.5px solid #000000 !important;
+    font-weight: 900 !important;
     padding: 6px 8px !important;
     font-size: 11px !important;
     position: static !important;
@@ -910,15 +922,22 @@
 
   .relatorio-tabela td {
     color: #000000 !important;
-    border: 1px solid #d1d5db !important;
+    border: 1px solid #000000 !important;
     padding: 6px 8px !important;
     font-size: 11px !important;
     background-color: #ffffff !important;
   }
 
+  .relatorio-tabela td span {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    border: 1px solid #000000 !important;
+    font-weight: 800 !important;
+  }
+
   .relatorio-resumo {
     background-color: #ffffff !important;
-    border: 1px solid #111111 !important;
+    border: 1.5px solid #000000 !important;
     border-radius: 6px !important;
     padding: 10px 14px !important;
     margin-bottom: 12px !important;
@@ -929,7 +948,7 @@
   .relatorio-resumo h3 {
     color: #000000 !important;
     font-size: 13px !important;
-    font-weight: 800 !important;
+    font-weight: 900 !important;
     margin: 0 0 8px 0 !important;
   }
 
@@ -940,16 +959,16 @@
   }
 
   .relatorio-resumo-grid > div {
-    background: #f9fafb !important;
-    border: 1px solid #d1d5db !important;
+    background: #ffffff !important;
+    border: 1px solid #000000 !important;
     border-radius: 4px !important;
     padding: 6px 8px !important;
   }
 
   .relatorio-resumo-grid small {
-    color: #4b5563 !important;
+    color: #000000 !important;
     font-size: 9.5px !important;
-    font-weight: 700 !important;
+    font-weight: 800 !important;
     text-transform: uppercase !important;
   }
 
@@ -958,15 +977,16 @@
   .txt-receber,
   .txt-baixas {
     color: #000000 !important;
-    font-weight: 800 !important;
+    font-weight: 900 !important;
     font-size: 13.5px !important;
     margin: 2px 0 0 0 !important;
   }
 
   .relatorio-footer {
-    border-top: 1px solid #d1d5db !important;
-    color: #6b7280 !important;
+    border-top: 1.5px solid #000000 !important;
+    color: #000000 !important;
     font-size: 10px !important;
+    font-weight: 700 !important;
     padding-top: 8px !important;
     margin-top: 8px !important;
     text-align: center !important;
